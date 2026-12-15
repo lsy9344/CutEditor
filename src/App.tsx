@@ -1261,19 +1261,25 @@ function App() {
   }
 
   // 달력 장 고르기: 장 JSON과 오버레이를 다 받은 뒤 틀을 바꿉니다. 받는 동안 지금 캔버스는 그대로입니다.
+  // 받기 전(이미 열린 장인지)과 받은 뒤(그때의 상태) 모두 같은 판단을 씁니다.
+  const getCalendarPageDecision = (pageId: string) => getLayoutSelectionDecision({
+    currentLayout,
+    nextLayout: { id: pageId, kind: 'calendar' },
+    hasContent: hasLayoutContent({ textCount: texts.length, stickerCount: stickers.length, userImageCount: editorState.userImages.length }),
+  });
+  // 지금 틀을 그대로 두고 패널을 닫은 뒤 편집 화면으로 갑니다.
+  const returnToEditor = (isKeyboardFocused: boolean) => {
+    requestPickFocus('frame-card', isKeyboardFocused);
+    setMobilePanel(null);
+    setDesktopPanel(null);
+    setCanvasMode('editor');
+  };
   // 받은 뒤의 판단은 그때의 상태로 해야 하므로 렌더마다 새로 담는 함수로 넘깁니다.
   const chooseCalendarPageRef = useRef<(choice: CalendarPageChoice, isKeyboardFocused: boolean) => void>(() => undefined);
   chooseCalendarPageRef.current = (choice, isKeyboardFocused) => {
-    const decision = getLayoutSelectionDecision({
-      currentLayout,
-      nextLayout: { id: choice.layout.id, kind: 'calendar' },
-      hasContent: hasLayoutContent({ textCount: texts.length, stickerCount: stickers.length, userImageCount: editorState.userImages.length }),
-    });
+    const decision = getCalendarPageDecision(choice.layout.id);
     if (decision.kind === 'activate-editor') {
-      requestPickFocus('frame-card', isKeyboardFocused);
-      setMobilePanel(null);
-      setDesktopPanel(null);
-      setCanvasMode('editor');
+      returnToEditor(isKeyboardFocused);
       return;
     }
     if (decision.kind === 'confirm' && currentLayout) {
@@ -1285,13 +1291,10 @@ function App() {
   };
 
   const handleCalendarPageSelect = async (page: CalendarPage, isKeyboardFocused = false) => {
-    // 이미 열린 장이면 아무것도 지우지 않고 편집 화면으로 갑니다. 받는 중인 다른 장은 버립니다.
-    if (selectedLayout?.id === page.id) {
+    // 이미 열린 장이면 받지 않고 아무것도 지우지 않은 채 편집 화면으로 갑니다. 받는 중인 다른 장은 버립니다.
+    if (getCalendarPageDecision(page.id).kind === 'activate-editor') {
       calendarPageRequest.cancel();
-      requestPickFocus('frame-card', isKeyboardFocused);
-      setMobilePanel(null);
-      setDesktopPanel(null);
-      setCanvasMode('editor');
+      returnToEditor(isKeyboardFocused);
       return;
     }
     const requestId = calendarPageRequest.start();
