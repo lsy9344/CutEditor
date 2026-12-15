@@ -64,7 +64,7 @@ src/
 ├── hooks/          # 글꼴 불러오기
 ├── components/     # 공통 컴포넌트 CSS
 ├── ui/             # 네비게이션 레일, 사이드바, 편집 패널, 튜토리얼
-└── utils/          # Konva 저장, 프레임 바꾸기 흐름 등 (units.ts는 호출되지 않는 뼈대)
+└── utils/          # Konva 저장, 프레임 바꾸기 흐름 등 (units.ts의 mm→px 변환은 stickerSizing.ts가 스티커 크기 계산에 쓴다)
 
 editor_core/       # Python 코어 유틸 및 테스트
 ├── units.py       # mm↔px 변환 함수
