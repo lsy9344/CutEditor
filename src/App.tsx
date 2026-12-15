@@ -3053,10 +3053,10 @@ function App() {
               <button
                 type="button"
                 className="linear-button linear-button--secondary"
-                onClick={() => setCanvasMode('gallery')}
+                onClick={() => (selectedCalendarPage ? setDesktopPanel('calendar') : setCanvasMode('gallery'))}
                 style={{ position: 'absolute', top: '16px', left: '16px', zIndex: 10 }}
               >
-                ← 프레임 다시 고르기
+                {selectedCalendarPage ? '← 달력 다시 고르기' : '← 프레임 다시 고르기'}
               </button>
             )}
             {mainCanvasContent}
