@@ -530,6 +530,8 @@ function App() {
   const calendarFileNamePart = selectedCalendarPage ? getCalendarPageNames(selectedCalendarPage.page).fileNamePart : null
   // 달력 고르기 목록. 첫 화면에서는 받지 않고 달력 메뉴를 처음 열 때 받습니다(첫 방문 전송량).
   const [calendarPicker, setCalendarPicker] = useState<CalendarMonthsOption[] | null>(null)
+  // catalog 받기가 실패했는지. 실패하면 패널에서 [다시 불러오기]를 누를 때까지 다시 받지 않습니다.
+  const [isCalendarCatalogFailed, setIsCalendarCatalogFailed] = useState(false)
   const [canvasMode, setCanvasMode] = useState<'gallery' | 'editor'>('gallery')
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [texts, setTexts] = useState<CanvasText[]>([]);
@@ -872,9 +874,10 @@ function App() {
   const [mobilePanel, setMobilePanel] = useState<EditorMenu | null>(null);
   const [desktopPanel, setDesktopPanel] = useState<EditorMenu | null>(null);
   // 달력 메뉴를 처음 열 때 catalog를 받습니다. 받는 중에 패널을 닫으면 다음에 열 때 다시 받습니다.
+  // 실패하면 패널에 안내와 [다시 불러오기]를 보입니다.
   const isCalendarMenuOpen = desktopPanel === 'calendar' || mobilePanel === 'calendar';
   useEffect(() => {
-    if (!isCalendarMenuOpen || calendarPicker !== null) return;
+    if (!isCalendarMenuOpen || calendarPicker !== null || isCalendarCatalogFailed) return;
     let isCancelled = false;
     fetch(CALENDAR_CATALOG_PATH)
       .then((response) => {
@@ -886,12 +889,12 @@ function App() {
       })
       .catch((error: unknown) => {
         console.warn('[App] 달력 catalog를 불러오지 못했습니다', error);
-        if (!isCancelled) setInlineStatus({ kind: 'calendar-load-failed' });
+        if (!isCancelled) setIsCalendarCatalogFailed(true);
       });
     return () => {
       isCancelled = true;
     };
-  }, [isCalendarMenuOpen, calendarPicker]);
+  }, [isCalendarMenuOpen, calendarPicker, isCalendarCatalogFailed]);
   const [tutorialStep, setTutorialStep] = useState<number | null>(0);
   const railFrameButtonRef = useRef<HTMLButtonElement>(null);
   const railCalendarButtonRef = useRef<HTMLButtonElement>(null);
@@ -2936,6 +2939,8 @@ function App() {
                 selectedCategory={selectedCategory}
                 onCategoryChange={setSelectedCategory}
                 calendarPicker={calendarPicker}
+                isCalendarCatalogFailed={isCalendarCatalogFailed}
+                onCalendarCatalogRetry={() => setIsCalendarCatalogFailed(false)}
                 selectedCalendarPage={selectedCalendarPage?.page ?? null}
                 onCalendarPageSelect={(page, isKeyboardFocused) => { void handleCalendarPageSelect(page, isKeyboardFocused); }}
               />
@@ -3122,6 +3127,8 @@ function App() {
                   onCategoryChange={setSelectedCategory}
                   onCategoryPicked={() => setMobilePanel(null)}
                   calendarPicker={calendarPicker}
+                  isCalendarCatalogFailed={isCalendarCatalogFailed}
+                  onCalendarCatalogRetry={() => setIsCalendarCatalogFailed(false)}
                   selectedCalendarPage={selectedCalendarPage?.page ?? null}
                   onCalendarPageSelect={(page, isKeyboardFocused) => { void handleCalendarPageSelect(page, isKeyboardFocused); }}
                 />

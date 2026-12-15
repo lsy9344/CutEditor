@@ -16,7 +16,9 @@ export type SidebarLeftProps = {
   onCategoryPicked?: () => void;
   // 달력 메뉴도 같은 패널 구조와 공통 클래스로 그립니다(새 컴포넌트·새 CSS 클래스 없이).
   panel?: 'frames' | 'calendar';
-  calendarPicker?: CalendarMonthsOption[] | null; // 아직 불러오는 중이면 null
+  calendarPicker?: CalendarMonthsOption[] | null; // 아직 불러오는 중이거나 실패했으면 null
+  isCalendarCatalogFailed?: boolean;
+  onCalendarCatalogRetry?: () => void;
   selectedCalendarPage?: CalendarPage | null;
   onCalendarPageSelect?: (page: CalendarPage, isKeyboardFocused: boolean) => void;
 };
@@ -83,6 +85,8 @@ export const SidebarLeft: React.FC<SidebarLeftProps> = ({
   onCategoryPicked,
   panel = 'frames',
   calendarPicker = null,
+  isCalendarCatalogFailed = false,
+  onCalendarCatalogRetry,
   selectedCalendarPage = null,
   onCalendarPageSelect,
 }) => {
@@ -163,9 +167,18 @@ export const SidebarLeft: React.FC<SidebarLeftProps> = ({
         <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
           <h3 style={{ flexShrink: 0, marginBottom: "12px" }}>어떤 달력을 만들까요?</h3>
           {calendarPicker === null ? (
-            <p role="status" style={{ flexShrink: 0, color: "var(--linear-secondary-400)", fontSize: "var(--linear-text-sm)", textAlign: "center" }}>
-              달력을 불러오는 중이에요
-            </p>
+            isCalendarCatalogFailed ? (
+              <div role="status" style={{ flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: "12px", color: "var(--linear-secondary-400)", fontSize: "var(--linear-text-sm)", textAlign: "center" }}>
+                <p style={{ margin: 0 }}>달력을 불러오지 못했어요.<br />[다시 불러오기]를 눌러 주세요.<br />계속 안 되면 직원을 불러 주세요.</p>
+                <button type="button" className="linear-button linear-button--primary" onClick={onCalendarCatalogRetry}>
+                  다시 불러오기
+                </button>
+              </div>
+            ) : (
+              <p role="status" style={{ flexShrink: 0, color: "var(--linear-secondary-400)", fontSize: "var(--linear-text-sm)", textAlign: "center" }}>
+                달력을 불러오는 중이에요
+              </p>
+            )
           ) : (
             <div style={{ flexShrink: 0, display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "8px", marginBottom: "16px" }}>
               {calendarPicker.map((option) => {
