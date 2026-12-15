@@ -42,22 +42,29 @@ flake8 editor_core/                     # 파이썬 린트
 ## 프로젝트 아키텍처
 
 ### 기술 스택
-- **Frontend**: React + Vite
-- **Canvas Rendering**: Fabric.js 또는 Konva.js
-- **High-res Export**: OffscreenCanvas + Web Workers
-- **State Management**: 글로벌 상태 (atom/store)
+- **Frontend**: React + Vite (TypeScript)
+- **Canvas Rendering**: Konva + react-konva
+- **High-res Export**: 메인 스레드에서 Konva Stage를 `toBlob`으로 저장. 세로 프레임은 폭 10cm(가로 프레임은 15cm) @1200dpi, 휴대폰은 폭 한도 적용 (`src/utils/exportBehavior.ts`, `src/utils/stageExport.ts`)
+- **State Management**: `App.tsx`의 React state(`useState`). `src/state/store.ts`는 편집 상태 타입과 초깃값만 제공
+- **사람 분리**: MediaPipe(`@mediapipe/tasks-vision`)를 브라우저 안에서 실행 (`src/photo/segmentation.ts`)
+- **Tests**: `node --test` (`npm test`, Node 24 이상, `tests/`)
 - **Python Core**: 유닛 변환, 템플릿 검증 유틸리티
 
 ### 핵심 모듈 구조
 ```
 src/
-├── state/          # 글로벌 상태 관리 (TypeScript)
-├── templates/      # 템플릿 로더/런타임 검증
-├── canvas/         # 캔버스 렌더러 (스테이지/트랜스폼)
-├── export/         # 워커 메시지/타일러
-├── workers/        # OffscreenCanvas 렌더 워커
-├── ui/            # 좌/우 사이드바, 푸터
-└── utils/         # 유틸리티 (단위 변환 등)
+├── App.tsx         # 편집 상태(React state)와 화면 흐름
+├── state/          # 편집 상태 타입·초깃값, 편집 기록, 저장 흐름 등
+├── types/          # 프레임 종류와 칸 배치(px)
+├── templates/      # mm 템플릿 로더/검증 (호출되지 않는 뼈대)
+├── canvas/         # Konva 캔버스(스테이지/트랜스폼), 프레임·스티커 갤러리
+├── photo/          # 사진 보정, 누끼(MediaPipe 사람 분리), 얼룩 지우기
+├── export/         # 워커 메시지/타일러 (호출되지 않는 뼈대)
+├── workers/        # OffscreenCanvas 렌더 워커 (호출되지 않는 뼈대)
+├── hooks/          # 글꼴 불러오기
+├── components/     # 공통 컴포넌트 CSS
+├── ui/             # 네비게이션 레일, 사이드바, 편집 패널, 튜토리얼
+└── utils/          # Konva 저장, 프레임 바꾸기 흐름 등 (units.ts는 호출되지 않는 뼈대)
 
 editor_core/       # Python 코어 유틸 및 테스트
 ├── units.py       # mm↔px 변환 함수
@@ -66,7 +73,7 @@ editor_core/       # Python 코어 유틸 및 테스트
 ```
 
 ### 데이터 흐름
-사용자 입력 → 상태 업데이트 → 캔버스 객체 반영 → (내보내기 시) 렌더 워커 호출 → Blob 다운로드
+사용자 입력 → App의 React state 업데이트 → Konva 캔버스 반영 → (저장 시) 메인 스레드에서 Konva Stage를 1200dpi로 그려 Blob 생성 → 공유/저장/다운로드
 
 ## 구현 표준
 

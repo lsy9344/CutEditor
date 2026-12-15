@@ -1,20 +1,26 @@
 # Architecture
 
 ## 런타임/스택
-- React + Vite (경량 번들링)
-- 렌더링: Fabric.js 또는 Konva.js (오브젝트/트랜스폼), 고해상도는 OffscreenCanvas + Web Worker
-- 저장: 메모리/IndexedDB (세션 임시 저장)
+- React + Vite (경량 번들링, TypeScript)
+- 렌더링: Konva + react-konva (오브젝트/트랜스폼)
+- 고해상도 저장: 메인 스레드에서 Konva Stage를 `toBlob`으로 저장. 세로 프레임은 폭 10cm(가로 프레임은 15cm) @1200dpi, 휴대폰은 폭 한도 적용 (`src/utils/exportBehavior.ts`, `src/utils/stageExport.ts`)
+- 상태: `App.tsx`의 React state(`useState`). `src/state/store.ts`는 편집 상태 타입과 초깃값만 제공
+- 사람 분리: MediaPipe(`@mediapipe/tasks-vision`)를 브라우저 안에서 실행 (`src/photo/segmentation.ts`)
+- 테스트: `node --test` (`npm test`, Node 24 이상, `tests/`)
+- 편집 내용 보관: 메모리(React state)만 사용, 브라우저 저장소는 쓰지 않음
 - 배포: 정적 호스팅(Vercel/Netlify/Cloudflare Pages)
 
 ## 핵심 모듈
-- templates/ : JSON 템플릿(2/4/6/9, 가/세로)
-- canvas/ : 캔버스 레이어, 슬롯 드래그/스케일, 가이드, 스냅
-- export/ : DPI 600 렌더 파이프라인(워커 + 타일링)
+- types/frame.ts : 프레임 종류와 칸 배치(px)
+- canvas/ : Konva 캔버스 레이어, 슬롯 드래그/스케일, 가이드, 스냅
+- utils/stageExport.ts, utils/exportBehavior.ts : 1200dpi 저장(메인 스레드 Konva)
+- photo/ : 사진 보정, 누끼(MediaPipe 사람 분리), 얼룩 지우기
 - ui/ : 데스크톱 네비게이션 레일, 프레임 선택 패널, 편집 패널, 튜토리얼 UI
-- state/ : 글로벌 상태(atom/store) + 타입 정의
+- state/ : 편집 상태 타입·초깃값, 편집 기록, 저장 흐름 (상태 자체는 App의 React state)
+- templates/, export/, workers/ : mm 템플릿 로더, 워커 메시지/타일러, OffscreenCanvas 워커 (호출되지 않는 뼈대)
 
 ## 데이터 흐름
-사용자 입력 → state 업데이트 → 캔버스 객체 반영 → (내보내기 시) 렌더 워커 호출 → Blob 다운로드
+사용자 입력 → App의 React state 업데이트 → Konva 캔버스 반영 → (저장 시) 메인 스레드에서 Konva Stage를 1200dpi로 그려 Blob 생성 → 공유/저장/다운로드
 
 ## 코어 도구(Python)
 - editor_core/units.py: mm↔px 변환 함수
@@ -24,10 +30,14 @@
 프런트엔드 템플릿(JSON)과 동기화된 검증을 제공하며, 골든 테스트/CI에서 빠르고 결정적인 확인을 수행.
 
 ## 폴더 구조(요약)
-- src/state: 상태/타입 정의 (TypeScript)
-- src/templates: 템플릿 로더/런타임 검증
-- src/canvas: 캔버스 렌더러(스테이지/트랜스폼)
-- src/export: 워커 메시지/타일러
-- src/workers: OffscreenCanvas 렌더 워커 스켈레톤
-- src/ui: 네비게이션 레일, 프레임 패널, 편집 패널
+- src/App.tsx: 편집 상태(React state)와 화면 흐름
+- src/state: 편집 상태 타입·초깃값, 편집 기록, 저장 흐름
+- src/types: 프레임 종류와 칸 배치(px)
+- src/templates: mm 템플릿 로더/런타임 검증 (호출되지 않는 뼈대)
+- src/canvas: Konva 캔버스 렌더러(스테이지/트랜스폼)
+- src/photo: 사진 보정, 누끼, 얼룩 지우기
+- src/export: 워커 메시지/타일러 (호출되지 않는 뼈대)
+- src/workers: OffscreenCanvas 렌더 워커 (호출되지 않는 뼈대)
+- src/ui: 네비게이션 레일, 프레임 패널, 편집 패널, 튜토리얼
+- src/utils: Konva 저장, 프레임 바꾸기 흐름 등 (units.ts는 호출되지 않는 뼈대)
 - editor_core: 파이썬 코어 유틸 및 테스트
