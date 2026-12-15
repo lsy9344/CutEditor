@@ -216,10 +216,10 @@ export const SidebarLeft: React.FC<SidebarLeftProps> = ({
                       }}
                       aria-pressed={isSelectedDesign}
                     >
-                      {/* 원본 미리보기 JPG를 늦게 불러옵니다. 작은 썸네일로 바꾸는 일은 06입니다. */}
+                      {/* 원본 미리보기 대신 작은 썸네일(320×480 WebP)을 늦게 불러옵니다(첫 방문 전송량). */}
                       <div className={`frame-gallery-image-container ${loadedImages[firstPage.id] ? 'loaded' : 'loading'}`}>
                         <img
-                          src={firstPage.previewPath}
+                          src={firstPage.thumbnailPath}
                           alt=""
                           loading="lazy"
                           onLoad={() => handleImageLoad(firstPage.id)}

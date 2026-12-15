@@ -25,6 +25,7 @@ export type CalendarPage = {
   endMonth: number;
   templatePath: string;
   previewPath: string;
+  thumbnailPath: string;
 };
 
 // 지금 보여 주는 catalog. 다른 연도는 이 한 줄로 갈아 끼웁니다(결정 Q18).
@@ -32,6 +33,10 @@ export const CALENDAR_CATALOG_PATH = "/templates/calendar/2027/4x6/catalog.json"
 
 // 지금 catalog는 4×6 달력만 담고, 형식 검사가 캔버스 크기를 4×6으로 확인합니다.
 const CALENDAR_SIZE = "4x6";
+
+// 디자인 카드 썸네일은 미리보기 옆에 같은 이름으로 둡니다(…/01-Crayon-01-03.jpg → …/01-Crayon-01-03.thumb.webp).
+// catalog 형식은 그대로 두고, 자산 준비 스크립트(scripts/prepare-calendar-assets.mjs)도 이 규칙으로 파일을 씁니다.
+const toCalendarThumbnailPath = (previewPath: string): string => previewPath.replace(/\.[^./]+$/, ".thumb.webp");
 
 const padMonth = (month: number): string => String(month).padStart(2, "0");
 
@@ -64,6 +69,7 @@ export const getCalendarPicker = (catalog: unknown): CalendarMonthsOption[] => {
           endMonth: page.endMonth,
           templatePath: page.template,
           previewPath: page.preview,
+          thumbnailPath: toCalendarThumbnailPath(page.preview),
         })),
       })),
     }))
