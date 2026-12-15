@@ -50,7 +50,7 @@ export function stickerLocalToSourceUv(
 // 칸 사진이 캔버스에 놓인 모양입니다(CanvasStage 칸 사진 그리기와 같음, 설계 4.4).
 export type PhotoPlacement = {
   slot: CutoutRect; // 프레임 칸(캔버스 좌표)
-  displaySize: CutoutSize; // getContainedImageSize 결과
+  displaySize: CutoutSize; // getFittedImageSize 결과
   offset: { x: number; y: number }; // userImage.x / y
   scale: { x: number; y: number }; // userImage.scaleX / scaleY (음수면 뒤집기)
   rotation: number; // 도. Konva 기본처럼 사진 왼쪽 위가 회전 중심

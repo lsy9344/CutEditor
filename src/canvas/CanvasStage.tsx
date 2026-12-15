@@ -15,7 +15,7 @@ import {
   getCenterRotatedTransform,
   getCenterScaledTransform,
   getClampedKeyboardMove,
-  getContainedImageSize,
+  getFittedImageSize,
   getNextImageSelection,
   getNudgedPosition,
   getScaleFromPercent,
@@ -942,7 +942,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
     return {
       slot,
-      displaySize: getContainedImageSize(
+      displaySize: getFittedImageSize(
+        frameLayout.photoFit,
         loadedImage.width,
         loadedImage.height,
         slot.width,
@@ -2304,7 +2305,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
                   if (userImage && loadedImg && loadedImg !== null) {
                     const isSelectedImage = selection === userImage.id;
-                    const { width: displayWidth, height: displayHeight } = getContainedImageSize(
+                    const { width: displayWidth, height: displayHeight } = getFittedImageSize(
+                      frameLayout.photoFit,
                       loadedImg.width,
                       loadedImg.height,
                       slot.width,
