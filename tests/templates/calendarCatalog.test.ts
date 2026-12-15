@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, readSync } from "node:fs";
 
 import { findCalendarProblems, getCalendarPageNames, getCalendarPicker, getFirstCalendarPage, toCalendarEditorLayout } from "../../src/templates/calendarCatalog.ts";
 
@@ -49,6 +49,14 @@ test("장 id는 연도·크기·개월 수·디자인 id·시작월로 만들고
   const allIds = picker.flatMap((option) => option.designs.flatMap((design) => design.pages.map((page) => page.id)));
   assert.equal(allIds.length, 56);
   assert.equal(new Set(allIds).size, 56);
+});
+
+test("고르기 목록의 장마다 미리보기 옆 같은 이름의 .thumb.webp 썸네일 경로가 있다", () => {
+  const picker = getCalendarPicker(CATALOG);
+  const crayonThreeMonths = picker[0].designs[0].pages[0];
+  assert.equal(crayonThreeMonths.previewPath, "/templates/calendar/2027/4x6/3-month/01-Crayon-01-03.jpg");
+  assert.equal(crayonThreeMonths.thumbnailPath, "/templates/calendar/2027/4x6/3-month/01-Crayon-01-03.thumb.webp");
+  assert.equal(picker[2].designs[0].pages[0].thumbnailPath, "/templates/calendar/2027/4x6/01-Crayon.thumb.webp");
 });
 
 const tinyCatalog = (overrides: { template?: string; styles?: unknown[] } = {}) => ({
@@ -230,5 +238,43 @@ test("56장 모두 미리보기와 틀의 오버레이 파일이 public/에 있�
     for (const source of layout.overlay.sources) {
       assert.ok(existsSync(`public${source}`), `${page.id} 오버레이 ${source}`);
     }
+  }
+});
+
+// 카드는 개월 수 하나에 8장씩 받으므로 장당 한도를 둡니다(Vercel 전송량). 320px는 휴대폰 카드 폭(81~116px)의 2~3배,
+// 태블릿 카드 폭(약 300px)과 비슷합니다(데스크톱 카드는 74px).
+const THUMBNAIL_MAX_BYTES = 40 * 1024;
+
+test("56장 모두 썸네일이 320×480 손실 WebP이고 40KB 이하다", () => {
+  for (const page of ALL_PAGES) {
+    assert.ok(existsSync(`public${page.thumbnailPath}`), `${page.id} 썸네일 ${page.thumbnailPath}`);
+    const thumbnail = readFileSync(`public${page.thumbnailPath}`);
+    assert.equal(thumbnail.toString("ascii", 0, 4), "RIFF", page.id);
+    assert.equal(thumbnail.toString("ascii", 8, 16), "WEBPVP8 ", page.id);
+    assert.deepEqual([thumbnail.readUInt16LE(26) & 0x3fff, thumbnail.readUInt16LE(28) & 0x3fff], [320, 480], page.id);
+    assert.ok(thumbnail.length <= THUMBNAIL_MAX_BYTES, `${page.id} 썸네일 ${thumbnail.length} B`);
+  }
+});
+
+// 오버레이는 장당 최대 2.3MB라 PNG 머리(서명 8B + IHDR)만 읽습니다. 투명 영역 검사는 scripts/prepare-calendar-assets.mjs가 합니다.
+const readPngHeader = (path: string): Buffer => {
+  const header = Buffer.alloc(26);
+  const file = openSync(path, "r");
+  try {
+    readSync(file, header, 0, header.length, 0);
+  } finally {
+    closeSync(file);
+  }
+  return header;
+};
+
+test("56장 모두 오버레이가 PNG 머리 정보상 2400×3600 8비트 RGBA다", () => {
+  for (const page of ALL_PAGES) {
+    const [overlayPath] = toCalendarEditorLayout(readPublicJson(page.templatePath), page).overlay.sources;
+    const header = readPngHeader(`public${overlayPath}`);
+    assert.equal(header.toString("hex", 0, 8), "89504e470d0a1a0a", `${page.id} PNG 서명`);
+    assert.equal(header.toString("ascii", 12, 16), "IHDR", page.id);
+    assert.deepEqual([header.readUInt32BE(16), header.readUInt32BE(20)], [2400, 3600], `${page.id} 크기`);
+    assert.deepEqual([header[24], header[25]], [8, 6], `${page.id} 비트 깊이·색 형식(6 = RGBA)`);
   }
 });
