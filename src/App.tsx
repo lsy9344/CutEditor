@@ -236,8 +236,9 @@ const DEFAULT_CANVAS_HEIGHT = EXACT_VERTICAL_CANVAS.height;
 const BOOTHY_HOST_SAVE_TIMEOUT_MS = 30_000;
 const TUTORIAL_STEP_OPTIONS = { hasCutoutMenu: PHOTO_EDIT_FEATURES.cutout, photoEditSections: getPhotoEditSections(PHOTO_EDIT_FEATURES) }
 const TUTORIAL_STEPS = getTutorialSteps(TUTORIAL_STEP_OPTIONS)
-// 프레임 색을 바꿀 수 없는 틀(1컷 '사진에 글씨새기기')은 ⑦ 글만 다릅니다(단계 수·순서는 같음)
-const TUTORIAL_STEPS_FRAME_COLOR_LOCKED = getTutorialSteps({ ...TUTORIAL_STEP_OPTIONS, isFrameColorLocked: true })
+// 프레임 색을 바꿀 수 없는 틀(1컷 '사진에 글씨새기기', 달력 장)은 ⑧ 글만 다릅니다(단계 수·순서는 같음)
+const TUTORIAL_STEPS_FRAME_COLOR_LOCKED = getTutorialSteps({ ...TUTORIAL_STEP_OPTIONS, frameColorLock: 'frame' })
+const TUTORIAL_STEPS_CALENDAR = getTutorialSteps({ ...TUTORIAL_STEP_OPTIONS, frameColorLock: 'calendar' })
 // 저장 버튼이 막혔을 때 알려 주는 문구(스펙 '편집기의 고른 틀')
 const SAVE_NEEDS_LAYOUT_MESSAGE = '먼저 프레임이나 달력을 골라 주세요';
 const FONT_LOAD_FAILED_MESSAGE = '글씨체를 받지 못해 저장하지 않았습니다. 인터넷 연결을 확인한 뒤 다시 저장해 주세요.';
@@ -892,11 +893,13 @@ function App() {
   }, [isCalendarMenuOpen, calendarPicker]);
   const [tutorialStep, setTutorialStep] = useState<number | null>(0);
   const railFrameButtonRef = useRef<HTMLButtonElement>(null);
+  const railCalendarButtonRef = useRef<HTMLButtonElement>(null);
   const railTextButtonRef = useRef<HTMLButtonElement>(null);
   const railStickerButtonRef = useRef<HTMLButtonElement>(null);
   const railCutoutButtonRef = useRef<HTMLButtonElement>(null);
   const railSaveButtonRef = useRef<HTMLButtonElement>(null);
   const toolbarFrameButtonRef = useRef<HTMLButtonElement>(null);
+  const toolbarCalendarButtonRef = useRef<HTMLButtonElement>(null);
   const toolbarTextButtonRef = useRef<HTMLButtonElement>(null);
   const toolbarStickerButtonRef = useRef<HTMLButtonElement>(null);
   const toolbarCutoutButtonRef = useRef<HTMLButtonElement>(null);
@@ -2824,10 +2827,10 @@ function App() {
   // 튜토리얼 강조는 단계 숫자가 아니라 대상으로 정합니다(설계 8장). 배치에 따라 레일 또는 툴바 버튼을 가리킵니다.
   const tutorialTarget: TutorialTarget | null = tutorialStep === null ? null : TUTORIAL_STEPS[tutorialStep]?.target ?? null
   const railTutorialRefs: Record<TutorialMenuTarget, React.RefObject<HTMLButtonElement>> = {
-    frames: railFrameButtonRef, text: railTextButtonRef, sticker: railStickerButtonRef, cutout: railCutoutButtonRef, save: railSaveButtonRef,
+    frames: railFrameButtonRef, calendar: railCalendarButtonRef, text: railTextButtonRef, sticker: railStickerButtonRef, cutout: railCutoutButtonRef, save: railSaveButtonRef,
   }
   const toolbarTutorialRefs: Record<TutorialMenuTarget, React.RefObject<HTMLButtonElement>> = {
-    frames: toolbarFrameButtonRef, text: toolbarTextButtonRef, sticker: toolbarStickerButtonRef, cutout: toolbarCutoutButtonRef, save: toolbarSaveButtonRef,
+    frames: toolbarFrameButtonRef, calendar: toolbarCalendarButtonRef, text: toolbarTextButtonRef, sticker: toolbarStickerButtonRef, cutout: toolbarCutoutButtonRef, save: toolbarSaveButtonRef,
   }
   // 편집 카드 단계는 그 구획을 먼저, 구획이 없으면(사진을 안 골랐거나 1칸 프레임) 카드 전체를 가리킵니다.
   const cardTutorialRefs: Record<TutorialCardTarget, React.RefObject<HTMLElement>[]> = {
@@ -2874,7 +2877,9 @@ function App() {
         {tutorialStep !== null && (
           <TutorialOverlay
             step={tutorialStep}
-            steps={canvasMode === 'editor' && selectedLayout?.isFrameColorLocked ? TUTORIAL_STEPS_FRAME_COLOR_LOCKED : TUTORIAL_STEPS}
+            steps={canvasMode !== 'editor' || !selectedLayout?.isFrameColorLocked
+              ? TUTORIAL_STEPS
+              : selectedCalendarPage ? TUTORIAL_STEPS_CALENDAR : TUTORIAL_STEPS_FRAME_COLOR_LOCKED}
             targetRefs={tutorialTargetRefs}
             onNext={handleTutorialNext}
             onSkip={handleTutorialSkip}
@@ -2896,6 +2901,7 @@ function App() {
             saveDisabledReason={selectedLayout ? undefined : SAVE_NEEDS_LAYOUT_MESSAGE}
             tutorialTarget={tutorialTarget}
             frameButtonRef={railFrameButtonRef}
+            calendarButtonRef={railCalendarButtonRef}
             textButtonRef={railTextButtonRef}
             stickerButtonRef={railStickerButtonRef}
             cutoutButtonRef={railCutoutButtonRef}
@@ -2963,8 +2969,9 @@ function App() {
                 프레임
               </button>
               <button
+                ref={toolbarCalendarButtonRef}
                 type="button"
-                className={`linear-button ${mobilePanel === 'calendar' ? 'linear-button--primary' : 'linear-button--secondary'}`}
+                className={`linear-button ${mobilePanel === 'calendar' ? 'linear-button--primary' : 'linear-button--secondary'}${tutorialTarget === 'calendar' ? ' tutorial-highlight' : ''}`}
                 style={mobileMenuButtonStyle}
                 onClick={(event) => {
                   mobileSheetOpenerRef.current = event.currentTarget;

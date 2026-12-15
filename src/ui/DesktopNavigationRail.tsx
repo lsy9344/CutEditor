@@ -15,6 +15,7 @@ export type DesktopNavigationRailProps = {
   saveDisabledReason?: string;
   tutorialTarget: TutorialTarget | null;
   frameButtonRef: React.Ref<HTMLButtonElement>;
+  calendarButtonRef: React.Ref<HTMLButtonElement>;
   textButtonRef: React.Ref<HTMLButtonElement>;
   stickerButtonRef: React.Ref<HTMLButtonElement>;
   cutoutButtonRef: React.Ref<HTMLButtonElement>;
@@ -48,6 +49,7 @@ export const DesktopNavigationRail: React.FC<DesktopNavigationRailProps> = ({
   saveDisabledReason,
   tutorialTarget,
   frameButtonRef,
+  calendarButtonRef,
   textButtonRef,
   stickerButtonRef,
   cutoutButtonRef,
@@ -84,10 +86,12 @@ export const DesktopNavigationRail: React.FC<DesktopNavigationRailProps> = ({
       </button>
 
       <button
+        ref={calendarButtonRef}
         type="button"
         onClick={() => onTogglePanel('calendar')}
         style={railButtonStyle(activePanel === 'calendar')}
         aria-expanded={activePanel === 'calendar'}
+        className={tutorialTarget === 'calendar' ? 'tutorial-highlight' : undefined}
       >
         <svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <rect x="3" y="4" width="18" height="18" rx="2" />

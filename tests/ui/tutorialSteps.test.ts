@@ -16,59 +16,72 @@ import {
 
 const ALL_SECTIONS = { showErase: true, showAdjust: true };
 
-test("누끼 메뉴가 있으면 튜토리얼은 여덟 단계이고 왼쪽 메뉴 ①~④ 뒤에 오른쪽 편집 카드 ⑤~⑦, 마지막이 ⑧ 저장이다", () => {
+test("누끼 메뉴가 있으면 튜토리얼은 아홉 단계이고 ① 프레임 다음 ② 달력, 왼쪽 메뉴 ③~⑤ 뒤에 오른쪽 편집 카드 ⑥~⑧, 마지막이 ⑨ 저장이다", () => {
   const steps = getTutorialSteps({ hasCutoutMenu: true, photoEditSections: ALL_SECTIONS });
-  assert.deepEqual(steps.map((step) => step.target), ["frames", "text", "sticker", "cutout", "erase", "color", "frameColor", "save"]);
+  assert.deepEqual(steps.map((step) => step.target), ["frames", "calendar", "text", "sticker", "cutout", "erase", "color", "frameColor", "save"]);
   assert.deepEqual(steps.map((step) => step.title), [
-    "① 프레임 고르기", "② 글씨 넣기", "③ 스티커 붙이기", "④ 내 사진 스티커 만들기",
-    "⑤ 바닥 얼룩 지우기", "⑥ 사진 색", "⑦ 프레임 색", "⑧ 저장",
+    "① 프레임 고르기", "② 달력 만들기", "③ 글씨 넣기", "④ 스티커 붙이기", "⑤ 내 사진 스티커 만들기",
+    "⑥ 바닥 얼룩 지우기", "⑦ 사진 색", "⑧ 프레임 색", "⑨ 저장",
   ]);
-  assert.equal(steps[3].description, "넣은 사진을 오려서 스티커로 붙일 수 있어요.");
-  assert.equal(steps[7].description, "다 꾸몄으면 [저장]을 눌러요.");
+  assert.equal(steps[1].description, "몇 개월짜리를 고르고 디자인을 골라요.\n빈 칸을 누르면 사진을 넣을 수 있어요.");
+  assert.equal(steps[4].description, "넣은 사진을 오려서 스티커로 붙일 수 있어요.");
+  assert.equal(steps[8].description, "다 꾸몄으면 [저장]을 눌러요.");
   assert.equal(steps[0].description.includes("\n"), true);
   // 카드 단계 글은 기기와 무관하게 '사진 칸을 고르면 나오는 편집 카드'로 어디서 찾는지 알려 줍니다.
-  assert.ok(steps[4].description.includes("사진 칸을 고르면 나오는 편집 카드"));
-  assert.ok(steps[4].description.includes("[바닥 얼룩 지우기]"));
-  assert.ok(steps[5].description.includes("[자세히]"));
-  for (const name of ["밝기", "선명하게", "색감", "따뜻함"]) assert.ok(steps[5].description.includes(name), name);
-  assert.ok(steps[6].description.includes("[프레임 색 바꾸기]"));
+  assert.ok(steps[5].description.includes("사진 칸을 고르면 나오는 편집 카드"));
+  assert.ok(steps[5].description.includes("[바닥 얼룩 지우기]"));
+  assert.ok(steps[6].description.includes("[자세히]"));
+  for (const name of ["밝기", "선명하게", "색감", "따뜻함"]) assert.ok(steps[6].description.includes(name), name);
+  assert.ok(steps[7].description.includes("[프레임 색 바꾸기]"));
 });
 
-test("편집 카드 단계 글은 기능마다 나타나는 조건을 밝힌다(⑥ 사진 칸을 고르면, ⑦ 프레임을 고르면)", () => {
+test("편집 카드 단계 글은 기능마다 나타나는 조건을 밝힌다(⑦ 사진 칸을 고르면, ⑧ 프레임을 고르면)", () => {
   const steps = getTutorialSteps({ hasCutoutMenu: true, photoEditSections: { showErase: false, showAdjust: true } });
-  // ⑤가 꺼진 구성에서도 ⑥이 사진 칸을 골라야 한다는 것을 스스로 알려 줌
-  assert.equal(steps[4].target, "color");
-  assert.ok(steps[4].description.startsWith("사진 칸을 고르면 나오는 편집 카드"), steps[4].description);
-  assert.equal(steps[5].target, "frameColor");
-  assert.ok(steps[5].description.startsWith("프레임을 고르면"), steps[5].description);
+  // ⑥이 꺼진 구성에서도 ⑦이 사진 칸을 골라야 한다는 것을 스스로 알려 줌
+  assert.equal(steps[5].target, "color");
+  assert.ok(steps[5].description.startsWith("사진 칸을 고르면 나오는 편집 카드"), steps[5].description);
+  assert.equal(steps[6].target, "frameColor");
+  assert.ok(steps[6].description.startsWith("프레임을 고르면"), steps[6].description);
 });
 
-test("색을 바꿀 수 없는 프레임(1컷 사진에 글씨새기기)에서 ⑦은 단계를 그대로 두고 바꿀 수 없다고 알려 준다", () => {
-  const steps = getTutorialSteps({ hasCutoutMenu: true, photoEditSections: ALL_SECTIONS, isFrameColorLocked: true });
+test("색을 바꿀 수 없는 프레임(1컷 사진에 글씨새기기)에서 ⑧은 단계를 그대로 두고 바꿀 수 없다고 알려 준다", () => {
+  const steps = getTutorialSteps({ hasCutoutMenu: true, photoEditSections: ALL_SECTIONS, frameColorLock: "frame" });
   const usual = getTutorialSteps({ hasCutoutMenu: true, photoEditSections: ALL_SECTIONS });
   assert.deepEqual(steps.map((step) => step.title), usual.map((step) => step.title));
-  assert.equal(steps[6].target, "frameColor");
-  assert.ok(steps[6].description.startsWith("이 프레임은 색을 바꿀 수 없어요."), steps[6].description);
-  assert.notEqual(steps[6].description, usual[6].description);
+  assert.equal(steps[7].target, "frameColor");
+  assert.equal(steps[7].description, "이 프레임은 색을 바꿀 수 없어요.\n다른 프레임에서는 [프레임 색 바꾸기]로 바꿔요.");
+  assert.notEqual(steps[7].description, usual[7].description);
 });
 
-test("누끼 메뉴가 없으면 번호를 하나씩 당겨 일곱 단계이고 마지막이 ⑦ 저장이다", () => {
+test("달력이 열려 있으면 ⑧ 프레임 색은 단계를 그대로 두고 이 달력은 색을 바꿀 수 없다고 알려 준다", () => {
+  const steps = getTutorialSteps({ hasCutoutMenu: true, photoEditSections: ALL_SECTIONS, frameColorLock: "calendar" });
+  const usual = getTutorialSteps({ hasCutoutMenu: true, photoEditSections: ALL_SECTIONS });
+  assert.deepEqual(steps.map((step) => step.title), usual.map((step) => step.title));
+  assert.equal(steps[7].target, "frameColor");
+  assert.equal(steps[7].description, "이 달력은 색을 바꿀 수 없어요.\n다른 프레임에서는 [프레임 색 바꾸기]로 바꿔요.");
+  // 다른 단계 글은 그대로
+  assert.deepEqual(steps.filter((step) => step.target !== "frameColor"), usual.filter((step) => step.target !== "frameColor"));
+});
+
+test("누끼 메뉴가 없으면 번호를 하나씩 당겨 여덟 단계이고 ② 달력은 그대로, 마지막이 ⑧ 저장이다", () => {
   const steps = getTutorialSteps({ hasCutoutMenu: false, photoEditSections: ALL_SECTIONS });
-  assert.deepEqual(steps.map((step) => step.target), ["frames", "text", "sticker", "erase", "color", "frameColor", "save"]);
-  assert.deepEqual(steps.map((step) => step.title.slice(0, 1)), ["①", "②", "③", "④", "⑤", "⑥", "⑦"]);
-  assert.equal(steps[3].title, "④ 바닥 얼룩 지우기");
-  assert.equal(steps[6].title, "⑦ 저장");
+  assert.deepEqual(steps.map((step) => step.target), ["frames", "calendar", "text", "sticker", "erase", "color", "frameColor", "save"]);
+  assert.deepEqual(steps.map((step) => step.title.slice(0, 1)), ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧"]);
+  assert.equal(steps[1].title, "② 달력 만들기");
+  assert.equal(steps[4].title, "⑤ 바닥 얼룩 지우기");
+  assert.equal(steps[7].title, "⑧ 저장");
 });
 
 test("바닥 얼룩 지우기나 사진 색 구획이 꺼진 구성은 그 단계를 빼고 번호를 당긴다", () => {
   const noErase = getTutorialSteps({ hasCutoutMenu: true, photoEditSections: { showErase: false, showAdjust: true } });
-  assert.deepEqual(noErase.map((step) => step.target), ["frames", "text", "sticker", "cutout", "color", "frameColor", "save"]);
-  assert.equal(noErase[4].title, "⑤ 사진 색");
+  assert.deepEqual(noErase.map((step) => step.target), ["frames", "calendar", "text", "sticker", "cutout", "color", "frameColor", "save"]);
+  assert.equal(noErase[5].title, "⑥ 사진 색");
   const noAdjust = getTutorialSteps({ hasCutoutMenu: true, photoEditSections: { showErase: true, showAdjust: false } });
-  assert.deepEqual(noAdjust.map((step) => step.target), ["frames", "text", "sticker", "cutout", "erase", "frameColor", "save"]);
+  assert.deepEqual(noAdjust.map((step) => step.target), ["frames", "calendar", "text", "sticker", "cutout", "erase", "frameColor", "save"]);
   const neither = getTutorialSteps({ hasCutoutMenu: false, photoEditSections: { showErase: false, showAdjust: false } });
-  assert.deepEqual(neither.map((step) => step.target), ["frames", "text", "sticker", "frameColor", "save"]);
-  assert.equal(neither[4].title, "⑤ 저장");
+  assert.deepEqual(neither.map((step) => step.target), ["frames", "calendar", "text", "sticker", "frameColor", "save"]);
+  assert.deepEqual(neither.map((step) => step.title.slice(0, 1)), ["①", "②", "③", "④", "⑤", "⑥"]);
+  assert.equal(neither[5].title, "⑥ 저장");
 });
 
 test("다음 단계는 마지막에서 닫힌다", () => {
@@ -117,8 +130,8 @@ test("오른쪽 편집 카드 말풍선: 데스크톱은 카드 왼쪽(꼬리가
   );
 });
 
-test("왼쪽 메뉴 단계는 지금처럼 데스크톱 레일 오른쪽·휴대폰 세로 버튼 위·낮은 가로 버튼 왼쪽이다", () => {
-  const menuTargets = ["frames", "text", "sticker", "cutout", "save"] as const;
+test("왼쪽 메뉴 단계(② 달력 포함)는 지금처럼 데스크톱 레일 오른쪽·휴대폰 세로 버튼 위·낮은 가로 버튼 왼쪽이다", () => {
+  const menuTargets = ["frames", "calendar", "text", "sticker", "cutout", "save"] as const;
   for (const target of menuTargets) {
     assert.equal(getTutorialPlacement({ target, screen: "desktop", hasTargetElement: true }), "right", target);
     assert.equal(getTutorialPlacement({ target, screen: "phonePortrait", hasTargetElement: true }), "above", target);
@@ -177,13 +190,14 @@ test("편집 카드 단계는 카드가 있으면 데스크톱·낮은 가로는
 });
 
 // 넉넉한 데스크톱(시연 단계 말풍선을 그림 없이 잰 높이가 모두 195px, 창 높이 1080px)
-const ROOMY_DESKTOP = { demoTooltipHeights: [195, 195, 195, 195, 195, 195, 195], viewportHeight: 1080 };
+const ROOMY_DESKTOP = { demoTooltipHeights: [195, 195, 195, 195, 195, 195, 195, 195], viewportHeight: 1080 };
 
-test("시연 그림은 ①~⑦ 단계마다 각자의 움직이는 그림을 같은 크기로 그리고 ⑧ 저장에는 없다", () => {
+test("시연 그림은 ①~⑧ 단계마다 각자의 움직이는 그림을 같은 크기로 그리고 ⑨ 저장에는 없다", () => {
   const steps = getTutorialSteps({ hasCutoutMenu: true, photoEditSections: ALL_SECTIONS });
   const images = steps.map((step) => getTutorialDemoImage({ target: step.target, screen: "desktop", prefersReducedMotion: false, ...ROOMY_DESKTOP }));
   assert.deepEqual(images, [
     { src: "/tutorial/frames-demo.webp", width: 186, height: 196 },
+    { src: "/tutorial/calendar-demo.webp", width: 186, height: 196 },
     { src: "/tutorial/text-demo.webp", width: 186, height: 196 },
     { src: "/tutorial/sticker-demo.webp", width: 186, height: 196 },
     { src: "/tutorial/cutout-demo.webp", width: 186, height: 196 },
@@ -195,7 +209,7 @@ test("시연 그림은 ①~⑦ 단계마다 각자의 움직이는 그림을 같
   assert.equal(getTutorialDemoImage({ target: "erase", screen: "phonePortrait", prefersReducedMotion: false, ...ROOMY_DESKTOP })?.src, "/tutorial/erase-demo.webp");
 });
 
-const DEMO_TARGETS = ["frames", "text", "sticker", "cutout", "erase", "color", "frameColor"] as const;
+const DEMO_TARGETS = ["frames", "calendar", "text", "sticker", "cutout", "erase", "color", "frameColor"] as const;
 
 test("낮은 가로에서는 왼쪽 메뉴·편집 카드 어느 단계도 시연 그림을 그리지 않는다", () => {
   for (const target of DEMO_TARGETS) {
@@ -204,7 +218,7 @@ test("낮은 가로에서는 왼쪽 메뉴·편집 카드 어느 단계도 시�
   }
 });
 
-test("움직임 줄이기 설정이면 ①~⑦ 시연 그림은 각 단계의 같은 크기 정지 PNG다", () => {
+test("움직임 줄이기 설정이면 ①~⑧ 시연 그림은 각 단계의 같은 크기 정지 PNG다", () => {
   for (const target of DEMO_TARGETS) {
     assert.deepEqual(
       getTutorialDemoImage({ target, screen: "phonePortrait", prefersReducedMotion: true, ...ROOMY_DESKTOP }),
@@ -223,7 +237,7 @@ test("시연 그림은 말풍선 내용 폭(224 - 테두리 3×2 - 여백 16×2 
 const ANIMATION_MAX_BYTES = 150 * 1024;
 const STILL_MAX_BYTES = 80 * 1024;
 
-test("①~⑦ 시연 그림 파일이 public/tutorial에 있고 화면 크기의 정확히 2배이며 용량 한도 안이다", () => {
+test("①~⑧ 시연 그림 파일(② 달력 포함)이 public/tutorial에 있고 화면 크기의 정확히 2배이며 용량 한도 안이다", () => {
   for (const target of DEMO_TARGETS) {
     const image = getTutorialDemoImage({ target, screen: "desktop", prefersReducedMotion: false, ...ROOMY_DESKTOP });
     assert.ok(image);
@@ -239,7 +253,7 @@ test("①~⑦ 시연 그림 파일이 public/tutorial에 있고 화면 크기의
   }
 });
 
-test("①~⑦ 말풍선이 그림을 넣고도 화면 안(위아래 16px 여백)에 다 들어갈 때만 그림을 그린다", () => {
+test("①~⑧ 말풍선이 그림을 넣고도 화면 안(위아래 16px 여백)에 다 들어갈 때만 그림을 그린다", () => {
   // 그림 자리는 196px + 아래 여백 14px = 210px. 그림 없는 말풍선 195px이면 195 + 210 + 16×2 = 437px 창부터 들어갑니다.
   for (const target of DEMO_TARGETS) {
     const right = { target, screen: "desktop", prefersReducedMotion: false, demoTooltipHeights: [195] } as const;
@@ -265,11 +279,11 @@ test("그림을 넣고 들어간다고 판단한 높이면 배치 계산도 말�
   assert.equal(437 - (layout.top + 405), 16);
 });
 
-test("①~⑦ 그림은 가장 높은 말풍선 하나로 정해 일곱 단계가 같이 보이거나 같이 숨는다(가운데 말풍선 포함, 넘길 때 출렁이지 않게)", () => {
-  // 브라우저(1280·360 폭)에서 잰 그림 없는 높이(2026-11-24 빌드): ⑤ 바닥 얼룩 지우기·⑥ 사진 색(가운데 말풍선일 수 있음) 240px이
+test("①~⑧ 그림은 가장 높은 말풍선 하나로 정해 여덟 단계가 같이 보이거나 같이 숨는다(가운데 말풍선 포함, 넘길 때 출렁이지 않게)", () => {
+  // 브라우저(1280·360 폭)에서 잰 그림 없는 높이(2026-11-24 빌드): ⑥ 바닥 얼룩 지우기·⑦ 사진 색(가운데 말풍선일 수 있음) 240px이
   // 가장 높습니다. 240 + 그림 자리 210 + 위아래 16×2 = 482px 창부터 모두 그림이 들어갑니다.
-  // ②(173px)만 보면 415px 창에도 들어가지만, ⑤⑥과 다르게 보였다 숨으면 단계마다 말풍선 높이가 크게 바뀝니다.
-  const demoTooltipHeights = [218, 173, 195, 195, 240, 240, 195];
+  // ③(173px)만 보면 415px 창에도 들어가지만, ⑥⑦과 다르게 보였다 숨으면 단계마다 말풍선 높이가 크게 바뀝니다.
+  const demoTooltipHeights = [218, 218, 173, 195, 195, 240, 240, 195];
   const shownAt = (viewportHeight: number) => DEMO_TARGETS.map((target) =>
     getTutorialDemoImage({ target, screen: "phonePortrait", prefersReducedMotion: false, demoTooltipHeights, viewportHeight }) !== null);
   assert.deepEqual(shownAt(481), DEMO_TARGETS.map(() => false));
@@ -277,9 +291,9 @@ test("①~⑦ 그림은 가장 높은 말풍선 하나로 정해 일곱 단계�
   assert.deepEqual(shownAt(482), DEMO_TARGETS.map(() => true));
 });
 
-test("휴대폰 세로 편집기에서는 카드 구획이 툴바 위로 보일 자리(bottomReserve)까지 남을 때만 ①~⑦ 그림을 그린다", () => {
+test("휴대폰 세로 편집기에서는 카드 구획이 툴바 위로 보일 자리(bottomReserve)까지 남을 때만 ①~⑧ 그림을 그린다", () => {
   // 그림 넣은 말풍선 450px + 위아래 16×2 + 아래에 남길 자리(툴바 106 + 구획 48 = 154) = 636px 창부터 그림
-  const demoTooltipHeights = [218, 173, 195, 195, 240, 240, 195];
+  const demoTooltipHeights = [218, 218, 173, 195, 195, 240, 240, 195];
   const shownAt = (viewportHeight: number, bottomReserve: number) => DEMO_TARGETS.map((target) =>
     getTutorialDemoImage({ target, screen: "phonePortrait", prefersReducedMotion: false, demoTooltipHeights, viewportHeight, bottomReserve }) !== null);
   assert.deepEqual(shownAt(636, 154), DEMO_TARGETS.map(() => true));
@@ -288,10 +302,10 @@ test("휴대폰 세로 편집기에서는 카드 구획이 툴바 위로 보일 
   assert.deepEqual(shownAt(560, 0), DEMO_TARGETS.map(() => true));
 });
 
-test("시연 그림이 있는 단계는 ①~⑦이고 ⑧ 저장은 아니다(말풍선이 그림 없는 높이를 재는 단계)", () => {
+test("시연 그림이 있는 단계는 ①~⑧이고 ⑨ 저장은 아니다(말풍선이 그림 없는 높이를 재는 단계)", () => {
   assert.deepEqual(
     getTutorialSteps({ hasCutoutMenu: true, photoEditSections: ALL_SECTIONS }).map((step) => isTutorialDemoTarget(step.target)),
-    [true, true, true, true, true, true, true, false],
+    [true, true, true, true, true, true, true, true, false],
   );
 });
 
@@ -302,13 +316,13 @@ test("말풍선은 단계를 넘길 때만 0.25초 옮겨 가고, 그림이 보�
   assert.equal(transition({}), moving);
   assert.equal(transition({ isDemoImageToggled: true }), "none");
   assert.equal(transition({ prefersReducedMotion: true }), "none");
-  // ④ 레일 옆 → ⑤ 가운데처럼 자리 종류가 바뀌면 높이도 달라져, 옛 자리에서 움직이는 동안 버튼이 화면 밖으로 나갈 수 있음
+  // ⑤ 레일 옆 → ⑥ 가운데처럼 자리 종류가 바뀌면 높이도 달라져, 옛 자리에서 움직이는 동안 버튼이 화면 밖으로 나갈 수 있음
   assert.equal(transition({ isPlacementChanged: true }), "none");
   // 같은 단계에서 창 크기가 바뀌면(360×844 → 360×482) 옛 자리에서 움직이는 동안 버튼이 화면 밖으로 나감
   assert.equal(transition({ isStepChanged: false }), "none");
 });
 
-test("말풍선 높이를 아직 재지 않았으면 ①~⑦ 그림을 그리지 않는다(재고 나서 들어갈 때만 받음)", () => {
+test("말풍선 높이를 아직 재지 않았으면 ①~⑧ 그림을 그리지 않는다(재고 나서 들어갈 때만 받음)", () => {
   for (const target of DEMO_TARGETS) {
     assert.equal(
       getTutorialDemoImage({ target, screen: "desktop", prefersReducedMotion: false, demoTooltipHeights: null, viewportHeight: 1080 }),

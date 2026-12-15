@@ -1,24 +1,26 @@
 import type { PhotoEditSections } from "../photo/photoEditFeatures";
 
 // 왼쪽 메뉴(데스크톱 레일·휴대폰 툴바) 버튼을 가리키는 단계와 오른쪽 편집 카드를 가리키는 단계
-export type TutorialMenuTarget = "frames" | "text" | "sticker" | "cutout" | "save";
+export type TutorialMenuTarget = "frames" | "calendar" | "text" | "sticker" | "cutout" | "save";
 export type TutorialCardTarget = "erase" | "color" | "frameColor";
 export type TutorialTarget = TutorialMenuTarget | TutorialCardTarget;
 export type TutorialStep = { target: TutorialTarget; title: string; description: string };
 
-const STEP_NUMBERS = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧"];
+const STEP_NUMBERS = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨"];
 
-// 튜토리얼 단계(설계 8장). 왼쪽 메뉴 ①~④ 뒤에 오른쪽 편집 카드 단계가 오고, 다 꾸민 뒤 누르는 저장이 맨 끝입니다.
+// 튜토리얼 단계(설계 8장). 왼쪽 메뉴 ①~⑤(① 프레임 다음 ② 달력) 뒤에 오른쪽 편집 카드 단계가 오고, 다 꾸민 뒤 누르는 저장이 맨 끝입니다.
 // 누끼 메뉴나 바닥 얼룩 지우기·사진 색 구획이 꺼진 구성은 그 단계를 빼고 번호를 당깁니다.
 // 카드 단계 글은 기기와 무관하게 그 기능이 나타나는 조건('사진 칸을 고르면', '프레임을 고르면')을 알려 줍니다.
-// 첫 화면(칸 고르기)에는 카드가 없습니다. isFrameColorLocked는 지금 프레임이 색을 바꿀 수 없는 경우(1컷 '사진에 글씨새기기')입니다.
-export const getTutorialSteps = ({ hasCutoutMenu, photoEditSections, isFrameColorLocked = false }: {
+// 첫 화면(칸 고르기)에는 카드가 없습니다. frameColorLock은 지금 틀이 색을 바꿀 수 없는 경우로, 'frame'은 1컷 '사진에 글씨새기기',
+// 'calendar'는 달력 장입니다. 단계 수·순서는 같고 프레임 색 단계 글만 다릅니다.
+export const getTutorialSteps = ({ hasCutoutMenu, photoEditSections, frameColorLock = null }: {
   hasCutoutMenu: boolean;
   photoEditSections: Pick<PhotoEditSections, "showErase" | "showAdjust">;
-  isFrameColorLocked?: boolean;
+  frameColorLock?: "frame" | "calendar" | null;
 }): TutorialStep[] => {
   const steps: { target: TutorialTarget; name: string; description: string }[] = [
     { target: "frames", name: "프레임 고르기", description: "사진 몇 장으로 만들지 골라요.\n빈 칸을 누르면 사진을 넣을 수 있어요." },
+    { target: "calendar", name: "달력 만들기", description: "몇 개월짜리를 고르고 디자인을 골라요.\n빈 칸을 누르면 사진을 넣을 수 있어요." },
     { target: "text", name: "글씨 넣기", description: "사진 위에 글씨를 쓸 수 있어요." },
     { target: "sticker", name: "스티커 붙이기", description: "스티커를 누르면 사진에 붙어요." },
     ...(hasCutoutMenu ? [{ target: "cutout" as const, name: "내 사진 스티커 만들기", description: "넣은 사진을 오려서 스티커로 붙일 수 있어요." }] : []),
@@ -35,8 +37,8 @@ export const getTutorialSteps = ({ hasCutoutMenu, photoEditSections, isFrameColo
     {
       target: "frameColor",
       name: "프레임 색",
-      description: isFrameColorLocked
-        ? "이 프레임은 색을 바꿀 수 없어요.\n다른 프레임에서는 [프레임 색 바꾸기]로 바꿔요."
+      description: frameColorLock
+        ? `이 ${frameColorLock === "calendar" ? "달력" : "프레임"}은 색을 바꿀 수 없어요.\n다른 프레임에서는 [프레임 색 바꾸기]로 바꿔요.`
         : "프레임을 고르면 나오는 편집 카드에서 [프레임 색 바꾸기]를 누르고 색을 골라요.",
     },
     { target: "save", name: "저장", description: "다 꾸몄으면 [저장]을 눌러요." },
@@ -75,7 +77,7 @@ export type TutorialDemoImage = { src: string; width: number; height: number };
 // 시연 그림이 있는 단계(scripts/build-tutorial-demos.mjs로 만듦). 저장은 글만 둡니다.
 // 표의 키가 대상 이름과 정확히 같아야 해서(빠지거나 남으면 tsc 오류) 대상이 늘어도 목록이 어긋나지 않습니다.
 const DEMO_TARGETS: Record<Exclude<TutorialTarget, "save">, true> = {
-  frames: true, text: true, sticker: true, cutout: true, erase: true, color: true, frameColor: true,
+  frames: true, calendar: true, text: true, sticker: true, cutout: true, erase: true, color: true, frameColor: true,
 };
 export const isTutorialDemoTarget = (target: TutorialTarget): boolean => Object.prototype.hasOwnProperty.call(DEMO_TARGETS, target);
 
