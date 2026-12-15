@@ -148,8 +148,9 @@ assertEqual(
   "일반 공유 실패는 취소와 구분해야 한다",
 );
 
+// 저장 크기는 프레임 이름이 아니라 고른 틀의 방향으로 정합니다(달력 장도 같은 규칙).
 const verticalPlan = getExportRenderPlan({
-  frameType: "4v_1",
+  orientation: "vertical",
   logicalCanvasWidth: 480,
   logicalCanvasHeight: 720,
   fallbackMaxWidthPx: 3072,
@@ -174,7 +175,7 @@ assertApproxEqual(
 );
 
 const horizontalPlan = getExportRenderPlan({
-  frameType: "2h",
+  orientation: "horizontal",
   logicalCanvasWidth: 720,
   logicalCanvasHeight: 480,
   fallbackMaxWidthPx: 3072,
@@ -184,4 +185,16 @@ assertEqual(
   horizontalPlan.targetWidthPx,
   7087,
   "가로 프레임은 15cm 기준 목표 폭을 사용해야 한다",
+);
+
+assertEqual(
+  verticalPlan.targetHeightPx,
+  7086,
+  "세로 틀은 폭 10cm에 2:3 비율 높이를 사용해야 한다",
+);
+
+assertEqual(
+  horizontalPlan.targetHeightPx,
+  4725,
+  "가로 틀은 폭 15cm에 3:2 비율 높이를 사용해야 한다",
 );

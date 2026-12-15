@@ -97,12 +97,12 @@ test("App은 저장을 기다리지 않고 프레임 확인 직후 사진 준비
   assert.match(source, /const photoSaveBlockMessage = getPhotoSaveBlockMessage\(photoImagesState\);/);
   assert.match(source, /if \(photoSaveBlockMessage\) \{\s*setInlineStatus\(\{ kind: 'save-blocked', message: photoSaveBlockMessage \}\);\s*return;\s*\}/);
 
-  const frameCheckIndex = source.indexOf("if (!frameType) {");
+  const frameCheckIndex = source.indexOf("if (!layout) {");
   const photoCheckIndex = source.indexOf("const photoImagesState = photoImagesStateRef.current;");
   assert.ok(frameCheckIndex !== -1 && frameCheckIndex < photoCheckIndex);
   [
     "setExportMode(true);",
-    "saveToBoothy: (blob) => saveToBoothySession({ blob, frameType }),",
+    "saveToBoothy: (blob) => saveToBoothySession({ blob, layout }),",
     "const result = await runSaveFlow(",
     "pickFile: (suggestedName) => window.showSaveFilePicker!({",
     "const downloadUrl = URL.createObjectURL(blob);",

@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import { useFonts } from "../hooks/useFonts";
-import type { FrameType } from "../types/frame";
 import { STICKER_CATEGORIES } from "./stickerCatalog";
 import { getDefaultTextPosition } from "./defaultTextPosition";
 import { DEFAULT_FONT } from "../utils/fontLoader";
@@ -81,7 +80,7 @@ const LETTERING_SUGGESTIONS = Array.from(
 );
 
 export type EditorPanelProps = {
-  selectedFrame?: FrameType | null;
+  selectedLayoutId?: string | null; // 고른 틀의 id(프레임은 프레임 종류)
   selectedText?: {
     id: string;
     text: string;
@@ -172,7 +171,7 @@ export type EditorPanelProps = {
 };
 
 export const EditorPanel: React.FC<EditorPanelProps> = ({
-  selectedFrame,
+  selectedLayoutId,
   selectedText,
   selectedSticker,
   onTextInsert,
@@ -380,8 +379,8 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   const handleTextInsert = () => {
     if (!textInput.trim()) return;
 
-    // 프레임별 위치 설정
-    const { x, y } = getDefaultTextPosition(selectedFrame ?? null);
+    // 고른 틀별 위치 설정
+    const { x, y } = getDefaultTextPosition(selectedLayoutId ?? null);
 
     // 항상 새 텍스트 삽입
     onTextInsert?.({

@@ -37,6 +37,7 @@ import {
   type FrameType,
   type UserImage,
 } from './types/frame'
+import { getFrameEditorLayout, type EditorLayout } from './types/editorLayout'
 import { FRAME_OPTIONS_BY_CATEGORY } from './ui/SidebarLeft'
 import {
   DEFAULT_STICKER_HEIGHT,
@@ -236,7 +237,7 @@ const DEFAULT_CANVAS_HEIGHT = EXACT_VERTICAL_CANVAS.height;
 const BOOTHY_HOST_SAVE_TIMEOUT_MS = 30_000;
 const TUTORIAL_STEP_OPTIONS = { hasCutoutMenu: PHOTO_EDIT_FEATURES.cutout, photoEditSections: getPhotoEditSections(PHOTO_EDIT_FEATURES) }
 const TUTORIAL_STEPS = getTutorialSteps(TUTORIAL_STEP_OPTIONS)
-// 1컷 '사진에 글씨새기기'(1l)는 프레임 색을 바꿀 수 없어 ⑦ 글만 다릅니다(단계 수·순서는 같음)
+// 프레임 색을 바꿀 수 없는 틀(1컷 '사진에 글씨새기기')은 ⑦ 글만 다릅니다(단계 수·순서는 같음)
 const TUTORIAL_STEPS_FRAME_COLOR_LOCKED = getTutorialSteps({ ...TUTORIAL_STEP_OPTIONS, isFrameColorLocked: true })
 const FONT_LOAD_FAILED_MESSAGE = '글씨체를 받지 못해 저장하지 않았습니다. 인터넷 연결을 확인한 뒤 다시 저장해 주세요.';
 // 저장할 때 폰트를 기다리는 상한. 넘으면 받기 실패와 같게 저장을 멈춘다.
@@ -447,11 +448,10 @@ function trySaveToBoothyHost(
   });
 }
 
-function buildSlotAssignments(frameType: FrameType, userImages: UserImage[]) {
-  const frameLayout = FRAME_LAYOUTS[frameType];
+function buildSlotAssignments(layout: EditorLayout, userImages: UserImage[]) {
   const imagesBySlotId = new Map(userImages.map((image) => [image.slotId, image] as const));
 
-  return frameLayout.slots.map((slot) => {
+  return layout.slots.map((slot) => {
     const slottedImage = imagesBySlotId.get(slot.id);
 
     return {
@@ -502,6 +502,8 @@ function blobToDataUrl(blob: Blob) {
 
 function App() {
   const [editorState, setEditorState] = useState<EditorState>(createInitialState())
+  // 편집기가 고른 틀. 캔버스·저장·글씨·튜토리얼은 프레임 이름 대신 이 틀의 성질을 봅니다.
+  const selectedLayout = editorState.selectedFrame ? getFrameEditorLayout(editorState.selectedFrame) : null
   const [canvasMode, setCanvasMode] = useState<'gallery' | 'editor'>('gallery')
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [texts, setTexts] = useState<CanvasText[]>([]);
@@ -1650,13 +1652,9 @@ function App() {
       scale: initialScale,
     });
 
-    const selectedFrameLayout = editorState.selectedFrame
-      ? FRAME_LAYOUTS[editorState.selectedFrame]
-      : null;
-
     const { x, y } = getCenteredStickerPosition({
-      canvasWidth: selectedFrameLayout?.canvasWidth ?? DEFAULT_CANVAS_WIDTH,
-      canvasHeight: selectedFrameLayout?.canvasHeight ?? DEFAULT_CANVAS_HEIGHT,
+      canvasWidth: selectedLayout?.canvasWidth ?? DEFAULT_CANVAS_WIDTH,
+      canvasHeight: selectedLayout?.canvasHeight ?? DEFAULT_CANVAS_HEIGHT,
       stickerWidth: displayDimensions.width,
       stickerHeight: displayDimensions.height,
     });
@@ -2002,10 +2000,10 @@ function App() {
   ), []);
 
   const exportBlobFromStage = useCallback(async ({
-    frameType,
+    layout,
     stage,
   }: {
-    frameType: FrameType;
+    layout: EditorLayout;
     stage: Konva.Stage;
   }) => {
     const mobileExportLimits = isResponsiveMobile
@@ -2013,7 +2011,7 @@ function App() {
       : null;
 
     return exportStageToBlob({
-      frameType,
+      layout,
       stage,
       getDisplayTransform: () => stageDisplayRef.current,
       initialMaxWidthPx: mobileExportLimits?.initialMaxWidthPx,
@@ -2036,10 +2034,10 @@ function App() {
 
   const saveToBoothySession = useCallback(async ({
     blob,
-    frameType,
+    layout,
   }: {
     blob: Blob;
-    frameType: FrameType;
+    layout: EditorLayout;
   }) => {
     const saveUrl = boothyLaunchContext?.completion?.saveUrl?.trim() ?? '';
     const sessionId = boothyLaunchContext?.sessionId?.trim() ?? '';
@@ -2063,14 +2061,14 @@ function App() {
     const payload: BoothySaveRequestPayload = {
       completionStatus: 'saved',
       composition: {
-        frameId: frameType,
-        slotAssignments: buildSlotAssignments(frameType, editorState.userImages),
+        frameId: layout.id,
+        slotAssignments: buildSlotAssignments(layout, editorState.userImages),
       },
       idempotencyKey: JSON.stringify({
-        frameId: frameType,
+        frameId: layout.id,
         launchId,
         sourceAssetIds,
-        slotAssignments: buildSlotAssignments(frameType, editorState.userImages),
+        slotAssignments: buildSlotAssignments(layout, editorState.userImages),
       }),
       launchId,
       occurredAt: new Date().toISOString(),
@@ -2078,8 +2076,8 @@ function App() {
         kind: 'data-url',
         mimeType: 'image/png',
         value: renderedImageDataUrl,
-        widthPx: FRAME_LAYOUTS[frameType].canvasWidth,
-        heightPx: FRAME_LAYOUTS[frameType].canvasHeight,
+        widthPx: layout.canvasWidth,
+        heightPx: layout.canvasHeight,
       },
       sessionId,
       sourceAssetIds,
@@ -2110,8 +2108,8 @@ function App() {
   // 저장: 저장 위치 창을 먼저 열고(설계 5.1 A), UI 오버레이를 뺀 고해상도 PNG를 만듭니다.
   const handleExport = async () => {
     if (isCutoutLocked()) return;
-    const frameType = editorState.selectedFrame;
-    if (!frameType) {
+    const layout = selectedLayout;
+    if (!layout) {
       return;
     }
 
@@ -2186,8 +2184,8 @@ function App() {
             }
             return preparation;
           },
-          render: (stage) => exportBlobFromStage({ frameType, stage }),
-          saveToBoothy: (blob) => saveToBoothySession({ blob, frameType }),
+          render: (stage) => exportBlobFromStage({ layout, stage }),
+          saveToBoothy: (blob) => saveToBoothySession({ blob, layout }),
           openShareSheet: (blob, name) => showExportOverlay(blob, name, {
             overlayMissingStickerCount: missingStickerCount,
             isSticker: false,
@@ -2533,8 +2531,8 @@ function App() {
   const handleSaveRequest = () => {
     if (cutoutBusyId) return;
     if (exportInFlightRef.current) return;
-    const frameType = editorState.selectedFrame;
-    if (!frameType) return;
+    const layout = selectedLayout;
+    if (!layout) return;
     rememberNoticeOpener(null, 'save'); // 저장이 끝나면 이 버튼으로 포커스를 돌려줍니다(잠금 중 포커스를 잃어도)
     setInlineStatus(null);
     // retrySaveRef는 비우지 않습니다(결정 F). 남은 재시도 정보가 있으면 handleExport가 그 경로·이름·핸들을 씁니다
@@ -2546,7 +2544,7 @@ function App() {
     const saveRequestStep = getSaveRequestStep({
       saveBlockedMessage,
       emptySlotCount: countEmptySlots({
-        slotIds: FRAME_LAYOUTS[frameType].slots.map((slot) => slot.id),
+        slotIds: layout.slots.map((slot) => slot.id),
         photoSlotIds: editorState.userImages.map((image) => image.slotId),
       }),
     });
@@ -2601,15 +2599,15 @@ function App() {
   const selectedText = selectedTextId ? texts.find(t => t.id === selectedTextId) : undefined;
   const selectedSticker = selectedStickerId ? stickers.find(s => s.id === selectedStickerId) : undefined;
 
-  const cutoutCandidateImages = editorState.selectedFrame
-    ? FRAME_LAYOUTS[editorState.selectedFrame].slots
+  const cutoutCandidateImages = selectedLayout
+    ? selectedLayout.slots
         .map((slot) => editorState.userImages.find((image) => image.slotId === slot.id))
         .filter((image): image is UserImage => Boolean(image))
         .map((image) => ({ id: image.id, url: image.url }))
     : [];
 
   const sharedEditorPanelProps = {
-    selectedFrame: editorState.selectedFrame,
+    selectedLayoutId: selectedLayout?.id ?? null,
     selectedText,
     selectedSticker,
     onTextInsert: handleTextInsert,
@@ -2654,7 +2652,7 @@ function App() {
       selection={editorState.selection}
       selectedSlot={editorState.selectedSlot}
       zoom={editorState.zoom}
-      selectedFrame={editorState.selectedFrame}
+      selectedLayout={selectedLayout}
       userImages={editorState.userImages}
       frameColor={editorState.frameColor}
       historyControls={{
@@ -2782,7 +2780,7 @@ function App() {
         {tutorialStep !== null && (
           <TutorialOverlay
             step={tutorialStep}
-            steps={canvasMode === 'editor' && editorState.selectedFrame === '1l' ? TUTORIAL_STEPS_FRAME_COLOR_LOCKED : TUTORIAL_STEPS}
+            steps={canvasMode === 'editor' && selectedLayout?.isFrameColorLocked ? TUTORIAL_STEPS_FRAME_COLOR_LOCKED : TUTORIAL_STEPS}
             targetRefs={tutorialTargetRefs}
             onNext={handleTutorialNext}
             onSkip={handleTutorialSkip}

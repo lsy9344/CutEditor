@@ -25,10 +25,12 @@ const DEFAULT_TEXT_POSITIONS: Partial<Record<FrameType, TextPosition>> = {
   "9v_1": { x: 241.5, y: 650 },
 };
 
-export const getDefaultTextPosition = (frameType: FrameType | null): TextPosition => {
-  if (!frameType) {
+// 고른 틀의 id로 찾습니다. 표에 없는 틀(달력 장 등)은 왼쪽 위입니다.
+export const getDefaultTextPosition = (layoutId: string | null): TextPosition => {
+  if (!layoutId) {
     return { x: 10, y: 10 };
   }
 
-  return DEFAULT_TEXT_POSITIONS[frameType] ?? { x: 10, y: 10 };
+  const positionsByLayoutId: Partial<Record<string, TextPosition>> = DEFAULT_TEXT_POSITIONS;
+  return positionsByLayoutId[layoutId] ?? { x: 10, y: 10 };
 };

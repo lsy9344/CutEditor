@@ -1,4 +1,4 @@
-import { FRAME_LAYOUTS, type FrameType } from "../types/frame.ts";
+import type { EditorLayout } from "../types/editorLayout.ts";
 import { getExportRenderPlan } from "./exportBehavior.ts";
 
 type StageSize = {
@@ -57,24 +57,23 @@ const waitForNextFrame = () => new Promise<void>((resolve) => {
 });
 
 export async function exportStageToBlob({
-  frameType,
+  layout,
   stage,
   getDisplayTransform,
   initialMaxWidthPx,
   fallbackMaxWidthPx = 3072,
 }: {
-  frameType: FrameType;
+  layout: Pick<EditorLayout, "orientation" | "canvasWidth" | "canvasHeight">;
   stage: StageExportTarget;
   // 화면이 마지막으로 커밋한 표시 변환. 비어 있으면 저장을 시작할 때의 Stage 값으로 되돌립니다.
   getDisplayTransform: () => StageDisplayTransform | null;
   initialMaxWidthPx?: number;
   fallbackMaxWidthPx?: number;
 }): Promise<Blob | null> {
-  const frameLayout = FRAME_LAYOUTS[frameType];
   const renderPlan = getExportRenderPlan({
-    frameType,
-    logicalCanvasWidth: frameLayout.canvasWidth,
-    logicalCanvasHeight: frameLayout.canvasHeight,
+    orientation: layout.orientation,
+    logicalCanvasWidth: layout.canvasWidth,
+    logicalCanvasHeight: layout.canvasHeight,
     initialMaxWidthPx,
     fallbackMaxWidthPx,
   });
@@ -83,7 +82,7 @@ export async function exportStageToBlob({
     scale: { x: stage.scaleX(), y: stage.scaleY() },
     position: { x: stage.x(), y: stage.y() },
   };
-  const planSize = { width: frameLayout.canvasWidth, height: frameLayout.canvasHeight };
+  const planSize = { width: layout.canvasWidth, height: layout.canvasHeight };
   const planScale = { x: 1, y: 1 };
   // 지우기 모드 확대로 Stage가 옮겨져 있어도 캡처는 원점에서 합니다(보정표 D-8).
   const planPosition = { x: 0, y: 0 };

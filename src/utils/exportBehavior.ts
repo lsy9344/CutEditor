@@ -1,4 +1,4 @@
-import type { FrameType } from "../types/frame";
+import type { LayoutOrientation } from "../types/editorLayout";
 
 export type ExportExperience = "share-sheet" | "save-file-picker" | "download";
 export type MobileSaveFallback = "manual-preview" | "download";
@@ -14,7 +14,7 @@ type ExportExperienceArgs = {
 };
 
 type ExportRenderPlanArgs = {
-  frameType: FrameType;
+  orientation: LayoutOrientation;
   logicalCanvasWidth: number;
   logicalCanvasHeight: number;
   targetDpi?: number;
@@ -87,15 +87,14 @@ export function getExportExperience({
 }
 
 export function getExportRenderPlan({
-  frameType,
+  orientation,
   logicalCanvasWidth,
   logicalCanvasHeight,
   targetDpi = DEFAULT_TARGET_DPI,
   initialMaxWidthPx,
   fallbackMaxWidthPx = DEFAULT_FALLBACK_MAX_WIDTH,
 }: ExportRenderPlanArgs): ExportRenderPlan {
-  const isHorizontal = /h$/i.test(frameType);
-  const targetWidthPx = cmToPx(isHorizontal ? 15 : 10, targetDpi);
+  const targetWidthPx = cmToPx(orientation === "horizontal" ? 15 : 10, targetDpi);
   const aspectRatio = logicalCanvasHeight / logicalCanvasWidth;
   const targetHeightPx = Math.round(targetWidthPx * aspectRatio);
   const initialWidthPx = Math.min(targetWidthPx, initialMaxWidthPx ?? targetWidthPx);

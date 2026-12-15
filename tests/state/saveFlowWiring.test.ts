@@ -76,7 +76,7 @@ test("캔버스 준비 함수는 두 프레임 기다린 뒤 캔버스를 한 �
   );
   assert.ok(prepare.includes("readCanvasPreparation(stage)"), "읽은 캔버스를 그대로 확인하지 않습니다");
   const render = getAppSection("render: (stage)", "saveToBoothy:");
-  assert.ok(render.includes("exportBlobFromStage({ frameType, stage })"), "확인한 캔버스로 렌더하지 않습니다");
+  assert.ok(render.includes("exportBlobFromStage({ layout, stage })"), "확인한 캔버스로 렌더하지 않습니다");
   assert.ok(!render.includes("stageRef"), "렌더에서 캔버스를 다시 읽고 있습니다");
   const flowCall = getAppSection("const result = await runSaveFlow(", "if (result.kind === 'photos-not-ready')");
   assert.equal(flowCall.split("stageRef.current").length - 1, 1, "저장 흐름 안에서 캔버스를 여러 번 읽습니다");

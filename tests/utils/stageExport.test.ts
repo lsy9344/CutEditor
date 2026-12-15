@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { exportStageToBlob } from "../../src/utils/stageExport.ts";
+import { getFrameEditorLayout } from "../../src/types/editorLayout.ts";
+
+const layout = getFrameEditorLayout("4v_1");
 
 type BlobRenderConfig = {
   mimeType?: string;
@@ -112,7 +115,7 @@ test("exportStageToBlob은 toBlob으로 렌더하고 첫 실패 시 낮은 pixel
 
   try {
     const blob = await exportStageToBlob({
-      frameType: "4v_1",
+      layout,
       stage,
       getDisplayTransform,
     });
@@ -160,7 +163,7 @@ test("exportStageToBlob은 모바일에서 더 낮은 초기 해상도로 시작
 
   try {
     await exportStageToBlob({
-      frameType: "4v_1",
+      layout,
       stage,
       getDisplayTransform,
       initialMaxWidthPx: 3072,
@@ -204,7 +207,7 @@ test("exportStageToBlob은 마지막 대기 뒤 Stage의 컨테이너가 문서�
     const originalBatchDraw = stage.batchDraw;
     stage.batchDraw = () => { originalBatchDraw(); isAlive = false; }; // 기다리는 동안 Stage가 지워진 상황
 
-    const result = await exportStageToBlob({ frameType: "4v_1", stage, getDisplayTransform });
+    const result = await exportStageToBlob({ layout, stage, getDisplayTransform });
 
     assert.equal(result, null);
     assert.equal(blobCalls, 0, "죽은 Stage를 캡처했습니다");
@@ -221,7 +224,7 @@ test("exportStageToBlob은 컨테이너는 붙어 있어도 레이어가 하나�
     });
     stage.getLayers = () => [];
 
-    assert.equal(await exportStageToBlob({ frameType: "4v_1", stage, getDisplayTransform }), null);
+    assert.equal(await exportStageToBlob({ layout, stage, getDisplayTransform }), null);
     assert.equal(blobCalls, 0);
   });
 });
@@ -236,7 +239,7 @@ test("exportStageToBlob은 낮은 pixelRatio로 다시 렌더하기 전에도 St
       throw new Error("initial render failed");
     }, () => isAlive);
 
-    const result = await exportStageToBlob({ frameType: "4v_1", stage, getDisplayTransform });
+    const result = await exportStageToBlob({ layout, stage, getDisplayTransform });
 
     assert.equal(result, null);
     assert.equal(blobCalls.length, 1, "죽은 Stage로 낮은 배율 렌더를 시도했습니다");
@@ -246,7 +249,7 @@ test("exportStageToBlob은 낮은 pixelRatio로 다시 렌더하기 전에도 St
 test("exportStageToBlob은 살아 있는 Stage면 지금처럼 Blob을 돌려준다", async () => {
   await withImmediateFrames(async () => {
     const { stage, getDisplayTransform } = createFakeStage(async () => new Blob(["ok"], { type: "image/png" }));
-    const result = await exportStageToBlob({ frameType: "4v_1", stage, getDisplayTransform });
+    const result = await exportStageToBlob({ layout, stage, getDisplayTransform });
     assert.ok(result instanceof Blob);
   });
 });
@@ -279,7 +282,7 @@ test("exportStageToBlob은 기다리는 사이 Stage 크기·배율이 덮어써
   });
 
   await withCommittingFrames(commitDisplay, OVERWRITTEN_DISPLAY, async () => {
-    const result = await exportStageToBlob({ frameType: "4v_1", stage, getDisplayTransform });
+    const result = await exportStageToBlob({ layout, stage, getDisplayTransform });
     assert.ok(result instanceof Blob);
   });
 
@@ -295,7 +298,7 @@ test("exportStageToBlob은 낮은 pixelRatio로 다시 렌더할 때도 캡처 �
   });
 
   await withCommittingFrames(commitDisplay, OVERWRITTEN_DISPLAY, async () => {
-    const result = await exportStageToBlob({ frameType: "4v_1", stage, getDisplayTransform });
+    const result = await exportStageToBlob({ layout, stage, getDisplayTransform });
     assert.ok(result instanceof Blob);
   });
 
@@ -309,7 +312,7 @@ test("exportStageToBlob은 캡처 뒤 Stage를 저장 중 마지막으로 들어
   const { stage, getDisplayTransform, commitDisplay } = createFakeStage(async () => new Blob(["ok"], { type: "image/png" }));
 
   await withCommittingFrames(commitDisplay, OVERWRITTEN_DISPLAY, async () => {
-    await exportStageToBlob({ frameType: "4v_1", stage, getDisplayTransform });
+    await exportStageToBlob({ layout, stage, getDisplayTransform });
   });
 
   assert.deepEqual({ width: stage.width(), height: stage.height() }, OVERWRITTEN_SIZE, "옛 표시 크기로 되돌렸습니다");
@@ -320,7 +323,7 @@ test("exportStageToBlob은 덮어쓰기가 없으면 크기·배율을 더 만�
   await withImmediateFrames(async () => {
     const { stage, sizeCalls, scaleCalls, getDisplayTransform } = createFakeStage(async () => new Blob(["ok"], { type: "image/png" }));
 
-    await exportStageToBlob({ frameType: "4v_1", stage, getDisplayTransform });
+    await exportStageToBlob({ layout, stage, getDisplayTransform });
 
     assert.equal(sizeCalls.length, 2, "계획 값 설정과 복원 말고 Stage 크기를 더 바꿨습니다");
     assert.equal(scaleCalls.length, 2, "계획 값 설정과 복원 말고 Stage 배율을 더 바꿨습니다");
@@ -339,7 +342,7 @@ test("exportStageToBlob은 캡처 때 Stage 위치를 원점(0, 0)으로 두고 
   commitDisplay({ ...getDisplayTransform(), position: { x: 37, y: -12 } });
 
   await withImmediateFrames(async () => {
-    await exportStageToBlob({ frameType: "4v_1", stage, getDisplayTransform });
+    await exportStageToBlob({ layout, stage, getDisplayTransform });
   });
 
   assert.deepEqual(capturedPositions, [{ x: 0, y: 0 }], "캡처 때 Stage 위치가 원점이 아닙니다");
@@ -354,7 +357,7 @@ test("exportStageToBlob은 캡처 때 Stage 위치를 원점(0, 0)으로 두고 
     return 1;
   }) as typeof requestAnimationFrame;
   try {
-    await exportStageToBlob({ frameType: "4v_1", stage, getDisplayTransform });
+    await exportStageToBlob({ layout, stage, getDisplayTransform });
   } finally {
     globalThis.requestAnimationFrame = originalRequestAnimationFrame;
   }
@@ -374,7 +377,7 @@ test("exportStageToBlob은 캡처와 PNG 완료 사이에 표시 변환이 바�
   });
 
   await withImmediateFrames(async () => {
-    await exportStageToBlob({ frameType: "4v_1", stage, getDisplayTransform });
+    await exportStageToBlob({ layout, stage, getDisplayTransform });
   });
 
   assert.deepEqual(readStageDisplay(stage), LATEST_DISPLAY);
@@ -385,7 +388,7 @@ test("exportStageToBlob은 새 표시 변환이 캡처용 값(계획 크기·배
   commitDisplay({ size: OVERWRITTEN_SIZE, scale: OVERWRITTEN_SCALE, position: { x: 20, y: 10 } });
 
   await withCommittingFrames(commitDisplay, CAPTURE_PLAN_DISPLAY, async () => {
-    await exportStageToBlob({ frameType: "4v_1", stage, getDisplayTransform });
+    await exportStageToBlob({ layout, stage, getDisplayTransform });
   });
 
   assert.deepEqual(readStageDisplay(stage), CAPTURE_PLAN_DISPLAY);
@@ -397,7 +400,7 @@ test("exportStageToBlob은 새 표시 크기만 캡처용 크기와 같고 배�
   commitDisplay(OVERWRITTEN_DISPLAY);
 
   await withCommittingFrames(commitDisplay, LATEST_DISPLAY, async () => {
-    await exportStageToBlob({ frameType: "4v_1", stage, getDisplayTransform });
+    await exportStageToBlob({ layout, stage, getDisplayTransform });
   });
 
   assert.deepEqual(readStageDisplay(stage), LATEST_DISPLAY);

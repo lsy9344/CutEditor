@@ -2,8 +2,8 @@ import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMe
 import { Stage, Layer, Image as KonvaImage, Rect, Group, Text, Line, Circle, Transformer } from "react-konva";
 import Konva from "konva";
 import type { Template } from "../state/types";
-import type { FrameType, UserImage } from "../types/frame";
-import { FRAME_LAYOUTS } from "../types/frame";
+import type { UserImage } from "../types/frame";
+import type { EditorLayout } from "../types/editorLayout";
 import type { AngleDraft } from "./keyboardShortcuts";
 import { getNextTextTransformState } from "./textTransform";
 import { getTextDimensions } from "./textTransform";
@@ -141,7 +141,7 @@ export type CanvasStageProps = {
   selection: string | null;
   selectedSlot: string | null;
   zoom: number;
-  selectedFrame: FrameType | null;
+  selectedLayout: EditorLayout | null; // 고른 틀(없으면 아직 고르지 않음)
   userImages: UserImage[];
   frameColor: string;
   historyControls: CanvasHistoryControls;
@@ -247,32 +247,6 @@ const SLOT_LIST_VISIBLE_STYLE: React.CSSProperties = { display: 'flex', flexDire
 // '되돌리기'는 minWidth: min-content로 한 단어 글자가 버튼 밖으로 나가지 않게 합니다.
 const HISTORY_BUTTON_PADDING = '0 clamp(4px, calc(16px - (390px - 100vw) / 6), 16px)';
 
-const toLegacyFrameFileName = (frameType: FrameType): string | null => {
-  if (frameType === "1l") return "1_l";
-  if (frameType === "1f") return "1_v";
-
-  const parsed = frameType.match(/^(\d+)([a-z])(?:_(\d+))?$/i);
-  if (!parsed) return null;
-
-  const [, cutCount, orientation, variant] = parsed;
-  const suffix = variant ? `_${variant}` : "";
-  return `${cutCount}_${orientation.toLowerCase()}${suffix}`;
-};
-
-const buildFrameImageCandidates = (frameType: FrameType, primaryPath: string): string[] => {
-  const candidates = new Set<string>([
-    primaryPath,
-    `/frame/${frameType}.png`,
-  ]);
-
-  const legacyFileName = toLegacyFrameFileName(frameType);
-  if (legacyFileName) {
-    candidates.add(`/frame/${legacyFileName}.png`);
-  }
-
-  return Array.from(candidates);
-};
-
 type EditedPhotoDisplay = {
   key: string;
   canvas: HTMLCanvasElement | null;
@@ -289,7 +263,7 @@ const getPhotoEditDisplayKey = (edits: PhotoEdits, workingMaxSide: number): stri
 export const CanvasStage: React.FC<CanvasStageProps> = ({
   selection,
   zoom,
-  selectedFrame,
+  selectedLayout: frameLayout,
   selectedSlot,
   userImages,
   frameColor,
@@ -355,9 +329,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const paletteCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const paletteAnchorRef = useRef<HTMLDivElement | null>(null);
   const customPickButtonRef = useRef<HTMLButtonElement | null>(null);
-  // 어느 프레임용으로 읽었는지와 함께 둡니다. image가 null이면 모든 후보를 읽지 못한 것입니다. 프레임을 바꾼 직후에는 옛 프레임 결과를 쓰지 않습니다(UX4-2).
-  const [frameLoad, setFrameLoad] = useState<{ frame: FrameType; image: HTMLImageElement | null } | null>(null);
-  const isFrameLoadCurrent = frameLoad !== null && frameLoad.frame === selectedFrame;
+  // 어느 틀용으로 읽었는지와 함께 둡니다. image가 null이면 모든 후보를 읽지 못한 것입니다. 틀을 바꾼 직후에는 옛 틀 결과를 쓰지 않습니다(UX4-2).
+  const [frameLoad, setFrameLoad] = useState<{ layoutId: string; image: HTMLImageElement | null } | null>(null);
+  const isFrameLoadCurrent = frameLoad !== null && frameLoad.layoutId === frameLayout?.id;
   const frameImage = isFrameLoadCurrent ? frameLoad.image : null;
   const [loadedImages, setLoadedImages] = useState<Map<string, LoadedPhotoImage<HTMLImageElement>>>(new Map());
   const [loadedStickerImages, setLoadedStickerImages] = useState<Map<string, HTMLImageElement | null>>(new Map());
@@ -386,7 +360,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     '#ffc1cc', // Rose Pink.
   ]);
 
-  const frameLayout = selectedFrame ? FRAME_LAYOUTS[selectedFrame] : null;
   const selectedImage = getSelectedImageFromState({ selection, selectedSlot, userImages });
   const selectedImageId = selectedImage?.id ?? null;
   const [isAdjustDetailOpen, setIsAdjustDetailOpen] = useState(false);
@@ -994,9 +967,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
   // 프레임 이미지 로드 (캐시 우회 및 오류 처리)
   useEffect(() => {
-    if (selectedFrame && frameLayout) {
+    if (frameLayout) {
       let cancelled = false;
-      const sources = buildFrameImageCandidates(selectedFrame, frameLayout.imagePath);
+      const layoutId = frameLayout.id;
+      const sources = frameLayout.overlay.sources;
       let currentSourceIndex = 0;
 
       const tryLoad = () => {
@@ -1004,8 +978,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
         const source = sources[currentSourceIndex];
         if (!source) {
-          console.warn(`[CanvasStage] 프레임 이미지를 불러오지 못했습니다: ${selectedFrame}`);
-          setFrameLoad({ frame: selectedFrame, image: null });
+          console.warn(`[CanvasStage] 프레임 이미지를 불러오지 못했습니다: ${layoutId}`);
+          setFrameLoad({ layoutId, image: null });
           return;
         }
 
@@ -1013,7 +987,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         img.crossOrigin = 'anonymous';
         img.onload = () => {
           if (!cancelled) {
-            setFrameLoad({ frame: selectedFrame, image: img });
+            setFrameLoad({ layoutId, image: img });
           }
         };
         img.onerror = () => {
@@ -1034,7 +1008,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     } else {
       setFrameLoad(null);
     }
-  }, [selectedFrame, frameLayout?.imagePath]);
+  }, [frameLayout?.id, frameLayout?.overlay.sources]);
 
   // 헥사 색상 -> RGB 변환
   const hexToRgb = (hex: string): { r: number; g: number; b: number } | null => {
@@ -1054,7 +1028,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     return null;
   };
 
-  // 프레임 이미지의 흰색 영역을 선택된 색으로 치환
+  // 프레임 이미지의 흰색 영역을 선택된 색으로 치환(칠하지 않는 틀은 원본 그대로)
+  const paintsFrameColor = frameLayout?.overlay.paintsFrameColor ?? false;
   useEffect(() => {
     if (!frameImage) {
       setProcessedFrame(null);
@@ -1062,7 +1037,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     }
     // 색이 없거나 처리할 수 없으면 원본을 그리지만, 처리를 마친 것으로 기록해 저장이 기다리지 않게 합니다.
     const useOriginalFrame = () => setProcessedFrame({ image: frameImage, color: frameColor, canvas: null });
-    if (!frameColor) {
+    if (!frameColor || !paintsFrameColor) {
       useOriginalFrame();
       return;
     }
@@ -1114,7 +1089,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       // CORS 또는 다른 이유로 접근 실패 시 원본 사용
       useOriginalFrame();
     }
-  }, [frameImage, frameColor]);
+  }, [frameImage, frameColor, paintsFrameColor]);
 
   // 사용자 이미지 로드
   useEffect(() => {
@@ -1276,7 +1251,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   }, [cutoutImagesStateKey, stickers]);
 
   // 프레임 이미지·색 처리와 일반 스티커(누끼가 아닌 것)가 그려질 준비가 됐는지 같은 방식으로 보고합니다(UX4-2).
-  const frameLoadStatus: FrameLoad = !selectedFrame
+  const frameLoadStatus: FrameLoad = !frameLayout
     ? "none"
     : !isFrameLoadCurrent
       ? "loading"
@@ -2050,7 +2025,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   }, [stageDisplayRefExternal, frameLayout, stageWidth, stageHeight, stageView.scale, stageView.x, stageView.y]);
 
   // 프레임이 선택되지 않았을 때 메시지 표시
-  if (!selectedFrame || !frameLayout) {
+  if (!frameLayout) {
     return (
       <div className="linear-card linear-fade-in" style={{
         display: 'flex',
@@ -2470,7 +2445,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 <Layer>
                   {/* 프레임 전체 중앙선 */}
                   {(() => {
-                    const isHorizontal = Boolean(selectedFrame && /v$/.test(selectedFrame));
+                    const isHorizontal = /v$/.test(frameLayout.id);
                     const centerX = frameLayout.canvasWidth / 2;
                     const centerY = frameLayout.canvasHeight / 2;
 
@@ -3296,7 +3271,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 </div>
               )}
 
-          {selectedFrame !== "1l" && (
+          {!frameLayout.isFrameColorLocked && (
             <div ref={tutorialAnchorRefs?.frameColor}>
               <div ref={paletteAnchorRef} style={{ marginBottom: 6 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>

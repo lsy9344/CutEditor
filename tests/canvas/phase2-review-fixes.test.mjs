@@ -7,7 +7,7 @@ const readCanvasStage = () => readFileSync("src/canvas/CanvasStage.tsx", "utf8")
 test("P2-1 전후 비교 버튼은 캔버스 제어판의 되돌리기·다시 하기 옆에 있고 사진 선택과 무관하게 보인다", () => {
   const source = readCanvasStage();
   const historyRowStart = source.indexOf("<div style={{ display: 'flex', gap: '6px', marginBottom: '8px' }}>");
-  const frameColorStart = source.indexOf("{selectedFrame !== \"1l\" && (", historyRowStart);
+  const frameColorStart = source.indexOf("{!frameLayout.isFrameColorLocked && (", historyRowStart);
   const compareTextIndex = source.indexOf("누르는 동안 원래 사진", historyRowStart);
 
   assert.notEqual(historyRowStart, -1);
