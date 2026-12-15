@@ -1,10 +1,10 @@
 // 왼쪽 레일·휴대폰 툴바 메뉴(설계 4장). "cutout"은 '내 사진 스티커'입니다.
-export type EditorMenu = "frames" | "text" | "sticker" | "cutout";
-// EditorPanel이 그리는 탭. 프레임은 SidebarLeft가 그립니다.
-export type EditorPanelTab = Exclude<EditorMenu, "frames">;
+export type EditorMenu = "frames" | "calendar" | "text" | "sticker" | "cutout";
+// EditorPanel이 그리는 탭. 프레임과 달력은 SidebarLeft가 그립니다.
+export type EditorPanelTab = Exclude<EditorMenu, "frames" | "calendar">;
 
 // 데스크톱에서 열린 패널을 캔버스에서 고른 대상의 메뉴로 맞춥니다(설계 5.5).
-// 닫힌 패널은 열지 않고, 프레임 패널과 빈 곳·사진 선택은 그대로 둡니다.
+// 닫힌 패널은 열지 않고, 프레임·달력 패널과 빈 곳·사진 선택은 그대로 둡니다.
 export const getMenuAfterSelect = ({
   openMenu,
   selectedMenu,
@@ -12,7 +12,7 @@ export const getMenuAfterSelect = ({
   openMenu: EditorMenu | null;
   selectedMenu: EditorPanelTab | null;
 }): EditorMenu | null => {
-  if (openMenu === null || openMenu === "frames" || selectedMenu === null) return openMenu;
+  if (openMenu === null || openMenu === "frames" || openMenu === "calendar" || selectedMenu === null) return openMenu;
   return selectedMenu;
 };
 

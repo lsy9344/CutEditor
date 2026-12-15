@@ -134,7 +134,11 @@ const makeSaveStamp = (date: Date): string => {
 };
 
 // 현지 시각 `컷사진_YYYY-MM-DD_HHMMSS.png`. 초까지 넣어 기본 이름끼리 덮어쓰지 않게 합니다(설계 D8).
-export const makeSaveFilename = (date: Date): string => `컷사진_${makeSaveStamp(date)}.png`;
+// 달력은 달력 장 이름 조각을 받아 `달력_3개월_4-6월_…png`로 저장합니다(스펙 '저장').
+export const makeSaveFilename = (date: Date, calendarFileNamePart: string | null = null): string =>
+  calendarFileNamePart === null
+    ? `컷사진_${makeSaveStamp(date)}.png`
+    : `달력_${calendarFileNamePart}_${makeSaveStamp(date)}.png`;
 
 // '이 스티커만 저장' 이름. 구분 말을 접두어 바로 뒤에 두어 잘려도 보이고 이름순으로 모입니다(설계 7.3).
 export const makeStickerSaveFilename = (date: Date): string => `컷사진_스티커_${makeSaveStamp(date)}.png`;

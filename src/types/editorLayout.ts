@@ -1,4 +1,5 @@
 import { FRAME_LAYOUTS, type FrameType, type SlotPosition } from "./frame.ts";
+import type { CalendarPage } from "../templates/calendarCatalog.ts";
 
 // 편집기가 고른 틀(프레임 하나 또는 달력 장 하나)의 성질입니다(ADR 0001).
 // 캔버스·저장·글씨·튜토리얼은 프레임 이름 대신 이 성질을 봅니다.
@@ -18,6 +19,7 @@ export type EditorLayout = {
   overlay: {
     sources: string[]; // 앞에서부터 읽어 보고 처음 읽힌 그림을 씁니다
     paintsFrameColor: boolean; // 흰색에 가까운 화소를 프레임 색으로 칠하는지
+    isAbovePhotos: boolean; // 사진 위에 얹는지(달력). 프레임 그림은 사진 아래에 그립니다.
   };
   slotBackgroundColor: string | null; // 칸 밑에 까는 색. 없으면 null
   isFrameColorLocked: boolean; // 손님이 프레임 색을 바꿀 수 없는 틀
@@ -64,6 +66,7 @@ const toFrameEditorLayout = (frameType: FrameType): EditorLayout => {
     overlay: {
       sources: buildFrameImageCandidates(frameType, frameLayout.imagePath),
       paintsFrameColor: true,
+      isAbovePhotos: false,
     },
     slotBackgroundColor: null,
     // 1컷 '사진에 글씨새기기'만 프레임 색을 바꿀 수 없습니다.
@@ -78,3 +81,12 @@ const FRAME_EDITOR_LAYOUTS = Object.fromEntries(
 ) as Record<FrameType, EditorLayout>;
 
 export const getFrameEditorLayout = (frameType: FrameType): EditorLayout => FRAME_EDITOR_LAYOUTS[frameType];
+
+// 불러온 달력 장: 고르기 목록의 장과 그 장 JSON을 바꾼 틀입니다. 틀은 한 번 만든 객체를 그대로 씁니다.
+export type CalendarPageChoice = { kind: "calendar"; page: CalendarPage; layout: EditorLayout };
+
+// 손님이 고르려는 틀: 프레임 종류 하나 또는 불러온 달력 장 하나
+export type LayoutTarget = { kind: "frame"; frameType: FrameType } | CalendarPageChoice;
+
+export const getLayoutTargetLayout = (target: LayoutTarget): EditorLayout =>
+  target.kind === "frame" ? getFrameEditorLayout(target.frameType) : target.layout;

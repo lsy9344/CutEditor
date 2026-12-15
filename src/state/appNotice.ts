@@ -1,4 +1,4 @@
-import type { FrameType } from "../types/frame.ts";
+import type { LayoutTarget } from "../types/editorLayout.ts";
 import { CUTOUT_COPY } from "../photo/cutoutCopy.ts";
 
 export type NoticeTone = "info" | "success" | "warning" | "error";
@@ -13,7 +13,8 @@ export type SaveLocation =
   | "boothy";
 export type AppNotice =
   // 빠질 사진 장수는 상태에 두지 않고 그릴 때마다 지금 사진 목록으로 셉니다(UX1-2).
-  | { kind: "frame-change"; frameType: FrameType }
+  // target: 바꿀 틀(프레임 또는 불러온 달력 장). 문구는 04에서 방향별로 나눕니다.
+  | { kind: "frame-change"; target: LayoutTarget }
   | { kind: "empty-slots"; emptySlotCount: number }
   | { kind: "save-progress" }
   | { kind: "save-done"; location: SaveLocation; missingStickerCount: number }
@@ -23,7 +24,8 @@ export type AppNotice =
 export type InlineStatus =
   | { kind: "save-cancelled" }
   | { kind: "save-blocked"; message: string }
-  | { kind: "import-failed" };
+  | { kind: "import-failed" }
+  | { kind: "calendar-load-failed" };
 export type NoticeView = {
   title: string;
   lines: string[];
@@ -143,6 +145,9 @@ export const getInlineStatusView = (status: InlineStatus): InlineStatusView => {
     case "import-failed":
       // 호스트가 보낸 상세 문구는 손님에게 보이지 않고 콘솔에만 남깁니다(설계 4.4).
       return { tone: "error", lines: ["오늘 찍은 사진을 불러오지 못했어요.", "칸을 다시 눌러 주세요.", CALL_STAFF_LINE] };
+    case "calendar-load-failed":
+      // 지금 틀은 그대로 두므로 부드럽게 알립니다(스펙 '편집기의 고른 틀').
+      return { tone: "warning", lines: ["달력을 불러오지 못했어요.", "다시 눌러 주세요.", CALL_STAFF_LINE] };
   }
 };
 

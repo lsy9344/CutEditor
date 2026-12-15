@@ -14,8 +14,8 @@ import { CUTOUT_COPY } from "../../src/photo/cutoutCopy.ts";
 const SAVE_LOCATIONS: SaveLocation[] = ["picked", "downloads", "downloads-after-picker-error", "downloads-after-write-error", "boothy"];
 
 const RULE_NOTICES: AppNotice[] = [
-  { kind: "frame-change", frameType: "4v_1" },
-  { kind: "frame-change", frameType: "2h" },
+  { kind: "frame-change", target: { kind: "frame", frameType: "4v_1" } },
+  { kind: "frame-change", target: { kind: "frame", frameType: "2h" } },
   { kind: "empty-slots", emptySlotCount: 3 },
   { kind: "save-progress" },
   ...SAVE_LOCATIONS.map((location): AppNotice => ({ kind: "save-done", location, missingStickerCount: 1 })),
@@ -30,12 +30,13 @@ const RULE_STATUSES: InlineStatus[] = [
   { kind: "save-blocked", message: PHOTO_FAILED_SAVE_MESSAGE },
   { kind: "save-blocked", message: CUTOUT_COPY.exportBlocked },
   { kind: "import-failed" },
+  { kind: "calendar-load-failed" },
 ];
 
 const FORBIDDEN_WORDS = ["실패", "오류", "세션", "내보내기"];
 
 test("프레임 바꾸기 확인은 빠지는 사진이 없으면 그대로 있다는 문장을 보인다", () => {
-  const view = getNoticeView({ kind: "frame-change", frameType: "4v_1" }, 0);
+  const view = getNoticeView({ kind: "frame-change", target: { kind: "frame", frameType: "4v_1" } }, 0);
 
   assert.equal(view.title, "프레임을 바꿀까요?");
   assert.deepEqual(view.lines, [
@@ -46,7 +47,7 @@ test("프레임 바꾸기 확인은 빠지는 사진이 없으면 그대로 있�
 });
 
 test("프레임 바꾸기 확인은 빠지는 사진 수를 문장에 넣는다", () => {
-  const view = getNoticeView({ kind: "frame-change", frameType: "2h" }, 2);
+  const view = getNoticeView({ kind: "frame-change", target: { kind: "frame", frameType: "2h" } }, 2);
 
   assert.deepEqual(view.lines, [
     "새 프레임에 없는 칸의 사진 2장은 빠져요.",
@@ -56,7 +57,7 @@ test("프레임 바꾸기 확인은 빠지는 사진 수를 문장에 넣는다"
 });
 
 test("프레임 바꾸기 확인은 버튼 둘이고 그대로 두기로 닫힌다", () => {
-  const view = getNoticeView({ kind: "frame-change", frameType: "4v_1" }, 0);
+  const view = getNoticeView({ kind: "frame-change", target: { kind: "frame", frameType: "4v_1" } }, 0);
 
   assert.deepEqual(view.actions, [
     { id: "keep-frame", label: "그대로 두기", isPrimary: false },
@@ -183,6 +184,13 @@ test("가져오기 실패는 호스트 문구 없이 늘 같은 일반 문장 �
   assert.deepEqual(getInlineStatusView({ kind: "import-failed" }), {
     tone: "error",
     lines: ["오늘 찍은 사진을 불러오지 못했어요.", "칸을 다시 눌러 주세요.", "계속 안 되면 직원을 불러 주세요."],
+  });
+});
+
+test("달력을 불러오지 못하면 지금 틀을 두고 다시 누르라는 부드러운 문장을 보인다", () => {
+  assert.deepEqual(getInlineStatusView({ kind: "calendar-load-failed" }), {
+    tone: "warning",
+    lines: ["달력을 불러오지 못했어요.", "다시 눌러 주세요.", "계속 안 되면 직원을 불러 주세요."],
   });
 });
 

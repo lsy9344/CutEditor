@@ -8,7 +8,7 @@ type FrameSelectionDecision =
 
 type FrameSelectionParams = {
   rawFrameType: string | null;
-  selectedFrame: FrameType | null;
+  selectedLayoutId: string | null; // 지금 고른 틀(프레임 종류 또는 달력 장 id)
   hasContent: boolean;
 };
 
@@ -36,7 +36,7 @@ export const normalizeFrameType = (rawFrameType: string | null): FrameType | nul
 
 export const getFrameSelectionDecision = ({
   rawFrameType,
-  selectedFrame,
+  selectedLayoutId,
   hasContent,
 }: FrameSelectionParams): FrameSelectionDecision => {
   const frameType = normalizeFrameType(rawFrameType);
@@ -44,11 +44,11 @@ export const getFrameSelectionDecision = ({
     return { kind: "noop" };
   }
 
-  if (selectedFrame === frameType) {
+  if (selectedLayoutId === frameType) {
     return { kind: "activate-editor" };
   }
 
-  if (selectedFrame && hasContent) {
+  if (selectedLayoutId && hasContent) {
     return {
       kind: "confirm",
       frameType,

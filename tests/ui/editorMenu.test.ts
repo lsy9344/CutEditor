@@ -15,6 +15,12 @@ test("프레임 패널은 무엇을 골라도 그대로 둔다", () => {
   }
 });
 
+test("달력 패널도 무엇을 골라도 그대로 둔다", () => {
+  for (const selectedMenu of ["text", "sticker", "cutout", null] as const) {
+    assert.equal(getMenuAfterSelect({ openMenu: "calendar", selectedMenu }), "calendar");
+  }
+});
+
 test("빈 곳이나 사진을 고르면 열린 패널을 그대로 둔다", () => {
   assert.equal(getMenuAfterSelect({ openMenu: "sticker", selectedMenu: null }), "sticker");
   assert.equal(getMenuAfterSelect({ openMenu: "cutout", selectedMenu: null }), "cutout");

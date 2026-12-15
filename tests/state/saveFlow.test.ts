@@ -80,6 +80,15 @@ test("파일 이름은 현지 시각의 컷사진_YYYY-MM-DD_HHMMSS.png 모양�
   assert.equal(makeSaveFilename(new Date(2026, 0, 3, 23, 59, 59)), "컷사진_2026-01-03_235959.png");
 });
 
+test("달력 파일 이름은 달력_<개월 수>_<월 범위>_날짜_시각이고 12개월은 월 범위가 없다", () => {
+  const date = new Date(2026, 11, 15, 14, 3, 9);
+  assert.equal(makeSaveFilename(date, "3개월_4-6월"), "달력_3개월_4-6월_2026-12-15_140309.png");
+  assert.equal(makeSaveFilename(date, "6개월_1-6월"), "달력_6개월_1-6월_2026-12-15_140309.png");
+  assert.equal(makeSaveFilename(date, "12개월"), "달력_12개월_2026-12-15_140309.png");
+  // 프레임은 그대로
+  assert.equal(makeSaveFilename(date, null), "컷사진_2026-12-15_140309.png");
+});
+
 test("같은 분 다른 초의 파일 이름은 서로 다르다", () => {
   const first = makeSaveFilename(new Date(2026, 10, 20, 9, 5, 7));
   const second = makeSaveFilename(new Date(2026, 10, 20, 9, 5, 8));

@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { FRAME_LAYOUTS, type FrameType, type FrameOption } from "../types/frame";
 import { getCategorySelectionOutcome } from "../utils/frameChangeFlow";
 import { isActivationKey } from "../canvas/keyboardShortcuts";
+import { getFirstCalendarPage, type CalendarMonthsOption, type CalendarPage } from "../templates/calendarCatalog";
 
 export type SidebarLeftProps = {
   selectedFrame: FrameType | null;
@@ -13,6 +14,11 @@ export type SidebarLeftProps = {
   selectedCategory: string | null;
   onCategoryChange: (category: string | null) => void;
   onCategoryPicked?: () => void;
+  // 달력 메뉴도 같은 패널 구조와 공통 클래스로 그립니다(새 컴포넌트·새 CSS 클래스 없이).
+  panel?: 'frames' | 'calendar';
+  calendarPicker?: CalendarMonthsOption[] | null; // 아직 불러오는 중이면 null
+  selectedCalendarPage?: CalendarPage | null;
+  onCalendarPageSelect?: (page: CalendarPage, isKeyboardFocused: boolean) => void;
 };
 
 export const FRAME_OPTIONS_BY_CATEGORY: Record<string, FrameOption[]> = {
@@ -48,6 +54,25 @@ export const FRAME_OPTIONS_BY_CATEGORY: Record<string, FrameOption[]> = {
   ]
 };
 
+// 고른 카드의 ✓ 표시(프레임·달력 카드 공통)
+const SELECTED_BADGE_STYLE: React.CSSProperties = {
+  position: 'absolute',
+  top: '8px',
+  right: '8px',
+  backgroundColor: 'var(--linear-accent-success-bg)',
+  color: 'var(--linear-neutral-50)',
+  border: '2px solid var(--linear-neutral-500)',
+  boxShadow: '2px 2px 0px 0px #000',
+  width: '28px',
+  height: '28px',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  fontWeight: '900',
+  fontSize: '16px',
+  zIndex: 10
+};
+
 export const SidebarLeft: React.FC<SidebarLeftProps> = ({
   selectedFrame,
   onFrameSelect,
@@ -56,8 +81,13 @@ export const SidebarLeft: React.FC<SidebarLeftProps> = ({
   selectedCategory,
   onCategoryChange,
   onCategoryPicked,
+  panel = 'frames',
+  calendarPicker = null,
+  selectedCalendarPage = null,
+  onCalendarPageSelect,
 }) => {
   const [loadedImages, setLoadedImages] = useState<Record<string, boolean>>({});
+  const [chosenMonthsPerPage, setChosenMonthsPerPage] = useState<number | null>(null);
   const [previewSources, setPreviewSources] = useState<Record<string, string>>({});
 
   const handleImageLoad = (value: string) => {
@@ -100,8 +130,8 @@ export const SidebarLeft: React.FC<SidebarLeftProps> = ({
     FRAME_OPTIONS_BY_CATEGORY[cat].some(opt => opt.value === selectedFrame)
   ) || null;
 
-  return (
-    <aside className="linear-card" style={{ display: 'flex', flexDirection: 'column', gap: '24px', height: '100%', overflow: 'hidden' }}>
+  const panelHeader = (
+    <>
       <div style={{ flexShrink: 0, textAlign: "center" }}>
         <h2 style={{ margin: "0", fontSize: "var(--linear-text-lg)", fontWeight: "var(--linear-font-medium)" }}>
           다비스튜디오 컷편집기
@@ -112,6 +142,113 @@ export const SidebarLeft: React.FC<SidebarLeftProps> = ({
       </div>
 
       <hr style={{ flexShrink: 0, border: 'none', borderTop: 'var(--border-width) solid var(--linear-neutral-500)', margin: '0' }} />
+    </>
+  );
+
+  // 달력: 질문 제목 → 개월 수 버튼 줄 → 디자인 카드 2열. 프레임 패널과 같은 구조·클래스입니다(스펙 '메뉴와 패널').
+  if (panel === 'calendar') {
+    // 다시 열면 지금 고른 달력 장의 개월 수와 디자인이 골라진 채로 보입니다.
+    const activeMonthsPerPage = chosenMonthsPerPage ?? selectedCalendarPage?.monthsPerPage ?? null;
+    const activeMonthsOption = calendarPicker?.find((option) => option.monthsPerPage === activeMonthsPerPage) ?? null;
+
+    return (
+      <aside className="linear-card" style={{ display: 'flex', flexDirection: 'column', gap: '24px', height: '100%', overflow: 'hidden' }}>
+        {panelHeader}
+
+        <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+          <h3 style={{ flexShrink: 0, marginBottom: "12px" }}>어떤 달력을 만들까요?</h3>
+          {calendarPicker === null ? (
+            <p role="status" style={{ flexShrink: 0, color: "var(--linear-secondary-400)", fontSize: "var(--linear-text-sm)", textAlign: "center" }}>
+              달력을 불러오는 중이에요
+            </p>
+          ) : (
+            <div style={{ flexShrink: 0, display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "8px", marginBottom: "16px" }}>
+              {calendarPicker.map((option) => {
+                const isActiveMonths = activeMonthsOption?.monthsPerPage === option.monthsPerPage;
+                return (
+                  <button
+                    key={option.monthsPerPage}
+                    type="button"
+                    className={`linear-button ${isActiveMonths ? "linear-button--primary" : "linear-button--secondary"}`}
+                    onClick={() => setChosenMonthsPerPage(option.monthsPerPage)}
+                    aria-pressed={isActiveMonths}
+                    style={{
+                      width: "100%",
+                      height: "48px",
+                      padding: "0",
+                      fontSize: "15px",
+                      border: "var(--border-width) solid var(--linear-neutral-500)",
+                      backgroundColor: isActiveMonths ? "var(--linear-primary-500)" : "var(--linear-neutral-600)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {activeMonthsOption && (
+            <div className="linear-fade-in" style={{ backgroundColor: "var(--linear-neutral-600)", borderRadius: "var(--radius-base)", border: "var(--border-width) solid var(--linear-neutral-500)", padding: "16px", display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
+              <p style={{ flexShrink: 0, marginBottom: "12px", color: "var(--linear-secondary-400)", fontSize: "var(--linear-text-sm)", textAlign: "center" }}>
+                마음에 드는 디자인을 골라 주세요
+              </p>
+
+              <div className="frame-gallery-scroll" style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "8px", flex: 1, minHeight: 0, alignContent: "start" }}>
+                {activeMonthsOption.designs.map((design) => {
+                  const firstPage = getFirstCalendarPage(design);
+                  const isSelectedDesign = selectedCalendarPage?.monthsPerPage === activeMonthsOption.monthsPerPage
+                    && selectedCalendarPage.designId === design.id;
+                  return (
+                    <div
+                      key={design.id}
+                      className={`frame-gallery-card ${isSelectedDesign ? 'frame-gallery-card--selected' : ''}`}
+                      onClick={() => onCalendarPageSelect?.(firstPage, false)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(event) => {
+                        if (!isActivationKey(event.key)) return;
+                        event.preventDefault();
+                        onCalendarPageSelect?.(firstPage, true);
+                      }}
+                      aria-pressed={isSelectedDesign}
+                    >
+                      {/* 원본 미리보기 JPG를 늦게 불러옵니다. 작은 썸네일로 바꾸는 일은 06입니다. */}
+                      <div className={`frame-gallery-image-container ${loadedImages[firstPage.id] ? 'loaded' : 'loading'}`}>
+                        <img
+                          src={firstPage.previewPath}
+                          alt=""
+                          loading="lazy"
+                          onLoad={() => handleImageLoad(firstPage.id)}
+                        />
+                        {isSelectedDesign && (
+                          <div aria-hidden="true" style={SELECTED_BADGE_STYLE}>
+                            ✓
+                          </div>
+                        )}
+                      </div>
+                      <div className="frame-gallery-label" style={{ padding: '8px' }}>
+                        <span className="label-text" style={{ fontSize: '12px', color: 'var(--linear-neutral-50)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
+                          {design.name}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      </aside>
+    );
+  }
+
+  return (
+    <aside className="linear-card" style={{ display: 'flex', flexDirection: 'column', gap: '24px', height: '100%', overflow: 'hidden' }}>
+      {panelHeader}
 
       <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
         <h3 style={{ flexShrink: 0, marginBottom: "12px" }}>사진 몇 장으로 만들까요?</h3>
@@ -172,23 +309,7 @@ export const SidebarLeft: React.FC<SidebarLeftProps> = ({
                       onError={() => handleImageError(option)}
                     />
                     {selectedFrame === option.value && (
-                      <div aria-hidden="true" style={{
-                        position: 'absolute',
-                        top: '8px',
-                        right: '8px',
-                        backgroundColor: 'var(--linear-accent-success-bg)',
-                        color: 'var(--linear-neutral-50)',
-                        border: '2px solid var(--linear-neutral-500)',
-                        boxShadow: '2px 2px 0px 0px #000',
-                        width: '28px',
-                        height: '28px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontWeight: '900',
-                        fontSize: '16px',
-                        zIndex: 10
-                      }}>
+                      <div aria-hidden="true" style={SELECTED_BADGE_STYLE}>
                         ✓
                       </div>
                     )}

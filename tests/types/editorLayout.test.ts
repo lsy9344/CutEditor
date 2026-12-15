@@ -42,12 +42,13 @@ test("프레임 색 잠금은 1컷 '사진에 글씨새기기'(1l)만 해당한�
   }
 });
 
-test("프레임은 모두 사진 전체 보이기로 맞추고, 칸 밑 배경색 없이 오버레이를 프레임 색으로 칠한다", () => {
+test("프레임은 모두 사진 전체 보이기로 맞추고, 칸 밑 배경색 없이 오버레이를 사진 아래에 두고 프레임 색으로 칠한다", () => {
   for (const frameType of ALL_FRAME_TYPES) {
     const layout = getFrameEditorLayout(frameType);
     assert.equal(layout.photoFit, "contain", frameType);
     assert.equal(layout.slotBackgroundColor, null, frameType);
     assert.equal(layout.overlay.paintsFrameColor, true, frameType);
+    assert.equal(layout.overlay.isAbovePhotos, false, frameType);
   }
 });
 

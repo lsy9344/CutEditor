@@ -971,6 +971,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       let cancelled = false;
       const layoutId = frameLayout.id;
       const sources = frameLayout.overlay.sources;
+      const paintsOverlayColor = frameLayout.overlay.paintsFrameColor;
       let currentSourceIndex = 0;
 
       const tryLoad = () => {
@@ -995,8 +996,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           tryLoad();
         };
 
-        const bust = `${source}${source.includes("?") ? "&" : "?"}t=${Date.now()}`;
-        img.src = bust;
+        // 달력 오버레이(0.4–2.3MB)는 캐시를 그대로 써서 전송량을 줄입니다. 장을 고를 때 미리 받은 그림을 다시 씁니다.
+        img.src = paintsOverlayColor ? `${source}${source.includes("?") ? "&" : "?"}t=${Date.now()}` : source;
       };
 
       setFrameLoad(null);
@@ -2264,8 +2265,17 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             >
               {/* 프레임 이미지 레이어 (사용자 이미지 아래에 배치) */}
               <Layer>
-                {/* 배경: 프레임 이미지가 있으면 먼저 그려서 보이도록 함 */}
-                {frameImage ? (
+                {/* 배경: 프레임 이미지가 있으면 먼저 그려서 보이도록 함. 달력은 칸 밑에 디자인 배경색을 깔고 오버레이는 사진 위에 얹음 */}
+                {frameLayout.slotBackgroundColor !== null ? (
+                  <Rect
+                    x={0}
+                    y={0}
+                    width={frameLayout.canvasWidth}
+                    height={frameLayout.canvasHeight}
+                    fill={frameLayout.slotBackgroundColor}
+                    listening={false}
+                  />
+                ) : frameImage && !frameLayout.overlay.isAbovePhotos ? (
                   <KonvaImage
                     image={processedFrameCanvas ?? frameImage}
                     x={0}
@@ -2438,6 +2448,17 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
                   return null;
                 })}
+                {/* 달력 오버레이: 칸 모양(하트·원)이 사진을 덮도록 사진 위에 얹고, 누르기는 아래 사진으로 보냄. 층 수를 늘리지 않으려고 사진 층 맨 위에 둠 */}
+                {frameLayout.overlay.isAbovePhotos && frameImage && (
+                  <KonvaImage
+                    image={frameImage}
+                    x={0}
+                    y={0}
+                    width={frameLayout.canvasWidth}
+                    height={frameLayout.canvasHeight}
+                    listening={false}
+                  />
+                )}
               </Layer>
 
               {/* 가이드라인 레이어 (프레임 위에 표시) */}

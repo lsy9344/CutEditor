@@ -33,11 +33,11 @@ import {
 } from './state/pointerPresence'
 import {
   EXACT_VERTICAL_CANVAS,
-  FRAME_LAYOUTS,
   type FrameType,
   type UserImage,
 } from './types/frame'
-import { getFrameEditorLayout, type EditorLayout } from './types/editorLayout'
+import { getFrameEditorLayout, getLayoutTargetLayout, type CalendarPageChoice, type EditorLayout, type LayoutTarget } from './types/editorLayout'
+import { CALENDAR_CATALOG_PATH, getCalendarPageNames, getCalendarPicker, toCalendarEditorLayout, type CalendarMonthsOption, type CalendarPage } from './templates/calendarCatalog'
 import { FRAME_OPTIONS_BY_CATEGORY } from './ui/SidebarLeft'
 import {
   DEFAULT_STICKER_HEIGHT,
@@ -239,6 +239,8 @@ const TUTORIAL_STEP_OPTIONS = { hasCutoutMenu: PHOTO_EDIT_FEATURES.cutout, photo
 const TUTORIAL_STEPS = getTutorialSteps(TUTORIAL_STEP_OPTIONS)
 // 프레임 색을 바꿀 수 없는 틀(1컷 '사진에 글씨새기기')은 ⑦ 글만 다릅니다(단계 수·순서는 같음)
 const TUTORIAL_STEPS_FRAME_COLOR_LOCKED = getTutorialSteps({ ...TUTORIAL_STEP_OPTIONS, isFrameColorLocked: true })
+// 저장 버튼이 막혔을 때 알려 주는 문구(스펙 '편집기의 고른 틀')
+const SAVE_NEEDS_LAYOUT_MESSAGE = '먼저 프레임이나 달력을 골라 주세요';
 const FONT_LOAD_FAILED_MESSAGE = '글씨체를 받지 못해 저장하지 않았습니다. 인터넷 연결을 확인한 뒤 다시 저장해 주세요.';
 // 저장할 때 폰트를 기다리는 상한. 넘으면 받기 실패와 같게 저장을 멈춘다.
 const SAVE_FONT_WAIT_LIMIT_MS = 30_000;
@@ -448,6 +450,21 @@ function trySaveToBoothyHost(
   });
 }
 
+// 달력 장 JSON을 받아 틀로 바꾸고, 오버레이 그림도 미리 받아 둡니다. 캔버스는 캐시에서 같은 그림을 다시 씁니다.
+async function loadCalendarPageChoice(page: CalendarPage): Promise<CalendarPageChoice> {
+  const response = await fetch(page.templatePath);
+  if (!response.ok) throw new Error(`달력 장 JSON 응답 ${response.status}`);
+  const layout = toCalendarEditorLayout(await response.json(), page);
+  await Promise.all(layout.overlay.sources.map((source) => new Promise<void>((resolve, reject) => {
+    const overlayImage = new Image();
+    overlayImage.crossOrigin = 'anonymous';
+    overlayImage.onload = () => resolve();
+    overlayImage.onerror = () => reject(new Error(`달력 오버레이를 받지 못했어요: ${source}`));
+    overlayImage.src = source;
+  })));
+  return { kind: 'calendar', page, layout };
+}
+
 function buildSlotAssignments(layout: EditorLayout, userImages: UserImage[]) {
   const imagesBySlotId = new Map(userImages.map((image) => [image.slotId, image] as const));
 
@@ -502,8 +519,14 @@ function blobToDataUrl(blob: Blob) {
 
 function App() {
   const [editorState, setEditorState] = useState<EditorState>(createInitialState())
-  // 편집기가 고른 틀. 캔버스·저장·글씨·튜토리얼은 프레임 이름 대신 이 틀의 성질을 봅니다.
-  const selectedLayout = editorState.selectedFrame ? getFrameEditorLayout(editorState.selectedFrame) : null
+  // 고른 달력 장. 프레임을 고르면 비우고, 달력 장을 고르면 selectedFrame을 비웁니다.
+  const [selectedCalendarPage, setSelectedCalendarPage] = useState<CalendarPageChoice | null>(null)
+  // 편집기가 고른 틀(프레임 하나 또는 달력 장 하나). 캔버스·저장·글씨·튜토리얼은 프레임 이름 대신 이 틀의 성질을 봅니다.
+  const selectedLayout = selectedCalendarPage?.layout ?? (editorState.selectedFrame ? getFrameEditorLayout(editorState.selectedFrame) : null)
+  // 달력 장은 `달력_3개월_4-6월_…png`, 프레임은 `컷사진_…png`로 저장합니다.
+  const calendarFileNamePart = selectedCalendarPage ? getCalendarPageNames(selectedCalendarPage.page).fileNamePart : null
+  // 달력 고르기 목록. 첫 화면에서는 받지 않고 달력 메뉴를 처음 열 때 받습니다(첫 방문 전송량).
+  const [calendarPicker, setCalendarPicker] = useState<CalendarMonthsOption[] | null>(null)
   const [canvasMode, setCanvasMode] = useState<'gallery' | 'editor'>('gallery')
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [texts, setTexts] = useState<CanvasText[]>([]);
@@ -718,7 +741,7 @@ function App() {
   const droppedPhotoCount = notice?.kind === 'frame-change'
     ? splitPhotosByFrame({
       photos: editorState.userImages,
-      nextSlotIds: FRAME_LAYOUTS[notice.frameType].slots.map((slot) => slot.id),
+      nextSlotIds: getLayoutTargetLayout(notice.target).slots.map((slot) => slot.id),
     }).dropped.length
     : 0;
   const noticeView = notice ? getNoticeView(notice, droppedPhotoCount) : null;
@@ -844,6 +867,27 @@ function App() {
   const [layoutMedia, setLayoutMedia] = useState<LayoutMediaMatches>(readLayoutMediaMatches);
   const [mobilePanel, setMobilePanel] = useState<EditorMenu | null>(null);
   const [desktopPanel, setDesktopPanel] = useState<EditorMenu | null>(null);
+  // 달력 메뉴를 처음 열 때 catalog를 받습니다. 받는 중에 패널을 닫으면 다음에 열 때 다시 받습니다.
+  const isCalendarMenuOpen = desktopPanel === 'calendar' || mobilePanel === 'calendar';
+  useEffect(() => {
+    if (!isCalendarMenuOpen || calendarPicker !== null) return;
+    let isCancelled = false;
+    fetch(CALENDAR_CATALOG_PATH)
+      .then((response) => {
+        if (!response.ok) throw new Error(`달력 catalog 응답 ${response.status}`);
+        return response.json();
+      })
+      .then((catalog: unknown) => {
+        if (!isCancelled) setCalendarPicker(getCalendarPicker(catalog));
+      })
+      .catch((error: unknown) => {
+        console.warn('[App] 달력 catalog를 불러오지 못했습니다', error);
+        if (!isCancelled) setInlineStatus({ kind: 'calendar-load-failed' });
+      });
+    return () => {
+      isCancelled = true;
+    };
+  }, [isCalendarMenuOpen, calendarPicker]);
   const [tutorialStep, setTutorialStep] = useState<number | null>(0);
   const railFrameButtonRef = useRef<HTMLButtonElement>(null);
   const railTextButtonRef = useRef<HTMLButtonElement>(null);
@@ -1147,19 +1191,21 @@ function App() {
     setEditorState(prev => ({ ...prev, selectedSlot: slotId }))
   }
 
-  const applyFrameChange = (frameType: FrameType) => {
+  // 프레임과 달력 장 모두 같은 번호 칸의 사진을 남깁니다. 달력끼리 바꿀 때 사진을 비우는 규칙은 04에서 넣습니다.
+  const applyFrameChange = (target: LayoutTarget) => {
     if (isCutoutLocked()) return;
-    // 새 프레임의 칸에 맞는 사진만 남깁니다. 확인창 안내의 장수와 같은 계산입니다.
+    // 새 틀의 칸에 맞는 사진만 남깁니다. 확인창 안내의 장수와 같은 계산입니다.
     const { kept: nextUserImages } = splitPhotosByFrame({
       photos: editorState.userImages,
-      nextSlotIds: FRAME_LAYOUTS[frameType].slots.map((slot) => slot.id),
+      nextSlotIds: getLayoutTargetLayout(target).slots.map((slot) => slot.id),
     });
     const nextDocument: EditorDocument = { userImages: nextUserImages, texts, stickers, frameColor: editorState.frameColor };
     setHistory(createHistory(nextDocument));
     setTextDeleteRecord(null); // 기록을 초기화하므로 지우기 안내도 지웁니다(UR-2)
+    setSelectedCalendarPage(target.kind === 'calendar' ? target : null);
     setEditorState((previous) => ({
       ...previous,
-      selectedFrame: frameType,
+      selectedFrame: target.kind === 'frame' ? target.frameType : null,
       userImages: nextUserImages,
       selectedSlot: null,
       selection: null,
@@ -1176,7 +1222,7 @@ function App() {
   const handleFrameSelect = (rawFrameType: string | null, isKeyboardFocused = false) => {
     const decision = getFrameSelectionDecision({
       rawFrameType,
-      selectedFrame: editorState.selectedFrame,
+      selectedLayoutId: selectedLayout?.id ?? null,
       hasContent: hasFrameContent({
         textCount: texts.length,
         stickerCount: stickers.length,
@@ -1191,13 +1237,48 @@ function App() {
       return;
     }
     if (decision.kind === 'confirm') {
-      setNotice({ kind: 'frame-change', frameType: decision.frameType });
+      setNotice({ kind: 'frame-change', target: { kind: 'frame', frameType: decision.frameType } });
       return;
     }
 
     requestPickFocus('frame-card', isKeyboardFocused);
-    applyFrameChange(decision.frameType);
+    applyFrameChange({ kind: 'frame', frameType: decision.frameType });
   }
+
+  // 달력 장 고르기: 장 JSON과 오버레이를 다 받은 뒤 틀을 바꿉니다. 받는 동안 지금 캔버스는 그대로입니다.
+  // 받은 뒤의 판단은 그때의 상태로 해야 하므로 렌더마다 새로 담는 함수로 넘깁니다.
+  const calendarLoadRequestRef = useRef(0);
+  const chooseCalendarPageRef = useRef<(choice: CalendarPageChoice, isKeyboardFocused: boolean) => void>(() => undefined);
+  chooseCalendarPageRef.current = (choice, isKeyboardFocused) => {
+    const hasContent = hasFrameContent({ textCount: texts.length, stickerCount: stickers.length, userImageCount: editorState.userImages.length });
+    if (selectedLayout && hasContent) {
+      setNotice({ kind: 'frame-change', target: choice });
+      return;
+    }
+    requestPickFocus('frame-card', isKeyboardFocused);
+    applyFrameChange(choice);
+  };
+
+  const handleCalendarPageSelect = async (page: CalendarPage, isKeyboardFocused = false) => {
+    // 이미 열린 장이면 아무것도 지우지 않고 편집 화면으로 갑니다.
+    if (selectedLayout?.id === page.id) {
+      requestPickFocus('frame-card', isKeyboardFocused);
+      setMobilePanel(null);
+      setDesktopPanel(null);
+      setCanvasMode('editor');
+      return;
+    }
+    const requestId = calendarLoadRequestRef.current + 1;
+    calendarLoadRequestRef.current = requestId;
+    try {
+      const choice = await loadCalendarPageChoice(page);
+      if (requestId !== calendarLoadRequestRef.current) return; // 그 사이 다른 장을 눌렀으면 마지막 것만 씁니다
+      chooseCalendarPageRef.current(choice, isKeyboardFocused);
+    } catch (error) {
+      console.warn('[App] 달력 장을 불러오지 못했습니다', page.id, error);
+      if (requestId === calendarLoadRequestRef.current) setInlineStatus({ kind: 'calendar-load-failed' });
+    }
+  };
 
   const handleCategoryPick = (category: string, isKeyboardFocused = false) => {
     const outcome = getCategorySelectionOutcome({ selectedCategory, category });
@@ -2158,7 +2239,7 @@ function App() {
       // 여기부터 pickFile까지 await가 없어야 클릭의 사용자 활성화 안에서 창이 열립니다.
       // retrySaveRef는 렌더를 거친 저장이 끝날 때까지 비우지 않습니다(결정 F). 그 안의 경로·이름·핸들이 지금 route와 이름보다 앞섭니다.
       const result = await runSaveFlow(
-        { route, filename: makeSaveFilename(new Date()), retry: retrySaveRef.current },
+        { route, filename: makeSaveFilename(new Date(), calendarFileNamePart), retry: retrySaveRef.current },
         {
           ...makeFileSaveDeps(),
           // 확인은 기다린 뒤 읽은 캔버스 하나에만 합니다(UX3-1). 렌더도 그 캔버스로 합니다.
@@ -2314,7 +2395,7 @@ function App() {
     setExportManualSaveRequired(false);
 
     try {
-      const file = new File([exportBlob], exportFilename || makeSaveFilename(new Date()), { type: 'image/png' });
+      const file = new File([exportBlob], exportFilename || makeSaveFilename(new Date(), calendarFileNamePart), { type: 'image/png' });
       const nav = navigator as unknown as { canShare?: (data: { files: File[] }) => boolean; share?: (data: { files: File[]; title: string }) => Promise<void> };
       if (canShareExportFile(file) && 'share' in navigator) {
         await nav.share?.({ files: [file], title: '우리 사진' });
@@ -2345,7 +2426,7 @@ function App() {
       const url = exportObjectUrl || URL.createObjectURL(exportBlob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = exportFilename || makeSaveFilename(new Date());
+      a.download = exportFilename || makeSaveFilename(new Date(), calendarFileNamePart);
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -2454,7 +2535,7 @@ function App() {
     }
     setNotice(null);
     if (actionId === 'change-frame' && currentNotice?.kind === 'frame-change') {
-      applyFrameChange(currentNotice.frameType);
+      applyFrameChange(currentNotice.target);
       return;
     }
     if (actionId === 'save-anyway' || actionId === 'retry-save') {
@@ -2713,21 +2794,18 @@ function App() {
     />
   );
 
-  // 휴대폰 툴바 5칸(설계 4.3, 12장, Codex 필수 5). 누끼가 꺼져 있으면 4칸 그대로입니다.
-  // 세로: 5열, 간격 8, 버튼 좌우 여백 4 → 360px 폭에서도 칸마다 44 이상.
-  // 낮은 가로: 1열 그대로, 간격·안쪽 여백 4 → 높이 320 화면에서도 다섯 칸이 툴바 안에 들어감.
+  // 휴대폰 툴바 6칸: 프레임·달력·글씨·스티커·내 사진 스티커·저장(설계 4.3, 12장, 결정 Q8). 누끼가 꺼져 있으면 5칸입니다.
+  // 세로: 칸 수만큼 열, 간격 8, 버튼 좌우 여백 4 → 360px 폭에서도 칸마다 44 이상.
+  // 낮은 가로: 1열 그대로, 간격·안쪽 여백 4 → 높이 320 화면에서도 여섯 칸이 툴바 안에 들어감.
   const hasCutoutMenu = PHOTO_EDIT_FEATURES.cutout;
-  const isCutoutToolbarShort = hasCutoutMenu && layoutMedia.isShortLandscape;
-  const mobileToolbarStyle: React.CSSProperties | undefined = !hasCutoutMenu
-    ? undefined
-    : isCutoutToolbarShort
-      ? { gap: '4px', padding: '4px' }
-      : { gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: '8px' };
-  const mobileMenuButtonStyle: React.CSSProperties | undefined = !hasCutoutMenu
-    ? undefined
-    : isCutoutToolbarShort
-      ? { minHeight: '44px', padding: '4px 2px' }
-      : { padding: '0 4px' };
+  const mobileToolbarButtonCount = hasCutoutMenu ? 6 : 5;
+  const isToolbarShort = layoutMedia.isShortLandscape;
+  const mobileToolbarStyle: React.CSSProperties = isToolbarShort
+    ? { gap: '4px', padding: '4px' }
+    : { gridTemplateColumns: `repeat(${mobileToolbarButtonCount}, minmax(0, 1fr))`, gap: '8px' };
+  const mobileMenuButtonStyle: React.CSSProperties = isToolbarShort
+    ? { minHeight: '44px', padding: '4px 2px' }
+    : { padding: '0 4px' };
 
   // 튜토리얼 강조는 단계 숫자가 아니라 대상으로 정합니다(설계 8장). 배치에 따라 레일 또는 툴바 버튼을 가리킵니다.
   const tutorialTarget: TutorialTarget | null = tutorialStep === null ? null : TUTORIAL_STEPS[tutorialStep]?.target ?? null
@@ -2748,7 +2826,9 @@ function App() {
 
   const mobileSheetTitle = mobilePanel === 'frames'
     ? '프레임 선택'
-    : mobilePanel === 'text'
+    : mobilePanel === 'calendar'
+      ? '달력 만들기'
+      : mobilePanel === 'text'
       ? '글씨 편집'
       : mobilePanel === 'cutout'
         ? CUTOUT_COPY.sheetTitle
@@ -2798,8 +2878,8 @@ function App() {
             onTogglePanel={(panel) => setDesktopPanel((current) => current === panel ? null : panel)}
             onExport={handleSaveRequest}
             onOpenTutorial={handleTutorialOpen}
-            isSaveDisabled={!editorState.selectedFrame || isExportInFlight}
-            saveDisabledReason={editorState.selectedFrame ? undefined : '먼저 프레임을 골라 주세요'}
+            isSaveDisabled={!selectedLayout || isExportInFlight}
+            saveDisabledReason={selectedLayout ? undefined : SAVE_NEEDS_LAYOUT_MESSAGE}
             tutorialTarget={tutorialTarget}
             frameButtonRef={railFrameButtonRef}
             textButtonRef={railTextButtonRef}
@@ -2818,8 +2898,9 @@ function App() {
               flexShrink: 0,
             }}
           >
-            {desktopPanel === 'frames' ? (
+            {desktopPanel === 'frames' || desktopPanel === 'calendar' ? (
               <SidebarLeft
+                panel={desktopPanel}
                 selectedFrame={editorState.selectedFrame}
                 onFrameSelect={handleFrameSelect}
                 frameColor={editorState.frameColor}
@@ -2828,6 +2909,9 @@ function App() {
                 onCanvasModeChange={setCanvasMode}
                 selectedCategory={selectedCategory}
                 onCategoryChange={setSelectedCategory}
+                calendarPicker={calendarPicker}
+                selectedCalendarPage={selectedCalendarPage?.page ?? null}
+                onCalendarPageSelect={(page, isKeyboardFocused) => { void handleCalendarPageSelect(page, isKeyboardFocused); }}
               />
             ) : (
               <EditorPanel
@@ -2862,6 +2946,17 @@ function App() {
                 }}
               >
                 프레임
+              </button>
+              <button
+                type="button"
+                className={`linear-button ${mobilePanel === 'calendar' ? 'linear-button--primary' : 'linear-button--secondary'}`}
+                style={mobileMenuButtonStyle}
+                onClick={(event) => {
+                  mobileSheetOpenerRef.current = event.currentTarget;
+                  setMobilePanel((prev) => prev === 'calendar' ? null : 'calendar');
+                }}
+              >
+                달력
               </button>
               <button
                 ref={toolbarTextButtonRef}
@@ -2907,12 +3002,12 @@ function App() {
                 type="button"
                 className={`linear-button linear-button--primary${tutorialTarget === 'save' ? ' tutorial-highlight' : ''}`}
                 onClick={handleSaveRequest}
-                disabled={!editorState.selectedFrame || isExportInFlight}
-                title={editorState.selectedFrame ? undefined : '먼저 프레임을 골라 주세요'}
+                disabled={!selectedLayout || isExportInFlight}
+                title={selectedLayout ? undefined : SAVE_NEEDS_LAYOUT_MESSAGE}
                 style={{
-                  opacity: !editorState.selectedFrame || isExportInFlight ? 0.5 : 1,
-                  minHeight: isCutoutToolbarShort ? '52px' : undefined,
-                  padding: !hasCutoutMenu ? undefined : isCutoutToolbarShort ? '4px 2px' : '0 4px',
+                  opacity: !selectedLayout || isExportInFlight ? 0.5 : 1,
+                  minHeight: isToolbarShort ? '52px' : undefined,
+                  padding: isToolbarShort ? '4px 2px' : '0 4px',
                 }}
                 data-focus-return="save"
               >
@@ -2986,8 +3081,9 @@ function App() {
               </div>
             </div>
             <div className="app-mobile-sheet__content">
-              {mobilePanel === 'frames' ? (
+              {mobilePanel === 'frames' || mobilePanel === 'calendar' ? (
                 <SidebarLeft
+                  panel={mobilePanel}
                   selectedFrame={editorState.selectedFrame}
                   onFrameSelect={handleFrameSelect}
                   frameColor={editorState.frameColor}
@@ -2997,6 +3093,9 @@ function App() {
                   selectedCategory={selectedCategory}
                   onCategoryChange={setSelectedCategory}
                   onCategoryPicked={() => setMobilePanel(null)}
+                  calendarPicker={calendarPicker}
+                  selectedCalendarPage={selectedCalendarPage?.page ?? null}
+                  onCalendarPageSelect={(page, isKeyboardFocused) => { void handleCalendarPageSelect(page, isKeyboardFocused); }}
                 />
               ) : (
                 <EditorPanel
