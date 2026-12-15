@@ -1,8 +1,8 @@
 # Components
 
 ## Layout
-- DesktopNavigationRail: 데스크톱 프레임/글씨/스티커/저장 네비게이션
-- SidebarLeft: 프레임 카테고리/스타일 선택 패널
+- DesktopNavigationRail: 데스크톱 프레임/달력/글씨/스티커/저장 네비게이션
+- SidebarLeft: 프레임 카테고리/스타일 선택 패널, 달력 개월 수/월 범위/디자인 선택 패널
 - CanvasStage: 슬롯/가이드/오버레이 렌더
 - EditorPanel: 텍스트/스티커 편집 패널
 - WizardFooter: 이전/다음/내보내기

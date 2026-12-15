@@ -12,12 +12,14 @@
 
 ## 핵심 모듈
 - types/frame.ts : 프레임 종류와 칸 배치(px)
+- types/editorLayout.ts : 편집기가 고른 틀(프레임 하나 또는 달력 장 하나)의 공통 성질. 캔버스·저장·글씨는 이 성질을 봄
+- templates/calendarCatalog.ts : 달력 catalog·장 JSON(mm)을 편집기 틀(논리 px)로 바꾸기
 - canvas/ : Konva 캔버스 레이어, 슬롯 드래그/스케일, 가이드, 스냅
 - utils/stageExport.ts, utils/exportBehavior.ts : 1200dpi 저장(메인 스레드 Konva)
 - photo/ : 사진 보정, 누끼(MediaPipe 사람 분리), 얼룩 지우기
 - ui/ : 데스크톱 네비게이션 레일, 프레임 선택 패널, 편집 패널, 튜토리얼 UI
 - state/ : 편집 상태 타입·초깃값, 편집 기록, 저장 흐름 (상태 자체는 App의 React state)
-- templates/, export/, workers/ : mm 템플릿 로더, 워커 메시지/타일러, OffscreenCanvas 워커 (호출되지 않는 뼈대)
+- templates/index.ts, export/, workers/ : mm 템플릿 로더, 워커 메시지/타일러, OffscreenCanvas 워커 (호출되지 않는 뼈대)
 
 ## 데이터 흐름
 사용자 입력 → App의 React state 업데이트 → Konva 캔버스 반영 → (저장 시) 메인 스레드에서 Konva Stage를 1200dpi로 그려 Blob 생성 → 공유/저장/다운로드
@@ -32,8 +34,8 @@
 ## 폴더 구조(요약)
 - src/App.tsx: 편집 상태(React state)와 화면 흐름
 - src/state: 편집 상태 타입·초깃값, 편집 기록, 저장 흐름
-- src/types: 프레임 종류와 칸 배치(px)
-- src/templates: mm 템플릿 로더/런타임 검증 (호출되지 않는 뼈대)
+- src/types: 프레임 종류와 칸 배치(px), 편집기가 고른 틀(editorLayout.ts)
+- src/templates: 달력 catalog·장 JSON을 편집기 틀로 바꾸기(calendarCatalog.ts), mm 템플릿 로더/런타임 검증(index.ts, 호출되지 않는 뼈대)
 - src/canvas: Konva 캔버스 렌더러(스테이지/트랜스폼)
 - src/photo: 사진 보정, 누끼, 얼룩 지우기
 - src/export: 워커 메시지/타일러 (호출되지 않는 뼈대)

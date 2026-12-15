@@ -55,8 +55,8 @@ flake8 editor_core/                     # 파이썬 린트
 src/
 ├── App.tsx         # 편집 상태(React state)와 화면 흐름
 ├── state/          # 편집 상태 타입·초깃값, 편집 기록, 저장 흐름 등
-├── types/          # 프레임 종류와 칸 배치(px)
-├── templates/      # mm 템플릿 로더/검증 (호출되지 않는 뼈대)
+├── types/          # 프레임 종류와 칸 배치(px), 편집기가 고른 틀(프레임·달력 장 공통 성질, editorLayout.ts)
+├── templates/      # 달력 catalog·장 JSON을 편집기 틀로 바꾸기(calendarCatalog.ts), mm 템플릿 로더/검증(index.ts, 호출되지 않는 뼈대)
 ├── canvas/         # Konva 캔버스(스테이지/트랜스폼), 프레임·스티커 갤러리
 ├── photo/          # 사진 보정, 누끼(MediaPipe 사람 분리), 얼룩 지우기
 ├── export/         # 워커 메시지/타일러 (호출되지 않는 뼈대)
