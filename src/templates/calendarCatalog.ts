@@ -99,7 +99,8 @@ const CANVAS_WIDTH_MM = 101.6;
 const CANVAS_HEIGHT_MM = 152.4;
 const LOGICAL_CANVAS_WIDTH = 480;
 const LOGICAL_CANVAS_HEIGHT = 720;
-const mmToPx = (mm: number): number => (mm * LOGICAL_CANVAS_WIDTH) / CANVAS_WIDTH_MM;
+// 장 JSON의 mm를 논리 캔버스 px로 바꿉니다(저장 dpi와 무관). src/utils/units.ts의 mmToPx(mm, dpi)와 다릅니다.
+const mmToLogicalPx = (mm: number): number => (mm * LOGICAL_CANVAS_WIDTH) / CANVAS_WIDTH_MM;
 
 // 편집기 틀로 바꾸기. dpi·bleed·safe·texts·칸 rotation은 쓰지 않습니다.
 // 칸은 JSON 순서대로 프레임과 같은 이름(slot-1…)을 받아 프레임↔달력 전환에서 같은 번호 칸이 맞습니다.
@@ -111,10 +112,10 @@ export const toCalendarEditorLayout = (pageJson: unknown, page: CalendarPage): E
     label: `${page.designName} ${getCalendarPageNames(page).label}`,
     slots: slots.map((slot, index) => ({
       id: `slot-${index + 1}`,
-      x: mmToPx(slot.x_mm),
-      y: mmToPx(slot.y_mm),
-      width: mmToPx(slot.w_mm),
-      height: mmToPx(slot.h_mm),
+      x: mmToLogicalPx(slot.x_mm),
+      y: mmToLogicalPx(slot.y_mm),
+      width: mmToLogicalPx(slot.w_mm),
+      height: mmToLogicalPx(slot.h_mm),
     })),
     canvasWidth: LOGICAL_CANVAS_WIDTH,
     canvasHeight: LOGICAL_CANVAS_HEIGHT,
