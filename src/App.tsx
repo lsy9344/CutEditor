@@ -53,6 +53,7 @@ import {
 } from './canvas/textBoxWidth'
 import { fontLoader, resolveWithinTimeout } from './utils/fontLoader'
 import { getCategorySelectionOutcome, getFrameSelectionDecision, getLayoutSelectionDecision, hasFrameContent, type LayoutRef, type PhotoHandling } from './utils/frameChangeFlow'
+import { createLatestRequest } from './utils/latestRequest'
 import type { BrushStroke, PhotoEdits } from './photo/photoEdits'
 import { appendEraseStroke, copyAdjustToAll, createDefaultPhotoEdits } from './photo/photoEdits'
 import type { BrushSize, LayoutMediaMatches, PhotoToolMode } from './photo/photoTool'
@@ -1196,9 +1197,13 @@ function App() {
     setEditorState(prev => ({ ...prev, selectedSlot: slotId }))
   }
 
+  // 달력 장 받기 요청 번호. 받는 사이 다른 틀을 고르거나 적용하면 무효화해 늦게 온 장이 아무것도 하지 않게 합니다.
+  const [calendarPageRequest] = useState(createLatestRequest);
+
   // 사진은 판단 결과의 처리 방식을 따릅니다. 같은 번호 칸을 남기거나(프레임이 낄 때) 모두 비웁니다(달력끼리). 글씨·스티커는 남깁니다.
   const applyFrameChange = (target: LayoutTarget, photoHandling: PhotoHandling) => {
     if (isCutoutLocked()) return;
+    calendarPageRequest.cancel();
     // 확인창 안내의 장수와 같은 계산입니다.
     const { kept: nextUserImages } = splitPhotosByFrame({
       photos: editorState.userImages,
@@ -1237,6 +1242,7 @@ function App() {
     });
 
     if (decision.kind === 'noop') return;
+    calendarPageRequest.cancel(); // 받는 중인 달력 장은 버립니다
     if (decision.kind === 'activate-editor') {
       requestPickFocus('frame-card', isKeyboardFocused);
       setCanvasMode('editor');
@@ -1253,7 +1259,6 @@ function App() {
 
   // 달력 장 고르기: 장 JSON과 오버레이를 다 받은 뒤 틀을 바꿉니다. 받는 동안 지금 캔버스는 그대로입니다.
   // 받은 뒤의 판단은 그때의 상태로 해야 하므로 렌더마다 새로 담는 함수로 넘깁니다.
-  const calendarLoadRequestRef = useRef(0);
   const chooseCalendarPageRef = useRef<(choice: CalendarPageChoice, isKeyboardFocused: boolean) => void>(() => undefined);
   chooseCalendarPageRef.current = (choice, isKeyboardFocused) => {
     const decision = getLayoutSelectionDecision({
@@ -1277,23 +1282,23 @@ function App() {
   };
 
   const handleCalendarPageSelect = async (page: CalendarPage, isKeyboardFocused = false) => {
-    // 이미 열린 장이면 아무것도 지우지 않고 편집 화면으로 갑니다.
+    // 이미 열린 장이면 아무것도 지우지 않고 편집 화면으로 갑니다. 받는 중인 다른 장은 버립니다.
     if (selectedLayout?.id === page.id) {
+      calendarPageRequest.cancel();
       requestPickFocus('frame-card', isKeyboardFocused);
       setMobilePanel(null);
       setDesktopPanel(null);
       setCanvasMode('editor');
       return;
     }
-    const requestId = calendarLoadRequestRef.current + 1;
-    calendarLoadRequestRef.current = requestId;
+    const requestId = calendarPageRequest.start();
     try {
       const choice = await loadCalendarPageChoice(page);
-      if (requestId !== calendarLoadRequestRef.current) return; // 그 사이 다른 장을 눌렀으면 마지막 것만 씁니다
+      if (!calendarPageRequest.isLatest(requestId)) return; // 그 사이 다른 틀을 골랐으면 아무것도 하지 않습니다
       chooseCalendarPageRef.current(choice, isKeyboardFocused);
     } catch (error) {
       console.warn('[App] 달력 장을 불러오지 못했습니다', page.id, error);
-      if (requestId === calendarLoadRequestRef.current) setInlineStatus({ kind: 'calendar-load-failed' });
+      if (calendarPageRequest.isLatest(requestId)) setInlineStatus({ kind: 'calendar-load-failed' });
     }
   };
 
