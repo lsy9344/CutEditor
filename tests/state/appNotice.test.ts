@@ -123,6 +123,22 @@ test("프레임에서 달력으로 바꾸면 마지막 줄은 지금 프레임�
   assert.deepEqual(view.lines, ["사진과 글씨, 스티커는 그대로 있어요.", "바꾸고 나면 되돌리기로 지금 프레임에 돌아올 수 없어요."]);
 });
 
+test("빠지는 사진 문구는 네 방향 모두 새 틀의 종류를 따른다", () => {
+  const expectedLines: [LayoutKind, LayoutTarget, number, string[]][] = [
+    ["frame", FRAME_TARGET, 0, ["사진과 글씨, 스티커는 그대로 있어요.", "바꾸고 나면 되돌리기로 지금 프레임에 돌아올 수 없어요."]],
+    ["frame", FRAME_TARGET, 2, ["새 프레임에 없는 칸의 사진 2장은 빠져요.", "나머지 사진과 글씨, 스티커는 그대로 있어요.", "바꾸고 나면 되돌리기로 지금 프레임에 돌아올 수 없어요."]],
+    ["frame", CALENDAR_TARGET, 0, ["사진과 글씨, 스티커는 그대로 있어요.", "바꾸고 나면 되돌리기로 지금 프레임에 돌아올 수 없어요."]],
+    ["frame", CALENDAR_TARGET, 3, ["새 달력에 없는 칸의 사진 3장은 빠져요.", "나머지 사진과 글씨, 스티커는 그대로 있어요.", "바꾸고 나면 되돌리기로 지금 프레임에 돌아올 수 없어요."]],
+    ["calendar", FRAME_TARGET, 0, ["사진과 글씨, 스티커는 그대로 있어요.", "바꾸고 나면 되돌리기로 지금 달력에 돌아올 수 없어요."]],
+    ["calendar", FRAME_TARGET, 1, ["새 프레임에 없는 칸의 사진 1장은 빠져요.", "나머지 사진과 글씨, 스티커는 그대로 있어요.", "바꾸고 나면 되돌리기로 지금 달력에 돌아올 수 없어요."]],
+    ["calendar", CALENDAR_TARGET, 0, ["글씨와 스티커는 그대로 있어요.", "바꾸고 나면 되돌리기로 지금 달력에 돌아올 수 없어요."]],
+    ["calendar", CALENDAR_TARGET, 3, ["넣은 사진 3장은 빠져요.", "글씨와 스티커는 그대로 있어요.", "바꾸고 나면 되돌리기로 지금 달력에 돌아올 수 없어요."]],
+  ];
+  for (const [fromKind, target, droppedPhotoCount, lines] of expectedLines) {
+    assert.deepEqual(getNoticeView(frameChange(fromKind, target), droppedPhotoCount).lines, lines, `${fromKind}→${target.kind} ${droppedPhotoCount}장`);
+  }
+});
+
 test("틀 바꾸기 확인은 방향과 관계없이 그대로 두기와 바꾸기 두 버튼이고 그대로 두기로 닫힌다", () => {
   const expectedLabels: [LayoutKind, LayoutTarget, string][] = [
     ["frame", FRAME_TARGET, "프레임 바꾸기"],

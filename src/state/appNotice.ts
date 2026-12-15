@@ -63,13 +63,13 @@ const FRAME_CHANGE_COPY: Record<LayoutKind, Record<LayoutKind, { title: string; 
   },
 };
 
-// 사진을 모두 비우면(달력끼리) 넣은 사진 수를, 같은 번호 칸을 남기면 지금 프레임 문구를 씁니다.
-const getFrameChangePhotoLines = (photoHandling: PhotoHandling, droppedPhotoCount: number): string[] => {
+// 사진을 모두 비우면(달력끼리) 넣은 사진 수를, 같은 번호 칸을 남기면 새 틀(프레임 또는 달력)에 없는 칸의 사진 수를 씁니다.
+const getFrameChangePhotoLines = (photoHandling: PhotoHandling, toKind: LayoutKind, droppedPhotoCount: number): string[] => {
   if (photoHandling === "clear-all") {
     return [...(droppedPhotoCount > 0 ? [`넣은 사진 ${droppedPhotoCount}장은 빠져요.`] : []), "글씨와 스티커는 그대로 있어요."];
   }
   return droppedPhotoCount > 0
-    ? [`새 프레임에 없는 칸의 사진 ${droppedPhotoCount}장은 빠져요.`, "나머지 사진과 글씨, 스티커는 그대로 있어요."]
+    ? [`새 ${LAYOUT_KIND_NAMES[toKind]}에 없는 칸의 사진 ${droppedPhotoCount}장은 빠져요.`, "나머지 사진과 글씨, 스티커는 그대로 있어요."]
     : ["사진과 글씨, 스티커는 그대로 있어요."];
 };
 const CALL_STAFF_LINE = "계속 안 되면 직원을 불러 주세요.";
@@ -82,7 +82,7 @@ export const getNoticeView = (notice: AppNotice, droppedPhotoCount = 0): NoticeV
       return {
         title,
         lines: [
-          ...getFrameChangePhotoLines(notice.photoHandling, droppedPhotoCount),
+          ...getFrameChangePhotoLines(notice.photoHandling, notice.target.kind, droppedPhotoCount),
           `바꾸고 나면 되돌리기로 지금 ${LAYOUT_KIND_NAMES[notice.fromKind]}에 돌아올 수 없어요.`,
         ],
         tone: "warning",
