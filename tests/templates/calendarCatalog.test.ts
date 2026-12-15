@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 
-import { findCalendarProblems, getCalendarPageNames, getCalendarPicker, getFirstCalendarPage, toCalendarEditorLayout } from "../../src/templates/calendarCatalog.ts";
+import { findCalendarProblems, getCalendarMonthRangeLabel, getCalendarPageNames, getCalendarPicker, getFirstCalendarPage, toCalendarEditorLayout } from "../../src/templates/calendarCatalog.ts";
+import { makeSaveFilename } from "../../src/state/saveFlow.ts";
 
 // 실제 배포되는 catalog와 달력 장을 그대로 읽어 시험합니다.
 const readPublicJson = (publicPath: string): unknown => JSON.parse(readFileSync(`public${publicPath}`, "utf8"));
@@ -80,6 +81,34 @@ test("이름표는 사람용 이름(월 범위는 –)과 파일 이름 조각(�
   assert.deepEqual(getCalendarPageNames(threeMonths.designs[0].pages[1]), { label: "3개월 4–6월", fileNamePart: "3개월_4-6월" });
   assert.deepEqual(getCalendarPageNames(sixMonths.designs[7].pages[1]), { label: "6개월 7–12월", fileNamePart: "6개월_7-12월" });
   assert.deepEqual(getCalendarPageNames(twelveMonths.designs[3].pages[0]), { label: "12개월", fileNamePart: "12개월" });
+});
+
+test("월 범위 버튼 이름은 장의 월 범위다(3개월 4장, 6개월 2장)", () => {
+  const [threeMonths, sixMonths] = getCalendarPicker(CATALOG);
+
+  assert.deepEqual(threeMonths.designs[0].pages.map(getCalendarMonthRangeLabel), ["1–3월", "4–6월", "7–9월", "10–12월"]);
+  assert.deepEqual(sixMonths.designs[0].pages.map(getCalendarMonthRangeLabel), ["1–6월", "7–12월"]);
+});
+
+test("3·6개월의 어느 장을 저장해도 파일 이름에 그 장의 월 범위가 들어간다", () => {
+  const date = new Date(2026, 11, 15, 14, 3, 9);
+  const [threeMonths, sixMonths] = getCalendarPicker(CATALOG);
+  const filenameOf = (page: (typeof ALL_PAGES)[number]) => makeSaveFilename(date, getCalendarPageNames(page).fileNamePart);
+
+  assert.deepEqual(threeMonths.designs[2].pages.map(filenameOf), [
+    "달력_3개월_1-3월_2026-12-15_140309.png",
+    "달력_3개월_4-6월_2026-12-15_140309.png",
+    "달력_3개월_7-9월_2026-12-15_140309.png",
+    "달력_3개월_10-12월_2026-12-15_140309.png",
+  ]);
+  assert.deepEqual(sixMonths.designs[5].pages.map(filenameOf), [
+    "달력_6개월_1-6월_2026-12-15_140309.png",
+    "달력_6개월_7-12월_2026-12-15_140309.png",
+  ]);
+  // 모든 3·6개월 장: 시작월-끝월이 이름에 있습니다.
+  for (const page of ALL_PAGES.filter((candidate) => candidate.monthsPerPage !== 12)) {
+    assert.ok(filenameOf(page).startsWith(`달력_${page.monthsPerPage}개월_${page.startMonth}-${page.endMonth}월_`), page.id);
+  }
 });
 
 type PageJsonForTest = { overlay: string; canvas: { background: string }; slots: unknown[] };

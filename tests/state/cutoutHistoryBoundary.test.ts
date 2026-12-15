@@ -311,6 +311,6 @@ test("고르기를 끝내는 길은 진행 중 작업을 버리고 새 만들기
     "다시 고르기 중 다듬기 버튼이 고르기 세션을 끝내지 않습니다.",
   );
   assert.ok(source.includes('if (photoToolMode !== "pick-point") setCutoutPick(null);'));
-  assert.ok(source.includes("frame: editorState.selectedFrame"));
+  assert.ok(source.includes("layoutId: selectedLayout?.id ?? null"), "고르기 세션이 고른 틀 id(프레임·달력 장)를 비교하지 않습니다.");
   assert.ok(source.includes('isCanvasVisible: canvasMode === "editor"'));
 });

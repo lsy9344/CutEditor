@@ -1,4 +1,5 @@
 import type { LayoutTarget } from "../types/editorLayout.ts";
+import type { LayoutKind, PhotoHandling } from "../utils/frameChangeFlow.ts";
 import { CUTOUT_COPY } from "../photo/cutoutCopy.ts";
 
 export type NoticeTone = "info" | "success" | "warning" | "error";
@@ -13,8 +14,8 @@ export type SaveLocation =
   | "boothy";
 export type AppNotice =
   // 빠질 사진 장수는 상태에 두지 않고 그릴 때마다 지금 사진 목록으로 셉니다(UX1-2).
-  // target: 바꿀 틀(프레임 또는 불러온 달력 장). 문구는 04에서 방향별로 나눕니다.
-  | { kind: "frame-change"; target: LayoutTarget }
+  // target: 바꿀 틀(프레임 또는 불러온 달력 장), fromKind: 지금 틀의 종류. 제목·문구는 바뀌는 방향을 따릅니다.
+  | { kind: "frame-change"; target: LayoutTarget; fromKind: LayoutKind; photoHandling: PhotoHandling }
   | { kind: "empty-slots"; emptySlotCount: number }
   | { kind: "save-progress" }
   | { kind: "save-done"; location: SaveLocation; missingStickerCount: number }
@@ -49,23 +50,45 @@ const SAVE_LOCATION_LINES: Record<SaveLocation, string> = {
 // 고른 파일 열기·쓰기·닫기가 실패하면 창이 이미 비운 파일이 남을 수 있습니다. 지우지 않고 알리기만 합니다(설계 5.1, 확정 결정 N2).
 const WRITE_ERROR_EMPTY_FILE_LINE = "고른 곳에는 빈 파일이 남았을 수 있어요.";
 
-const FRAME_CHANGE_LAST_LINE = "바꾸고 나면 되돌리기로 지금 프레임에 돌아올 수 없어요.";
+const LAYOUT_KIND_NAMES: Record<LayoutKind, string> = { frame: "프레임", calendar: "달력" };
+// 바뀌는 방향(지금 틀 → 새 틀)별 제목과 바꾸기 버튼 이름(스펙 '틀 바꾸기 규칙')
+const FRAME_CHANGE_COPY: Record<LayoutKind, Record<LayoutKind, { title: string; actionLabel: string }>> = {
+  frame: {
+    frame: { title: "프레임을 바꿀까요?", actionLabel: "프레임 바꾸기" },
+    calendar: { title: "달력으로 바꿀까요?", actionLabel: "달력으로 바꾸기" },
+  },
+  calendar: {
+    frame: { title: "프레임으로 바꿀까요?", actionLabel: "프레임으로 바꾸기" },
+    calendar: { title: "달력을 바꿀까요?", actionLabel: "달력 바꾸기" },
+  },
+};
+
+// 사진을 모두 비우면(달력끼리) 넣은 사진 수를, 같은 번호 칸을 남기면 지금 프레임 문구를 씁니다.
+const getFrameChangePhotoLines = (photoHandling: PhotoHandling, droppedPhotoCount: number): string[] => {
+  if (photoHandling === "clear-all") {
+    return [...(droppedPhotoCount > 0 ? [`넣은 사진 ${droppedPhotoCount}장은 빠져요.`] : []), "글씨와 스티커는 그대로 있어요."];
+  }
+  return droppedPhotoCount > 0
+    ? [`새 프레임에 없는 칸의 사진 ${droppedPhotoCount}장은 빠져요.`, "나머지 사진과 글씨, 스티커는 그대로 있어요."]
+    : ["사진과 글씨, 스티커는 그대로 있어요."];
+};
 const CALL_STAFF_LINE = "계속 안 되면 직원을 불러 주세요.";
 const PHOTO_WAITING_RETRY_LINE = "사진을 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요.";
 
 export const getNoticeView = (notice: AppNotice, droppedPhotoCount = 0): NoticeView => {
   switch (notice.kind) {
     case "frame-change": {
-      const photoLines = droppedPhotoCount > 0
-        ? [`새 프레임에 없는 칸의 사진 ${droppedPhotoCount}장은 빠져요.`, "나머지 사진과 글씨, 스티커는 그대로 있어요."]
-        : ["사진과 글씨, 스티커는 그대로 있어요."];
+      const { title, actionLabel } = FRAME_CHANGE_COPY[notice.fromKind][notice.target.kind];
       return {
-        title: "프레임을 바꿀까요?",
-        lines: [...photoLines, FRAME_CHANGE_LAST_LINE],
+        title,
+        lines: [
+          ...getFrameChangePhotoLines(notice.photoHandling, droppedPhotoCount),
+          `바꾸고 나면 되돌리기로 지금 ${LAYOUT_KIND_NAMES[notice.fromKind]}에 돌아올 수 없어요.`,
+        ],
         tone: "warning",
         actions: [
           { id: "keep-frame", label: "그대로 두기", isPrimary: false },
-          { id: "change-frame", label: "프레임 바꾸기", isPrimary: true },
+          { id: "change-frame", label: actionLabel, isPrimary: true },
         ],
         isBusy: false,
         closeActionId: "keep-frame",
@@ -151,8 +174,18 @@ export const getInlineStatusView = (status: InlineStatus): InlineStatusView => {
   }
 };
 
-// 새 프레임의 칸에 남는 사진과 빠지는 사진을 나눕니다. 안내의 장수와 적용 결과가 같은 계산을 씁니다(UX1-2).
-export const splitPhotosByFrame = <Photo extends { slotId: string }>({ photos, nextSlotIds }: { photos: Photo[]; nextSlotIds: string[] }): { kept: Photo[]; dropped: Photo[] } => {
+// 새 틀의 칸에 남는 사진과 빠지는 사진을 나눕니다. 안내의 장수와 적용 결과가 같은 계산을 씁니다(UX1-2).
+// 달력끼리 바꿀 때(clear-all)는 같은 번호 칸이 있어도 모두 뺍니다.
+export const splitPhotosByFrame = <Photo extends { slotId: string }>({
+  photos,
+  nextSlotIds,
+  photoHandling = "keep-same-slot",
+}: {
+  photos: Photo[];
+  nextSlotIds: string[];
+  photoHandling?: PhotoHandling;
+}): { kept: Photo[]; dropped: Photo[] } => {
+  if (photoHandling === "clear-all") return { kept: [], dropped: photos };
   const nextSlotIdSet = new Set(nextSlotIds);
   return {
     kept: photos.filter((photo) => nextSlotIdSet.has(photo.slotId)),

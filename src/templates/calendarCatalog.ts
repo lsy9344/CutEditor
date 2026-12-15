@@ -74,13 +74,16 @@ export const getCalendarPicker = (catalog: unknown): CalendarMonthsOption[] => {
 export const getFirstCalendarPage = (design: CalendarDesign): CalendarPage =>
   design.pages.reduce((first, page) => (page.startMonth < first.startMonth ? page : first));
 
+// 월 범위 버튼 이름: "4–6월"
+export const getCalendarMonthRangeLabel = (page: CalendarPage): string => `${page.startMonth}–${page.endMonth}월`;
+
 // 이름표: 사람용 이름("3개월 4–6월")과 파일 이름 조각("3개월_4-6월"). 장이 하나뿐인 12개월은 월 범위를 붙이지 않습니다.
 export const getCalendarPageNames = (page: CalendarPage): { label: string; fileNamePart: string } => {
   const monthsLabel = `${page.monthsPerPage}개월`;
   if (page.monthsPerPage === 12) return { label: monthsLabel, fileNamePart: monthsLabel };
 
   return {
-    label: `${monthsLabel} ${page.startMonth}–${page.endMonth}월`,
+    label: `${monthsLabel} ${getCalendarMonthRangeLabel(page)}`,
     fileNamePart: `${monthsLabel}_${page.startMonth}-${page.endMonth}월`,
   };
 };

@@ -33,7 +33,6 @@ import {
 } from './state/pointerPresence'
 import {
   EXACT_VERTICAL_CANVAS,
-  type FrameType,
   type UserImage,
 } from './types/frame'
 import { getFrameEditorLayout, getLayoutTargetLayout, type CalendarPageChoice, type EditorLayout, type LayoutTarget } from './types/editorLayout'
@@ -53,7 +52,7 @@ import {
   resolveFontAwareTextBoxWidth,
 } from './canvas/textBoxWidth'
 import { fontLoader, resolveWithinTimeout } from './utils/fontLoader'
-import { getCategorySelectionOutcome, getFrameSelectionDecision, hasFrameContent } from './utils/frameChangeFlow'
+import { getCategorySelectionOutcome, getFrameSelectionDecision, getLayoutSelectionDecision, hasFrameContent, type LayoutRef, type PhotoHandling } from './utils/frameChangeFlow'
 import type { BrushStroke, PhotoEdits } from './photo/photoEdits'
 import { appendEraseStroke, copyAdjustToAll, createDefaultPhotoEdits } from './photo/photoEdits'
 import type { BrushSize, LayoutMediaMatches, PhotoToolMode } from './photo/photoTool'
@@ -129,7 +128,7 @@ type SaveFilePickerOptions = {
 };
 
 // 첫 고르기(stickerId null)·다시 고르기 세션. 첫 고르기는 못 찾은 작업 캔버스를 다시 씁니다(설계 4.7).
-type CutoutPickSession = { sourceImageId: string; stickerId: string | null; frame: FrameType | null; subject: CutoutSubject; workingCanvas: HTMLCanvasElement | null; message: string };
+type CutoutPickSession = { sourceImageId: string; stickerId: string | null; layoutId: string | null; subject: CutoutSubject; workingCanvas: HTMLCanvasElement | null; message: string };
 
 type BoothyLaunchPhoto = {
   assetId: string;
@@ -523,6 +522,8 @@ function App() {
   const [selectedCalendarPage, setSelectedCalendarPage] = useState<CalendarPageChoice | null>(null)
   // 편집기가 고른 틀(프레임 하나 또는 달력 장 하나). 캔버스·저장·글씨·튜토리얼은 프레임 이름 대신 이 틀의 성질을 봅니다.
   const selectedLayout = selectedCalendarPage?.layout ?? (editorState.selectedFrame ? getFrameEditorLayout(editorState.selectedFrame) : null)
+  // 틀 고르기 판단에 넘기는 지금 틀(id와 종류)
+  const currentLayout: LayoutRef | null = selectedLayout ? { id: selectedLayout.id, kind: selectedCalendarPage ? 'calendar' : 'frame' } : null
   // 달력 장은 `달력_3개월_4-6월_…png`, 프레임은 `컷사진_…png`로 저장합니다.
   const calendarFileNamePart = selectedCalendarPage ? getCalendarPageNames(selectedCalendarPage.page).fileNamePart : null
   // 달력 고르기 목록. 첫 화면에서는 받지 않고 달력 메뉴를 처음 열 때 받습니다(첫 방문 전송량).
@@ -742,6 +743,7 @@ function App() {
     ? splitPhotosByFrame({
       photos: editorState.userImages,
       nextSlotIds: getLayoutTargetLayout(notice.target).slots.map((slot) => slot.id),
+      photoHandling: notice.photoHandling,
     }).dropped.length
     : 0;
   const noticeView = notice ? getNoticeView(notice, droppedPhotoCount) : null;
@@ -1191,13 +1193,14 @@ function App() {
     setEditorState(prev => ({ ...prev, selectedSlot: slotId }))
   }
 
-  // 프레임과 달력 장 모두 같은 번호 칸의 사진을 남깁니다. 달력끼리 바꿀 때 사진을 비우는 규칙은 04에서 넣습니다.
-  const applyFrameChange = (target: LayoutTarget) => {
+  // 사진은 판단 결과의 처리 방식을 따릅니다. 같은 번호 칸을 남기거나(프레임이 낄 때) 모두 비웁니다(달력끼리). 글씨·스티커는 남깁니다.
+  const applyFrameChange = (target: LayoutTarget, photoHandling: PhotoHandling) => {
     if (isCutoutLocked()) return;
-    // 새 틀의 칸에 맞는 사진만 남깁니다. 확인창 안내의 장수와 같은 계산입니다.
+    // 확인창 안내의 장수와 같은 계산입니다.
     const { kept: nextUserImages } = splitPhotosByFrame({
       photos: editorState.userImages,
       nextSlotIds: getLayoutTargetLayout(target).slots.map((slot) => slot.id),
+      photoHandling,
     });
     const nextDocument: EditorDocument = { userImages: nextUserImages, texts, stickers, frameColor: editorState.frameColor };
     setHistory(createHistory(nextDocument));
@@ -1222,7 +1225,7 @@ function App() {
   const handleFrameSelect = (rawFrameType: string | null, isKeyboardFocused = false) => {
     const decision = getFrameSelectionDecision({
       rawFrameType,
-      selectedLayoutId: selectedLayout?.id ?? null,
+      currentLayout,
       hasContent: hasFrameContent({
         textCount: texts.length,
         stickerCount: stickers.length,
@@ -1236,13 +1239,13 @@ function App() {
       setCanvasMode('editor');
       return;
     }
-    if (decision.kind === 'confirm') {
-      setNotice({ kind: 'frame-change', target: { kind: 'frame', frameType: decision.frameType } });
+    if (decision.kind === 'confirm' && currentLayout) {
+      setNotice({ kind: 'frame-change', target: { kind: 'frame', frameType: decision.frameType }, fromKind: currentLayout.kind, photoHandling: decision.photoHandling });
       return;
     }
 
     requestPickFocus('frame-card', isKeyboardFocused);
-    applyFrameChange({ kind: 'frame', frameType: decision.frameType });
+    applyFrameChange({ kind: 'frame', frameType: decision.frameType }, decision.photoHandling);
   }
 
   // 달력 장 고르기: 장 JSON과 오버레이를 다 받은 뒤 틀을 바꿉니다. 받는 동안 지금 캔버스는 그대로입니다.
@@ -1250,13 +1253,24 @@ function App() {
   const calendarLoadRequestRef = useRef(0);
   const chooseCalendarPageRef = useRef<(choice: CalendarPageChoice, isKeyboardFocused: boolean) => void>(() => undefined);
   chooseCalendarPageRef.current = (choice, isKeyboardFocused) => {
-    const hasContent = hasFrameContent({ textCount: texts.length, stickerCount: stickers.length, userImageCount: editorState.userImages.length });
-    if (selectedLayout && hasContent) {
-      setNotice({ kind: 'frame-change', target: choice });
+    const decision = getLayoutSelectionDecision({
+      currentLayout,
+      nextLayout: { id: choice.layout.id, kind: 'calendar' },
+      hasContent: hasFrameContent({ textCount: texts.length, stickerCount: stickers.length, userImageCount: editorState.userImages.length }),
+    });
+    if (decision.kind === 'activate-editor') {
+      requestPickFocus('frame-card', isKeyboardFocused);
+      setMobilePanel(null);
+      setDesktopPanel(null);
+      setCanvasMode('editor');
+      return;
+    }
+    if (decision.kind === 'confirm' && currentLayout) {
+      setNotice({ kind: 'frame-change', target: choice, fromKind: currentLayout.kind, photoHandling: decision.photoHandling });
       return;
     }
     requestPickFocus('frame-card', isKeyboardFocused);
-    applyFrameChange(choice);
+    applyFrameChange(choice, decision.photoHandling);
   };
 
   const handleCalendarPageSelect = async (page: CalendarPage, isKeyboardFocused = false) => {
@@ -1496,9 +1510,9 @@ function App() {
 
   useLayoutEffect(() => {
     if (photoToolMode !== "pick-point") return;
-    if (shouldKeepCutoutPickMode({ owner: cutoutPick, selection: editorState.selection, userImages: editorState.userImages, frame: editorState.selectedFrame, isCanvasVisible: canvasMode === "editor" })) return;
+    if (shouldKeepCutoutPickMode({ owner: cutoutPick, selection: editorState.selection, userImages: editorState.userImages, layoutId: selectedLayout?.id ?? null, isCanvasVisible: canvasMode === "editor" })) return;
     endCutoutPickMode(); // 다른 선택, 원본 사진 빼기·바꾸기(같은 칸 새 사진은 id가 바뀜), 프레임 변경, 프레임 갤러리로 나감(Codex 2차 필수 7)
-  }, [photoToolMode, cutoutPick, editorState.selection, editorState.userImages, editorState.selectedFrame, canvasMode, endCutoutPickMode]);
+  }, [photoToolMode, cutoutPick, editorState.selection, editorState.userImages, selectedLayout?.id, canvasMode, endCutoutPickMode]);
   // 되돌리기·저장 진입처럼 모드만 끈 길에서도 세션과 보관 캔버스를 비웁니다.
   // 갤러리로 나가면 CanvasStage가 내려가므로 캔버스 쪽 정리에 기대지 않습니다.
   useEffect(() => { if (photoToolMode !== "pick-point") setCutoutPick(null); }, [photoToolMode]);
@@ -1836,7 +1850,7 @@ function App() {
   const enterCutoutFirstPick = (sourceImageId: string, subject: CutoutSubject, workingCanvas: HTMLCanvasElement) => {
     handleSelect(null);
     handlePhotoToolModeChange("pick-point");
-    setCutoutPick({ sourceImageId, stickerId: null, frame: editorState.selectedFrame, subject, workingCanvas, message: CUTOUT_COPY.notFound });
+    setCutoutPick({ sourceImageId, stickerId: null, layoutId: selectedLayout?.id ?? null, subject, workingCanvas, message: CUTOUT_COPY.notFound });
     setMobilePanel(null); // 휴대폰: 시트를 닫고 칸 사진을 누르게 함
     void preloadPointSegmentation().catch(() => undefined);
   };
@@ -1845,7 +1859,7 @@ function App() {
     const sticker = stickers.find((item) => item.id === stickerId);
     if (!sticker?.cutout) return;
     handlePhotoToolModeChange("pick-point");
-    setCutoutPick({ sourceImageId: sticker.cutout.sourceImageId, stickerId, frame: editorState.selectedFrame, subject: getCutoutSubject(sticker.cutout), workingCanvas: null, message: CUTOUT_COPY.pickGuide });
+    setCutoutPick({ sourceImageId: sticker.cutout.sourceImageId, stickerId, layoutId: selectedLayout?.id ?? null, subject: getCutoutSubject(sticker.cutout), workingCanvas: null, message: CUTOUT_COPY.pickGuide });
     setCutoutError(null);
     void preloadPointSegmentation().catch(() => undefined);
   };
@@ -2535,7 +2549,7 @@ function App() {
     }
     setNotice(null);
     if (actionId === 'change-frame' && currentNotice?.kind === 'frame-change') {
-      applyFrameChange(currentNotice.target);
+      applyFrameChange(currentNotice.target, currentNotice.photoHandling);
       return;
     }
     if (actionId === 'save-anyway' || actionId === 'retry-save') {
@@ -2900,6 +2914,7 @@ function App() {
           >
             {desktopPanel === 'frames' || desktopPanel === 'calendar' ? (
               <SidebarLeft
+                key={desktopPanel} // 프레임↔달력 패널을 오가면 새로 그려, 다시 열 때 지금 고른 개월 수부터 보입니다
                 panel={desktopPanel}
                 selectedFrame={editorState.selectedFrame}
                 onFrameSelect={handleFrameSelect}
@@ -3083,6 +3098,7 @@ function App() {
             <div className="app-mobile-sheet__content">
               {mobilePanel === 'frames' || mobilePanel === 'calendar' ? (
                 <SidebarLeft
+                  key={mobilePanel} // 프레임↔달력 패널을 오가면 새로 그려, 다시 열 때 지금 고른 개월 수부터 보입니다
                   panel={mobilePanel}
                   selectedFrame={editorState.selectedFrame}
                   onFrameSelect={handleFrameSelect}

@@ -1,16 +1,21 @@
 import type { FrameType } from "../types/frame";
 
+// 틀은 프레임 하나 또는 달력 장 하나입니다.
+export type LayoutKind = "frame" | "calendar";
+// 틀을 바꿀 때 사진 처리: 같은 번호 칸의 사진을 남기거나 모두 비웁니다(스펙 '틀 바꾸기 규칙').
+export type PhotoHandling = "keep-same-slot" | "clear-all";
+export type LayoutRef = { id: string; kind: LayoutKind }; // id: 프레임 종류 또는 달력 장 id
+
+type LayoutSelectionDecision =
+  | { kind: "activate-editor" }
+  | { kind: "confirm"; photoHandling: PhotoHandling }
+  | { kind: "apply"; photoHandling: PhotoHandling };
+
 type FrameSelectionDecision =
   | { kind: "noop" }
   | { kind: "activate-editor" }
-  | { kind: "confirm"; frameType: FrameType }
-  | { kind: "apply"; frameType: FrameType };
-
-type FrameSelectionParams = {
-  rawFrameType: string | null;
-  selectedLayoutId: string | null; // 지금 고른 틀(프레임 종류 또는 달력 장 id)
-  hasContent: boolean;
-};
+  | { kind: "confirm"; frameType: FrameType; photoHandling: PhotoHandling }
+  | { kind: "apply"; frameType: FrameType; photoHandling: PhotoHandling };
 
 type CategorySelectionOutcome = {
   nextCategory: string | null;
@@ -34,31 +39,51 @@ export const normalizeFrameType = (rawFrameType: string | null): FrameType | nul
   return (LEGACY_FRAME_MAP[rawFrameType] || rawFrameType) as FrameType;
 };
 
+// 달력 장끼리만 사진을 모두 비웁니다. 프레임이 끼면 같은 번호 칸을 남깁니다(결정 Q11·Q15·Q22).
+export const getPhotoHandling = ({ fromKind, toKind }: { fromKind: LayoutKind; toKind: LayoutKind }): PhotoHandling =>
+  fromKind === "calendar" && toKind === "calendar" ? "clear-all" : "keep-same-slot";
+
+// 틀 고르기 판단: 같은 틀이면 편집 화면으로, 내용이 있으면 확인, 없으면 바로 적용합니다.
+export const getLayoutSelectionDecision = ({
+  currentLayout,
+  nextLayout,
+  hasContent,
+}: {
+  currentLayout: LayoutRef | null;
+  nextLayout: LayoutRef;
+  hasContent: boolean;
+}): LayoutSelectionDecision => {
+  if (currentLayout?.id === nextLayout.id) {
+    return { kind: "activate-editor" };
+  }
+
+  const photoHandling = currentLayout
+    ? getPhotoHandling({ fromKind: currentLayout.kind, toKind: nextLayout.kind })
+    : "keep-same-slot";
+  if (currentLayout && hasContent) {
+    return { kind: "confirm", photoHandling };
+  }
+
+  return { kind: "apply", photoHandling };
+};
+
 export const getFrameSelectionDecision = ({
   rawFrameType,
-  selectedLayoutId,
+  currentLayout,
   hasContent,
-}: FrameSelectionParams): FrameSelectionDecision => {
+}: {
+  rawFrameType: string | null;
+  currentLayout: LayoutRef | null;
+  hasContent: boolean;
+}): FrameSelectionDecision => {
   const frameType = normalizeFrameType(rawFrameType);
   if (!frameType) {
     return { kind: "noop" };
   }
 
-  if (selectedLayoutId === frameType) {
-    return { kind: "activate-editor" };
-  }
-
-  if (selectedLayoutId && hasContent) {
-    return {
-      kind: "confirm",
-      frameType,
-    };
-  }
-
-  return {
-    kind: "apply",
-    frameType,
-  };
+  const decision = getLayoutSelectionDecision({ currentLayout, nextLayout: { id: frameType, kind: "frame" }, hasContent });
+  if (decision.kind === "activate-editor") return decision;
+  return { ...decision, frameType };
 };
 
 export const hasFrameContent = ({

@@ -150,28 +150,36 @@ test("좌우 뒤집힌 사진도 겹치는 폭을 구하고, 값이 유한하지
 });
 
 test("고르기 모드는 같은 프레임의 보이는 캔버스에서 주인 사진이 칸에 있고 선택이 주인과 맞을 때만 남는다", () => {
-  const common = { frame: "4v_1", isCanvasVisible: true };
+  const common = { layoutId: "4v_1", isCanvasVisible: true };
   const withPhoto = [{ id: "p1" }, { id: "p2" }];
   assert.equal(shouldKeepCutoutPickMode({ ...common, owner: null, selection: null, userImages: withPhoto }), false);
 
-  const firstPick = { sourceImageId: "p1", stickerId: null, frame: "4v_1" };
+  const firstPick = { sourceImageId: "p1", stickerId: null, layoutId: "4v_1" };
   assert.equal(shouldKeepCutoutPickMode({ ...common, owner: firstPick, selection: null, userImages: withPhoto }), true);
   assert.equal(shouldKeepCutoutPickMode({ ...common, owner: firstPick, selection: "p2", userImages: withPhoto }), false);
   assert.equal(shouldKeepCutoutPickMode({ ...common, owner: firstPick, selection: null, userImages: [{ id: "p2" }] }), false);
   assert.equal(shouldKeepCutoutPickMode({ ...common, owner: firstPick, selection: null, userImages: [{ id: "p3" }] }), false);
 
-  const replacePick = { sourceImageId: "p1", stickerId: "s1", frame: "4v_1" };
+  const replacePick = { sourceImageId: "p1", stickerId: "s1", layoutId: "4v_1" };
   assert.equal(shouldKeepCutoutPickMode({ ...common, owner: replacePick, selection: "s1", userImages: withPhoto }), true);
   assert.equal(shouldKeepCutoutPickMode({ ...common, owner: replacePick, selection: null, userImages: withPhoto }), false);
   assert.equal(shouldKeepCutoutPickMode({ ...common, owner: replacePick, selection: "s2", userImages: withPhoto }), false);
   assert.equal(shouldKeepCutoutPickMode({ ...common, owner: replacePick, selection: "s1", userImages: [{ id: "p2" }] }), false);
 
   assert.equal(
-    shouldKeepCutoutPickMode({ owner: firstPick, selection: null, userImages: withPhoto, frame: "6v_1", isCanvasVisible: true }),
+    shouldKeepCutoutPickMode({ owner: firstPick, selection: null, userImages: withPhoto, layoutId: "6v_1", isCanvasVisible: true }),
     false,
   );
   assert.equal(
-    shouldKeepCutoutPickMode({ owner: firstPick, selection: null, userImages: withPhoto, frame: "4v_1", isCanvasVisible: false }),
+    shouldKeepCutoutPickMode({ owner: firstPick, selection: null, userImages: withPhoto, layoutId: "4v_1", isCanvasVisible: false }),
     false,
   );
+});
+
+test("고르기 모드는 달력 장이 바뀌면 끝나고 같은 달력 장에서는 남는다", () => {
+  const calendarPick = { sourceImageId: "p1", stickerId: null, layoutId: "calendar-2027-4x6-3m-01-Crayon-01" };
+  const pickState = { owner: calendarPick, selection: null, userImages: [{ id: "p1" }], isCanvasVisible: true };
+  assert.equal(shouldKeepCutoutPickMode({ ...pickState, layoutId: "calendar-2027-4x6-3m-01-Crayon-01" }), true);
+  assert.equal(shouldKeepCutoutPickMode({ ...pickState, layoutId: "calendar-2027-4x6-3m-01-Crayon-04" }), false);
+  assert.equal(shouldKeepCutoutPickMode({ ...pickState, layoutId: "4v_1" }), false);
 });

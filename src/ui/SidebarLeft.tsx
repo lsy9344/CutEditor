@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { FRAME_LAYOUTS, type FrameType, type FrameOption } from "../types/frame";
 import { getCategorySelectionOutcome } from "../utils/frameChangeFlow";
 import { isActivationKey } from "../canvas/keyboardShortcuts";
-import { getFirstCalendarPage, type CalendarMonthsOption, type CalendarPage } from "../templates/calendarCatalog";
+import { getCalendarMonthRangeLabel, getFirstCalendarPage, type CalendarMonthsOption, type CalendarPage } from "../templates/calendarCatalog";
 
 export type SidebarLeftProps = {
   selectedFrame: FrameType | null;
@@ -145,11 +145,16 @@ export const SidebarLeft: React.FC<SidebarLeftProps> = ({
     </>
   );
 
-  // 달력: 질문 제목 → 개월 수 버튼 줄 → 디자인 카드 2열. 프레임 패널과 같은 구조·클래스입니다(스펙 '메뉴와 패널').
+  // 달력: 질문 제목 → 개월 수 버튼 줄 → 월 범위 버튼 줄 → 디자인 카드 2열. 프레임 패널과 같은 구조·클래스입니다(스펙 '메뉴와 패널').
   if (panel === 'calendar') {
-    // 다시 열면 지금 고른 달력 장의 개월 수와 디자인이 골라진 채로 보입니다.
+    // 다시 열면 지금 고른 달력 장의 개월 수, 디자인, 월 범위가 골라진 채로 보입니다.
     const activeMonthsPerPage = chosenMonthsPerPage ?? selectedCalendarPage?.monthsPerPage ?? null;
     const activeMonthsOption = calendarPicker?.find((option) => option.monthsPerPage === activeMonthsPerPage) ?? null;
+    // 월 범위 버튼은 지금 디자인의 장들입니다. 장이 하나뿐인 12개월에는 없습니다.
+    const selectedDesign = activeMonthsOption?.monthsPerPage === selectedCalendarPage?.monthsPerPage
+      ? activeMonthsOption?.designs.find((design) => design.id === selectedCalendarPage?.designId) ?? null
+      : null;
+    const monthRangePages = selectedDesign && selectedDesign.pages.length > 1 ? selectedDesign.pages : [];
 
     return (
       <aside className="linear-card" style={{ display: 'flex', flexDirection: 'column', gap: '24px', height: '100%', overflow: 'hidden' }}>
@@ -185,6 +190,38 @@ export const SidebarLeft: React.FC<SidebarLeftProps> = ({
                     }}
                   >
                     {option.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {monthRangePages.length > 0 && (
+            // 카드 위에 둡니다(결정 Q14). 휴대폰에서 카드 목록을 내리지 않아도 보입니다.
+            // 좁은 패널에서 "10–12월"이 접히지 않게 2열로 둡니다(3개월 2×2, 6개월 1×2).
+            <div role="group" aria-label="월 범위" style={{ flexShrink: 0, display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "8px", marginBottom: "16px" }}>
+              {monthRangePages.map((page) => {
+                const isCurrentPage = selectedCalendarPage?.id === page.id;
+                return (
+                  <button
+                    key={page.id}
+                    type="button"
+                    className={`linear-button ${isCurrentPage ? "linear-button--primary" : "linear-button--secondary"}`}
+                    onClick={(event) => onCalendarPageSelect?.(page, event.detail === 0)}
+                    aria-pressed={isCurrentPage}
+                    style={{
+                      width: "100%",
+                      height: "40px",
+                      padding: "0",
+                      fontSize: "14px",
+                      border: "var(--border-width) solid var(--linear-neutral-500)",
+                      backgroundColor: isCurrentPage ? "var(--linear-primary-500)" : "var(--linear-neutral-700)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    {getCalendarMonthRangeLabel(page)}
                   </button>
                 );
               })}

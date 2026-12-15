@@ -10,12 +10,29 @@ import {
 import type { AppNotice, InlineStatus, SaveLocation } from "../../src/state/appNotice.ts";
 import { PHOTO_FAILED_SAVE_MESSAGE, PHOTO_LOADING_SAVE_MESSAGE } from "../../src/state/photoLoadState.ts";
 import { CUTOUT_COPY } from "../../src/photo/cutoutCopy.ts";
+import type { CalendarPageChoice, LayoutTarget } from "../../src/types/editorLayout.ts";
+import type { LayoutKind } from "../../src/utils/frameChangeFlow.ts";
+import { getPhotoHandling } from "../../src/utils/frameChangeFlow.ts";
+
+// 확인창 문구는 대상이 달력 장인지만 봅니다. 장과 틀의 내용은 쓰지 않습니다.
+const CALENDAR_TARGET = { kind: "calendar", page: { id: "calendar-2027-4x6-3m-01-Crayon-04" }, layout: { id: "calendar-2027-4x6-3m-01-Crayon-04" } } as unknown as CalendarPageChoice;
+const FRAME_TARGET: LayoutTarget = { kind: "frame", frameType: "6v_1" };
+// 판단 함수와 같은 규칙으로 사진 처리 방식을 채웁니다(규칙 자체는 frame-change-flow 시험).
+const frameChange = (fromKind: LayoutKind, target: LayoutTarget): AppNotice => ({
+  kind: "frame-change",
+  target,
+  fromKind,
+  photoHandling: getPhotoHandling({ fromKind, toKind: target.kind }),
+});
 
 const SAVE_LOCATIONS: SaveLocation[] = ["picked", "downloads", "downloads-after-picker-error", "downloads-after-write-error", "boothy"];
 
 const RULE_NOTICES: AppNotice[] = [
-  { kind: "frame-change", target: { kind: "frame", frameType: "4v_1" } },
-  { kind: "frame-change", target: { kind: "frame", frameType: "2h" } },
+  frameChange("frame", { kind: "frame", frameType: "4v_1" }),
+  frameChange("frame", { kind: "frame", frameType: "2h" }),
+  frameChange("frame", CALENDAR_TARGET),
+  frameChange("calendar", FRAME_TARGET),
+  frameChange("calendar", CALENDAR_TARGET),
   { kind: "empty-slots", emptySlotCount: 3 },
   { kind: "save-progress" },
   ...SAVE_LOCATIONS.map((location): AppNotice => ({ kind: "save-done", location, missingStickerCount: 1 })),
@@ -36,7 +53,7 @@ const RULE_STATUSES: InlineStatus[] = [
 const FORBIDDEN_WORDS = ["실패", "오류", "세션", "내보내기"];
 
 test("프레임 바꾸기 확인은 빠지는 사진이 없으면 그대로 있다는 문장을 보인다", () => {
-  const view = getNoticeView({ kind: "frame-change", target: { kind: "frame", frameType: "4v_1" } }, 0);
+  const view = getNoticeView(frameChange("frame", { kind: "frame", frameType: "4v_1" }), 0);
 
   assert.equal(view.title, "프레임을 바꿀까요?");
   assert.deepEqual(view.lines, [
@@ -47,7 +64,7 @@ test("프레임 바꾸기 확인은 빠지는 사진이 없으면 그대로 있�
 });
 
 test("프레임 바꾸기 확인은 빠지는 사진 수를 문장에 넣는다", () => {
-  const view = getNoticeView({ kind: "frame-change", target: { kind: "frame", frameType: "2h" } }, 2);
+  const view = getNoticeView(frameChange("frame", { kind: "frame", frameType: "2h" }), 2);
 
   assert.deepEqual(view.lines, [
     "새 프레임에 없는 칸의 사진 2장은 빠져요.",
@@ -57,7 +74,7 @@ test("프레임 바꾸기 확인은 빠지는 사진 수를 문장에 넣는다"
 });
 
 test("프레임 바꾸기 확인은 버튼 둘이고 그대로 두기로 닫힌다", () => {
-  const view = getNoticeView({ kind: "frame-change", target: { kind: "frame", frameType: "4v_1" } }, 0);
+  const view = getNoticeView(frameChange("frame", { kind: "frame", frameType: "4v_1" }), 0);
 
   assert.deepEqual(view.actions, [
     { id: "keep-frame", label: "그대로 두기", isPrimary: false },
@@ -65,6 +82,62 @@ test("프레임 바꾸기 확인은 버튼 둘이고 그대로 두기로 닫힌�
   ]);
   assert.equal(view.closeActionId, "keep-frame");
   assert.equal(view.isBusy, false);
+});
+
+test("확인창 제목은 바뀌는 방향을 따른다", () => {
+  assert.equal(getNoticeView(frameChange("frame", FRAME_TARGET), 0).title, "프레임을 바꿀까요?");
+  assert.equal(getNoticeView(frameChange("frame", CALENDAR_TARGET), 0).title, "달력으로 바꿀까요?");
+  assert.equal(getNoticeView(frameChange("calendar", FRAME_TARGET), 0).title, "프레임으로 바꿀까요?");
+  assert.equal(getNoticeView(frameChange("calendar", CALENDAR_TARGET), 0).title, "달력을 바꿀까요?");
+});
+
+test("달력끼리 바꾸면 넣은 사진 수가 빠진다고 알리고 글씨와 스티커는 남는다고 한다", () => {
+  const view = getNoticeView(frameChange("calendar", CALENDAR_TARGET), 3);
+
+  assert.deepEqual(view.lines, [
+    "넣은 사진 3장은 빠져요.",
+    "글씨와 스티커는 그대로 있어요.",
+    "바꾸고 나면 되돌리기로 지금 달력에 돌아올 수 없어요.",
+  ]);
+});
+
+test("달력끼리 바꿀 때 사진이 없으면 빠지는 사진 줄 없이 글씨와 스티커가 남는다고만 한다", () => {
+  const view = getNoticeView(frameChange("calendar", CALENDAR_TARGET), 0);
+
+  assert.deepEqual(view.lines, ["글씨와 스티커는 그대로 있어요.", "바꾸고 나면 되돌리기로 지금 달력에 돌아올 수 없어요."]);
+});
+
+test("달력에서 프레임으로 바꾸면 지금 프레임 문구로 빠지는 사진을 알리고 마지막 줄은 달력이다", () => {
+  const view = getNoticeView(frameChange("calendar", FRAME_TARGET), 1);
+
+  assert.deepEqual(view.lines, [
+    "새 프레임에 없는 칸의 사진 1장은 빠져요.",
+    "나머지 사진과 글씨, 스티커는 그대로 있어요.",
+    "바꾸고 나면 되돌리기로 지금 달력에 돌아올 수 없어요.",
+  ]);
+});
+
+test("프레임에서 달력으로 바꾸면 마지막 줄은 지금 프레임이다", () => {
+  const view = getNoticeView(frameChange("frame", CALENDAR_TARGET), 0);
+
+  assert.deepEqual(view.lines, ["사진과 글씨, 스티커는 그대로 있어요.", "바꾸고 나면 되돌리기로 지금 프레임에 돌아올 수 없어요."]);
+});
+
+test("틀 바꾸기 확인은 방향과 관계없이 그대로 두기와 바꾸기 두 버튼이고 그대로 두기로 닫힌다", () => {
+  const expectedLabels: [LayoutKind, LayoutTarget, string][] = [
+    ["frame", FRAME_TARGET, "프레임 바꾸기"],
+    ["frame", CALENDAR_TARGET, "달력으로 바꾸기"],
+    ["calendar", FRAME_TARGET, "프레임으로 바꾸기"],
+    ["calendar", CALENDAR_TARGET, "달력 바꾸기"],
+  ];
+  for (const [fromKind, target, label] of expectedLabels) {
+    const view = getNoticeView(frameChange(fromKind, target), 0);
+    assert.deepEqual(view.actions, [
+      { id: "keep-frame", label: "그대로 두기", isPrimary: false },
+      { id: "change-frame", label, isPrimary: true },
+    ]);
+    assert.equal(view.closeActionId, "keep-frame");
+  }
 });
 
 test("빈 칸 확인은 칸 수를 제목에 넣고 사진 더 넣기로 닫힌다", () => {
@@ -238,6 +311,14 @@ test("빠지는 사진은 새 프레임에 없는 칸의 사진만 센다", () =
     0,
   );
   assert.equal(splitPhotosByFrame({ photos: [], nextSlotIds: ["slot-1", "slot-2"] }).dropped.length, 0);
+});
+
+test("사진을 모두 비우는 방식이면 같은 번호 칸이 있어도 모든 사진이 빠진다", () => {
+  const photos = ["slot-1", "slot-2", "slot-3"].map(photoAt);
+  const { kept, dropped } = splitPhotosByFrame({ photos, nextSlotIds: ["slot-1", "slot-2", "slot-3"], photoHandling: "clear-all" });
+
+  assert.deepEqual(kept, []);
+  assert.deepEqual(dropped, photos);
 });
 
 test("남는 사진은 새 프레임의 칸에 있는 사진이고 빠지는 사진과 겹치지 않는다", () => {

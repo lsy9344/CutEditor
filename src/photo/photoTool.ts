@@ -60,24 +60,24 @@ export function shouldKeepPhotoEraseMode({
   return userImages.some((image) => image.id === eraseOwnerImageId);
 }
 
-export type CutoutPickOwner = { sourceImageId: string; stickerId: string | null; frame: string | null };
+export type CutoutPickOwner = { sourceImageId: string; stickerId: string | null; layoutId: string | null }; // layoutId: 고른 틀(프레임 종류 또는 달력 장 id)
 
 // 고르기 모드를 남길지(Codex 필수 5). 첫 고르기는 선택이 비어 있을 때, 다시 고르기는 그 스티커가 선택돼 있을 때만, 둘 다 주인 사진이 칸에 있을 때만 남깁니다.
-// 프레임이 바뀌었거나 캔버스가 보이지 않으면(프레임 갤러리) 끝냅니다. 프레임을 바꿔도 원본 칸과 선택 null이 그대로일 수 있어서입니다(Codex 2차 필수 7).
+// 틀(프레임·달력 장)이 바뀌었거나 캔버스가 보이지 않으면(프레임 갤러리) 끝냅니다. 프레임을 바꿔도 원본 칸과 선택 null이 그대로일 수 있어서입니다(Codex 2차 필수 7).
 export function shouldKeepCutoutPickMode({
   owner,
   selection,
   userImages,
-  frame,
+  layoutId,
   isCanvasVisible,
 }: {
   owner: CutoutPickOwner | null;
   selection: string | null;
   userImages: ReadonlyArray<{ id: string }>;
-  frame: string | null;
+  layoutId: string | null;
   isCanvasVisible: boolean;
 }): boolean {
-  if (!owner || !isCanvasVisible || owner.frame !== frame) return false;
+  if (!owner || !isCanvasVisible || owner.layoutId !== layoutId) return false;
   if (selection !== owner.stickerId) return false;
   return userImages.some((image) => image.id === owner.sourceImageId);
 }

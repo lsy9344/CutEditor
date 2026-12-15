@@ -40,7 +40,7 @@ const getFunctionBody = (startMarker: string, endMarker: string): string => {
 };
 
 test("프레임 바꾸기 확인창은 대상 프레임만 저장하고 빠질 사진 장수는 그릴 때 현재 사진 목록으로 센다", () => {
-  const confirmBranch = getFunctionBody("if (decision.kind === 'confirm')", "applyFrameChange({ kind: 'frame', frameType: decision.frameType });");
+  const confirmBranch = getFunctionBody("if (decision.kind === 'confirm'", "applyFrameChange({ kind: 'frame', frameType: decision.frameType }, decision.photoHandling);");
   assert.ok(!confirmBranch.includes("droppedPhotoCount"), "확인창 상태에 장수를 저장하고 있습니다");
   assert.ok(!confirmBranch.includes("splitPhotosByFrame("), "확인창을 열 때 장수를 계산하고 있습니다");
 
