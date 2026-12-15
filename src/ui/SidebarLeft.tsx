@@ -75,6 +75,22 @@ const SELECTED_BADGE_STYLE: React.CSSProperties = {
   zIndex: 10
 };
 
+// 개월 수·컷 수·월 범위 버튼의 공통 모양. 월 범위 버튼(isCompact)은 조금 낮고 고르지 않은 색이 더 어둡습니다.
+const getChoiceButtonStyle = ({ isActive, isCompact = false }: { isActive: boolean; isCompact?: boolean }): React.CSSProperties => {
+  const inactiveBackgroundColor = isCompact ? "var(--linear-neutral-700)" : "var(--linear-neutral-600)";
+  return {
+    width: "100%",
+    height: isCompact ? "40px" : "48px",
+    padding: "0",
+    fontSize: isCompact ? "14px" : "15px",
+    border: "var(--border-width) solid var(--linear-neutral-500)",
+    backgroundColor: isActive ? "var(--linear-primary-500)" : inactiveBackgroundColor,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+  };
+};
+
 export const SidebarLeft: React.FC<SidebarLeftProps> = ({
   selectedFrame,
   onFrameSelect,
@@ -190,17 +206,7 @@ export const SidebarLeft: React.FC<SidebarLeftProps> = ({
                     className={`linear-button ${isActiveMonths ? "linear-button--primary" : "linear-button--secondary"}`}
                     onClick={() => setChosenMonthsPerPage(option.monthsPerPage)}
                     aria-pressed={isActiveMonths}
-                    style={{
-                      width: "100%",
-                      height: "48px",
-                      padding: "0",
-                      fontSize: "15px",
-                      border: "var(--border-width) solid var(--linear-neutral-500)",
-                      backgroundColor: isActiveMonths ? "var(--linear-primary-500)" : "var(--linear-neutral-600)",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
+                    style={getChoiceButtonStyle({ isActive: isActiveMonths })}
                   >
                     {option.label}
                   </button>
@@ -222,17 +228,7 @@ export const SidebarLeft: React.FC<SidebarLeftProps> = ({
                     className={`linear-button ${isCurrentPage ? "linear-button--primary" : "linear-button--secondary"}`}
                     onClick={(event) => onCalendarPageSelect?.(page, event.detail === 0)}
                     aria-pressed={isCurrentPage}
-                    style={{
-                      width: "100%",
-                      height: "40px",
-                      padding: "0",
-                      fontSize: "14px",
-                      border: "var(--border-width) solid var(--linear-neutral-500)",
-                      backgroundColor: isCurrentPage ? "var(--linear-primary-500)" : "var(--linear-neutral-700)",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
+                    style={getChoiceButtonStyle({ isActive: isCurrentPage, isCompact: true })}
                   >
                     {getCalendarMonthRangeLabel(page)}
                   </button>
@@ -308,21 +304,7 @@ export const SidebarLeft: React.FC<SidebarLeftProps> = ({
               key={category}
               className={`linear-button ${activeCategory === category ? "linear-button--primary" : "linear-button--secondary"}`}
               onClick={() => handleCategoryClick(category)}
-              style={{
-                width: "100%",
-                height: "48px",
-                padding: "0",
-                fontSize: "15px",
-                border: activeCategory === category
-                  ? "var(--border-width) solid var(--linear-neutral-500)"
-                  : "var(--border-width) solid var(--linear-neutral-500)",
-                backgroundColor: activeCategory === category
-                  ? "var(--linear-primary-500)"
-                  : "var(--linear-neutral-600)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
+              style={getChoiceButtonStyle({ isActive: activeCategory === category })}
             >
               {category.replace('컷', '')}컷
             </button>
