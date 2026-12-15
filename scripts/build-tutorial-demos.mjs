@@ -1,34 +1,35 @@
-// 튜토리얼 ①프레임 ②글씨 ③스티커 ④내 사진 스티커 단계와 오른쪽 편집 카드의 ⑤바닥 얼룩 지우기 ⑥사진 색 ⑦프레임 색
+// 튜토리얼 ①프레임 ②달력 ③글씨 ④스티커 ⑤내 사진 스티커 단계와 오른쪽 편집 카드의 ⑥바닥 얼룩 지우기 ⑦사진 색 ⑧프레임 색
 // 단계의 시연 그림을 만듭니다(사람이 필요할 때 직접 돌리는 스크립트, 빌드에 연결하지 않음).
 //
 // 사용법
 //   node scripts/build-tutorial-demos.mjs <가족사진> <오린 아이 PNG> <전신 가족사진> [출력 폴더]
 //   출력 폴더를 빼면 public/tutorial/에 단계마다 <단계>-demo.webp(반복 애니메이션)와 <단계>-demo-still.png(정지 한 장)를
-//   씁니다. 단계는 frames, text, sticker, cutout, erase, color, frameColor입니다(14개 파일).
+//   씁니다. 단계는 frames, calendar, text, sticker, cutout, erase, color, frameColor입니다(16개 파일).
 //   ffmpeg(libwebp_anim, drawtext 포함)와 ffprobe가 PATH에 있어야 합니다. 예: sudo apt install ffmpeg / brew install ffmpeg
 //
 // 지금 들어 있는 시연 사진(원본은 저장소에 넣지 않음)
-//   가족사진(①~④): AI로 만든 실사풍 가족사진입니다(Codex image_gen, 2026-11-24 생성). 실존 인물이 아닙니다. 세로 9:16, 941×1672.
+//   가족사진(①~⑤): AI로 만든 실사풍 가족사진입니다(Codex image_gen, 2026-11-24 생성). 실존 인물이 아닙니다. 세로 9:16, 941×1672.
 //   오린 아이 PNG는 이 앱의 '내 사진 스티커'에서 사람을 '눌러서 고르기'로 아이 얼굴을 눌러 만들고(흰 테두리 켬)
 //   '이 스티커만 저장'으로 받은 그대로입니다.
-//   전신 가족사진(⑤~⑦): AI로 만든 실사풍 전신 가족사진입니다(Codex image_gen, 2026-11-24 생성). 실존 인물이 아닙니다.
-//   세로 9:16, 941×1672, 바닥이 깨끗한 사진입니다. ⑤의 얼룩은 이 스크립트가 그려 넣습니다(STAINS).
+//   전신 가족사진(⑥~⑧): AI로 만든 실사풍 전신 가족사진입니다(Codex image_gen, 2026-11-24 생성). 실존 인물이 아닙니다.
+//   세로 9:16, 941×1672, 바닥이 깨끗한 사진입니다. ⑥의 얼룩은 이 스크립트가 그려 넣습니다(STAINS).
 //
 // 매장 사진으로 바꾸는 방법
 //   1. 세로 9:16 사진을 고릅니다. 위쪽 1/3쯤은 글씨·스티커가 들어갈 단순한 여백이면 좋습니다.
 //   2. 앱에 사진을 넣고 '내 사진 스티커'로 한 사람을 오린 뒤, 뒤집거나 지우지 않은 채 '이 스티커만 저장'으로 PNG를 받습니다.
 //   3. 앱에 넣은 원본 사진과 받은 PNG를 이 스크립트에 넣습니다. 스크립트가 PNG가 사진의 어디에서 오렸는지 스스로 찾습니다.
-//      ①의 아래 칸에 크게 넣는 얼굴도 그 자리(오린 사람의 얼굴 둘레)에서 잘라 냅니다.
-//      ②의 글씨를 바꾸려면 아래 DEMO_TEXT를 고칩니다.
+//      ①의 아래 칸과 ②의 동그라미 칸에 크게 넣는 얼굴도 그 자리(오린 사람의 얼굴 둘레)에서 잘라 냅니다.
+//      ③의 글씨를 바꾸려면 아래 DEMO_TEXT를 고칩니다.
 //   4. 전신 사진은 발 아래 바닥이 깨끗한 세로 9:16 사진을 씁니다. 발 앞 빈 바닥에 얼룩이 오도록 STAINS와 붓길
-//      ERASE_STROKE를 옮기고(붓이 얼룩을 다 덮지 못하면 스크립트가 멈추고 알려 줌), ⑦의 두 칸에 넣을 자리는
+//      ERASE_STROKE를 옮기고(붓이 얼룩을 다 덮지 못하면 스크립트가 멈추고 알려 줌), ⑧의 두 칸에 넣을 자리는
 //      FRAME_FILL_CROPS로 고릅니다.
-//   5. public/tutorial/의 열네 파일을 눈으로 확인하고 커밋합니다(각 WebP 150KB, PNG 80KB 이하. 스크립트가 넣기 전에,
-//      tests/ui/tutorialSteps.test.ts가 커밋 전에 확인). 열네 개가 다 만들어지고 한도 안일 때만 폴더를 바꿉니다.
+//   5. public/tutorial/의 열여섯 파일을 눈으로 확인하고 커밋합니다(각 WebP 150KB, PNG 80KB 이하. 스크립트가 넣기 전에,
+//      tests/ui/tutorialSteps.test.ts가 커밋 전에 확인). 열여섯 개가 다 만들어지고 한도 안일 때만 폴더를 바꿉니다.
 //
-// 그림 속 글자: ②의 DEMO_TEXT와, ⑤~⑦ 왼쪽 판의 앱 버튼 이름(얼룩/지우기, 따뜻하게, 자세히, 밝기, 선명하게, 색감,
-// 따뜻함, 숫자 0·5·10·15·30, 프레임 색/바꾸기)입니다. 글꼴은 public/font/NotoSansKR-Light.ttf입니다. 파일의 이름 표
-// (name ID 13)에 'SIL Open Font License, Version 1.1'이 적혀 있어 상업 이용과 그림으로 넣기가 됩니다. ♥(U+2665)도 이 글꼴에 있습니다.
+// 그림 속 글자: ③의 DEMO_TEXT와, ② 왼쪽 판의 앱 메뉴·버튼 이름(프레임, 달력, 3개월, 6개월, 12개월, 크레용, 숲속 수채화),
+// ⑥~⑧ 왼쪽 판의 앱 버튼 이름(얼룩/지우기, 따뜻하게, 자세히, 밝기, 선명하게, 색감, 따뜻함, 숫자 0·5·10·15·30, 프레임 색/바꾸기)입니다.
+// ②의 달력 장·디자인 썸네일은 앱의 달력 그림(public/templates/calendar) 그대로입니다.
+// 글꼴은 public/font/NotoSansKR-Light.ttf입니다. 파일의 이름 표(name ID 13)에 'SIL Open Font License, Version 1.1'이 적혀 있어 상업 이용과 그림으로 넣기가 됩니다. ♥(U+2665)도 이 글꼴에 있습니다.
 //
 // 만드는 방법: 장면 합성은 이 스크립트가 RGBA 화소로 직접 합니다(마우스 화살표의 이동·누름 물결·끌기·'톡'을 장마다 계산해야
 // 해서 FFmpeg 필터 식으로는 지나치게 복잡해짐). FFmpeg는 사진·스티커 읽기와 크기 조정, 글자 그리기, 인코딩을 맡습니다.
@@ -36,7 +37,7 @@
 // 인코딩은 반드시 libwebp_anim입니다(일반 libwebp는 장면 사이 중복을 못 줄여 열 배 넘게 커짐). 손실 인코딩은 앞 장과 차이가
 // 작은 8×8 칸을 그대로 두므로, 사진 전체가 여러 장에 걸쳐 조금씩 바뀌는 장면은 만들지 않습니다(네모 얼룩이 남음).
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -543,7 +544,146 @@ const buildFramesDemo = (assets) => {
   return { total, render, cursorRestFrame: keys[keys.length - 1][0], still: render(total - LOOP_FADE_FRAMES - 1, { cursor: false }) };
 };
 
-// ---- ② 글씨 ----
+// ---- ② 달력(달력 메뉴 → 3개월 → 크레용 → 1–3월 장 → 빈 칸에 사진 꽉 채우기) ----
+
+// 크레용 3개월 1–3월의 실제 장(public/templates/calendar). 인화지는 4×6인치(2:3)라 ①의 9:16 인화지와 폭은 같고 높이가 낮아
+// 무대 세로 가운데에 둡니다. 겉그림 PNG는 사진 칸 자리가 투명해서, 바탕색 → 칸 사진 → 겉그림 순서로 그립니다(앱과 같음).
+const CALENDAR_DIR = join(REPO, 'public', 'templates', 'calendar', '2027', '4x6', '3-month');
+const CALENDAR_PAGE = '01-Crayon-01-03';
+const CALENDAR_DESIGNS = [{ thumb: '01-Crayon-01-03', name: '크레용' }, { thumb: '02-Woodland-01-03', name: '숲속 수채화' }]; // 첫째(크레용)를 누름
+const CALENDAR_MONTHS = ['3개월', '6개월', '12개월']; // 첫째(3개월)를 누름
+const CALENDAR_PRINT = { width: PRINT.width, height: 300 };
+const CALENDAR_CARD = { x: PRINT_CARD.x, y: PRINT_CARD.y + (PRINT.height - CALENDAR_PRINT.height) / 2 };
+const onCalendarPrint = (x, y) => ({ x: CALENDAR_CARD.x + BORDER + x, y: CALENDAR_CARD.y + BORDER + y });
+const CALENDAR_FILLED_SLOTS = [0, 1]; // 네모 칸에 가족사진, 동그라미 칸에 아이 얼굴
+
+// 왼쪽 패널 버튼과 디자인 카드(2배 기준 px). 버튼은 앱의 linear-button 모양이고 폭은 ⑥~⑧ 패널 버튼(CARD_BUTTON)과 같습니다.
+// CARD_BUTTON이 아래(오른쪽 편집 카드 절)에 있어 배치는 그림을 만들 때 계산합니다.
+const CALENDAR_BUTTON_HEIGHT = 44;
+const calendarButtonColumn = (count) => {
+  const gap = 16;
+  const outer = CALENDAR_BUTTON_HEIGHT + ITEM_BORDER * 2 + ITEM_SHADOW;
+  const top = Math.round(PANEL_INNER.y + (PANEL_INNER.height - (outer * count + gap * (count - 1))) / 2);
+  return Array.from({ length: count }, (_, index) => ({ x: CARD_BUTTON.x, y: top + index * (outer + gap), width: CARD_BUTTON.width, height: CALENDAR_BUTTON_HEIGHT }));
+};
+const calendarMonthPickedBox = () => ({ x: CARD_BUTTON.x, y: PANEL_INNER.y + 10, width: CARD_BUTTON.width, height: 38 }); // 3개월을 고른 뒤 위에 남는 버튼
+const DESIGN_THUMB = { width: 60, height: 90 };
+const DESIGN_LABEL_SIZE = 16;
+const designCardBox = (index) => {
+  const monthPicked = calendarMonthPickedBox();
+  const top = monthPicked.y + monthPicked.height + ITEM_BORDER * 2 + ITEM_SHADOW + 16;
+  const outerHeight = DESIGN_THUMB.height + ITEM_BORDER * 2 + 30; // 카드 + 이름
+  const x = Math.round(PANEL_CENTER_X - (DESIGN_THUMB.width + ITEM_BORDER * 2) / 2);
+  const y = top + index * (outerHeight + 14);
+  return { x, y, center: { x: x + ITEM_BORDER + DESIGN_THUMB.width / 2, y: y + ITEM_BORDER + DESIGN_THUMB.height / 2 } };
+};
+
+// 디자인 카드: 흰 카드 안에 그 디자인 첫 장의 썸네일. 고르면 ①의 칸 배치 카드처럼 노란 테를 두릅니다.
+const createDesignCard = (thumb, picked) => {
+  const ring = 5;
+  const card = createImage(DESIGN_THUMB.width + ITEM_BORDER * 2 + ITEM_SHADOW + ring * 2, DESIGN_THUMB.height + ITEM_BORDER * 2 + ITEM_SHADOW + ring * 2);
+  if (picked) fillRect(card, 0, 0, DESIGN_THUMB.width + ITEM_BORDER * 2 + ring * 2, DESIGN_THUMB.height + ITEM_BORDER * 2 + ring * 2, COLORS.selected);
+  drawCard(card, ring, ring, DESIGN_THUMB.width, DESIGN_THUMB.height, COLORS.white, { border: ITEM_BORDER, shadow: ITEM_SHADOW });
+  drawImage(card, thumb, ring + ITEM_BORDER, ring + ITEM_BORDER);
+  return { sprite: card, ring };
+};
+
+// 달력 인화지 카드. page가 없으면 빈 흰 인화지, 있으면 바탕색 위에 칸 사진(fills: [칸 번호, 그림, 배율])과 겉그림을 겹칩니다.
+const createCalendarCard = (calendar, page, fills = []) => {
+  const card = createImage(CALENDAR_PRINT.width + BORDER * 2 + SHADOW, CALENDAR_PRINT.height + BORDER * 2 + SHADOW);
+  drawCard(card, 0, 0, CALENDAR_PRINT.width, CALENDAR_PRINT.height, page ? calendar.background : COLORS.white);
+  if (!page) return card;
+  for (const [slotIndex, sprite, scale] of fills) {
+    const slot = calendar.slots[slotIndex];
+    drawScaled(card, sprite, BORDER + slot.x + slot.width / 2, BORDER + slot.y + slot.height / 2, scale);
+  }
+  drawImage(card, calendar.overlay, BORDER, BORDER);
+  return card;
+};
+
+const drawCalendarCard = (image, card) => drawImage(image, card, CALENDAR_CARD.x, CALENDAR_CARD.y);
+
+const buildCalendarDemo = (assets) => {
+  const { calendar } = assets;
+  const menuPress = 12; // 달력 메뉴
+  const monthPress = 25; // 3개월
+  const designPress = 39; // 크레용 → 1–3월 장이 열림
+  const fills = [
+    { press: 55, slot: CALENDAR_FILLED_SLOTS[0], sprite: calendar.fills[0] },
+    { press: 70, slot: CALENDAR_FILLED_SLOTS[1], sprite: calendar.fills[1] },
+  ];
+  const total = fills[1].press + 34;
+  const menuButtons = calendarButtonColumn(2); // 프레임, 달력
+  const monthButtons = calendarButtonColumn(CALENDAR_MONTHS.length);
+  const monthPicked = calendarMonthPickedBox();
+  const menuButton = buttonCenter(menuButtons[1]);
+  const monthButton = buttonCenter(monthButtons[0]);
+  const designCard = designCardBox(0).center;
+  const slotCenters = fills.map(({ slot }) => onCalendarPrint(calendar.slots[slot].x + calendar.slots[slot].width / 2, calendar.slots[slot].y + calendar.slots[slot].height / 2));
+  const keys = [
+    [0, CURSOR_REST], [3, CURSOR_REST], [menuPress - 1, menuButton], [menuPress + 2, menuButton],
+    [monthPress - 1, monthButton], [monthPress + 2, monthButton], [designPress - 1, designCard], [designPress + 2, designCard],
+    [fills[0].press - 1, slotCenters[0]], [fills[0].press + 2, slotCenters[0]],
+    [fills[1].press - 1, slotCenters[1]], [fills[1].press + 3, slotCenters[1]],
+    [fills[1].press + 18, CURSOR_REST],
+  ];
+  const isPressed = (frame, press) => frame >= press && frame < press + 3;
+  const blankCard = createCalendarCard(calendar, false);
+  const drawLabeledButton = (image, box, label, fill, pressed, scale = 1) => {
+    const button = createImage(box.width + ITEM_BORDER * 2 + ITEM_SHADOW, box.height + ITEM_BORDER * 2 + ITEM_SHADOW);
+    const center = drawButton(button, { ...box, x: 0, y: 0 }, fill, pressed);
+    drawCentered(button, label, center.x, center.y);
+    drawScaled(image, button, box.x + button.width / 2, box.y + button.height / 2, scale);
+  };
+  const render = (frame, { cursor = true } = {}) => {
+    const image = createStage();
+    drawPanel(image);
+    if (frame < menuPress + 3) {
+      // 메뉴: 프레임, 달력. 누른 달력은 앱처럼 고른 색(primary)이 됩니다.
+      drawLabeledButton(image, menuButtons[0], calendar.labels.menu[0], SECONDARY_FILL, false);
+      drawLabeledButton(image, menuButtons[1], calendar.labels.menu[1], frame >= menuPress ? PRIMARY_FILL : SECONDARY_FILL, isPressed(frame, menuPress));
+    } else if (frame < monthPress + 3) {
+      // 달력 패널: 몇 개월짜리인지 먼저 고릅니다.
+      monthButtons.forEach((box, index) => {
+        const picked = index === 0 && frame >= monthPress;
+        drawLabeledButton(image, box, calendar.labels.months[index], picked ? PRIMARY_FILL : SECONDARY_FILL, index === 0 && isPressed(frame, monthPress), tocScale(frame, menuPress + 3));
+      });
+    } else {
+      // 3개월을 고르면 디자인 카드가 '톡' 나타나고, 크레용을 누르면 노란 테가 둘립니다.
+      drawLabeledButton(image, monthPicked, calendar.labels.months[0], PRIMARY_FILL, false);
+      CALENDAR_DESIGNS.forEach((_, index) => {
+        const box = designCardBox(index);
+        const { sprite, ring } = createDesignCard(calendar.thumbs[index], index === 0 && frame >= designPress);
+        const scale = tocScale(frame, monthPress + 3) * (index === 0 ? tocScale(frame, designPress) : 1);
+        drawScaled(image, sprite, box.x - ring + sprite.width / 2, box.y - ring + sprite.height / 2, scale);
+        const label = calendar.labels.designs[index];
+        drawCentered(image, label, PANEL_CENTER_X, box.y + DESIGN_THUMB.height + ITEM_BORDER * 2 + ITEM_SHADOW + 4 + label.height / 2);
+      });
+    }
+    // 디자인을 누르면 인화지가 크레용 1–3월 장으로 바뀌고, 빈 칸을 누르면 사진이 그 칸을 꽉 채우며 '톡' 들어갑니다.
+    // 장 전체를 '톡' 키우면 잔글씨(날짜)가 여러 장에 걸쳐 모두 바뀌어 용량 한도를 넘으므로 장은 바로 바꿉니다.
+    const opened = frame >= designPress + 1;
+    if (!opened) {
+      drawCalendarCard(image, blankCard);
+    } else {
+      const placed = fills.filter(({ press }) => frame >= press + 1).map(({ press, slot, sprite }) => [slot, sprite, softTocScale(frame, press + 1)]);
+      drawCalendarCard(image, createCalendarCard(calendar, true, placed));
+    }
+    if (cursor) {
+      drawRipple(image, menuButton, frame, menuPress);
+      drawRipple(image, monthButton, frame, monthPress);
+      drawRipple(image, designCard, frame, designPress);
+      fills.forEach(({ press }, index) => drawRipple(image, slotCenters[index], frame, press));
+      drawCursor(image, assets, pathAt(keys, frame));
+    }
+    return image;
+  };
+  // 끝에서 처음(빈 인화지)으로 겹쳐 돌아가는 장도 잔글씨가 모두 바뀌므로 ⑦처럼 2장으로 줄입니다.
+  const loopFadeFrames = 2;
+  return { total, loopFadeFrames, render, cursorRestFrame: keys[keys.length - 1][0], still: render(total - loopFadeFrames - 1, { cursor: false }) };
+};
+
+// ---- ③ 글씨 ----
 
 const TEXT_BUTTON = { width: 88, height: 60 };
 const textButtonBox = () => ({
@@ -607,7 +747,7 @@ const buildTextDemo = (assets) => {
   return { total, render, cursorRestFrame: keys[keys.length - 1][0], still: render(total - LOOP_FADE_FRAMES - 1, { cursor: false }) };
 };
 
-// ---- ③ 스티커 ----
+// ---- ④ 스티커 ----
 
 // 목록에 보일 스티커(public/stickers). 첫째(주황 별)를 끌어다 붙입니다. 하늘색 바탕에서 잘 보이는 색입니다.
 const STICKER_FILES = ['1s_11ss', '1s_1ss', '1s_18ss', '1s_22ss', '1s_7ss', '1s_41ss', '1s', '1s_5ss'];
@@ -657,7 +797,7 @@ const buildStickerDemo = (assets) => {
   return { total, render, cursorRestFrame: keys[keys.length - 1][0], still: render(total - LOOP_FADE_FRAMES - 1, { cursor: false }) };
 };
 
-// ---- ④ 내 사진 스티커 ----
+// ---- ⑤ 내 사진 스티커 ----
 
 const SLOT = { width: 92, height: 190 };
 const slotBox = () => ({
@@ -765,13 +905,13 @@ const buildCutoutDemo = (assets) => {
   return { total, render, cursorRestFrame: keys[keys.length - 1][0], still: render(total - LOOP_FADE_FRAMES - 1, { cursor: false }) };
 };
 
-// ---- 오른쪽 편집 카드: ⑤ 바닥 얼룩 지우기 ⑥ 사진 색 ⑦ 프레임 색 ----
+// ---- 오른쪽 편집 카드: ⑥ 바닥 얼룩 지우기 ⑦ 사진 색 ⑧ 프레임 색 ----
 // 세 시연은 전신 가족사진을 씁니다. 왼쪽 목록 자리에는 앱의 오른쪽 편집 카드를 닮은 패널과 그 안의 버튼을 그립니다.
 // 그림 속 버튼 이름은 손님이 실제 화면에서 찾아야 하는 것만 넣습니다(얼룩 지우기, 따뜻하게, 자세히, 밝기·선명하게·색감·따뜻함,
 // 프레임 색 바꾸기).
 
 const LABEL_SIZE = 20; // 버튼 이름 글자 크기(2배 기준. 화면에서는 10px)
-const VALUE_SIZE = 18; // ⑥ 보정 값 숫자
+const VALUE_SIZE = 18; // ⑦ 보정 값 숫자
 const CARD_BUTTON = { x: PANEL_INNER.x + 4, width: PANEL_INNER.width - 8 - ITEM_BORDER * 2 - ITEM_SHADOW }; // 패널 안 버튼(안쪽 폭)
 const PRIMARY_FILL = COLORS.primary; // 앱의 linear-button--primary 바탕
 const SECONDARY_FILL = COLORS.white; // 앱의 linear-button--secondary 바탕
@@ -825,7 +965,7 @@ const smoothstep = (edge0, edge1, value) => {
   return t * t * (3 - 2 * t);
 };
 
-// ---- ⑤ 바닥 얼룩 지우기 ----
+// ---- ⑥ 바닥 얼룩 지우기 ----
 
 // 깨끗한 바닥에 그려 넣는 얼룩(인화지 비율 좌표). 신발에 끌린 회색 긁힘 하나와 작은 자국 하나입니다.
 // 매장 사진으로 바꾸면 발 앞 빈 바닥에 오도록 이 값과 ERASE_STROKE를 옮깁니다.
@@ -946,7 +1086,7 @@ const buildEraseDemo = (assets) => {
   if (missed.length > 0) {
     const xs = missed.map(([x]) => x);
     const ys = missed.map(([, y]) => y);
-    fail(`⑤ 붓질이 얼룩 ${missed.length}화소(인화지 x ${Math.min(...xs)}~${Math.max(...xs)}, y ${Math.min(...ys)}~${Math.max(...ys)})를 덮지 못합니다. ERASE_STROKE나 STAINS를 고쳐 주세요.`);
+    fail(`⑥ 붓질이 얼룩 ${missed.length}화소(인화지 x ${Math.min(...xs)}~${Math.max(...xs)}, y ${Math.min(...ys)}~${Math.max(...ys)})를 덮지 못합니다. ERASE_STROKE나 STAINS를 고쳐 주세요.`);
   }
   const maskAt = (frame) => masks[Math.min(frame, paintEnd)] ?? null;
   const render = (frame, { cursor = true } = {}) => {
@@ -989,7 +1129,7 @@ const buildEraseDemo = (assets) => {
   return { total, render, cursorRestFrame: keys[keys.length - 1][0], still: render(stillFrame, { cursor: false }) };
 };
 
-// ---- ⑥ 사진 색 ----
+// ---- ⑦ 사진 색 ----
 
 // 앱의 '따뜻하게' 묶음과 밝기 [+]는 앱과 같은 값(src/photo/photoEdits.ts)을 앱과 같은 색 보정 계산(src/photo/photoAdjust.ts)으로
 // 사진에 씁니다. 화면에 보이는 숫자와 사진이 앱에서 그 숫자일 때와 같습니다.
@@ -1086,7 +1226,7 @@ const buildColorDemo = (assets) => {
   return { total, loopFadeFrames, render, cursorRestFrame: keys[keys.length - 1][0], still: render(total - loopFadeFrames - 1, { cursor: false }) };
 };
 
-// ---- ⑦ 프레임 색 ----
+// ---- ⑧ 프레임 색 ----
 
 // 앱의 기본 프레임 색 목록(public/config/frame_palette.json)과 같은 순서입니다. 흰색에서 분홍, 민트를 차례로 누릅니다.
 const FRAME_SWATCHES = ['#FFFFFF', '#000000', '#DCDCDC', '#fe9fb3', '#ffe4c4', '#C8F7DC', '#C6E2FF', '#ffc1cc'];
@@ -1221,11 +1361,11 @@ const renderTextPrefixes = (workDir) => {
 const readSticker = (name, size) => readRgba(join(STICKER_DIR, `${name}.png`), size, size,
   `scale=${size}:${size}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${size}:${size}:(ow-iw)/2:(oh-ih)/2:color=black@0`);
 
-// ①의 칸에 넣을 두 사진: 가족사진을 칸에 꽉 차게, 오린 사람의 얼굴 둘레를 크게. at은 작업 사진에서 오린 PNG의 자리입니다.
-const createSlotFills = (photoPath, working, sticker, at) => {
-  const { width, height } = SLOT_FILL_SIZE;
+// ①·②의 칸에 넣을 두 사진: 가족사진을 칸에 꽉 차게, 오린 사람의 얼굴 둘레를 크게. at은 작업 사진에서 오린 PNG의 자리이고
+// 크기는 넣을 칸 크기입니다(기본은 ①의 칸).
+const createSlotFills = (photoPath, working, sticker, at, { width, height } = SLOT_FILL_SIZE) => {
   const toWorking = `scale=${working.width}:${working.height}:flags=area`;
-  const faceY = at.y + sticker.height * 0.17; // 오린 사람의 얼굴 높이(④의 화살표 자리와 같은 비율)
+  const faceY = at.y + sticker.height * 0.17; // 오린 사람의 얼굴 높이(⑤의 화살표 자리와 같은 비율)
   const clampCrop = (start, size, limit) => Math.round(Math.max(0, Math.min(limit - size, start)));
   // 가족사진: 칸을 꽉 채우게 키우고, 얼굴들이 칸 가운데쯤 오게 위아래를 자릅니다.
   const scale = Math.max(width / working.width, height / working.height);
@@ -1281,11 +1421,11 @@ const createLabelRenderer = (workDir) => {
   };
 };
 
-// ⑦ 두 칸에 넣을 전신 사진 부분(사진 비율 좌표: 가운데 x·y와 폭). 위 칸은 세 사람의 얼굴과 윗몸, 아래 칸은 아이입니다.
+// ⑧ 두 칸에 넣을 전신 사진 부분(사진 비율 좌표: 가운데 x·y와 폭). 위 칸은 세 사람의 얼굴과 윗몸, 아래 칸은 아이입니다.
 // 매장 사진으로 바꾸면 이 값을 그 사진의 사람 자리에 맞춥니다.
 const FRAME_FILL_CROPS = [{ x: 0.5, y: 0.28, width: 0.75 }, { x: 0.49, y: 0.37, width: 0.36 }];
 
-// ⑤~⑦ 재료: 인화지에 꽉 찬 전신 사진(⑤ 얼룩을 그려 넣은 것과 깨끗한 것, ⑥ 색을 바꾼 것들), ⑦ 칸 사진, 버튼 이름
+// ⑥~⑧ 재료: 인화지에 꽉 찬 전신 사진(⑥ 얼룩을 그려 넣은 것과 깨끗한 것, ⑦ 색을 바꾼 것들), ⑧ 칸 사진, 버튼 이름
 const loadCardAssets = (fullbodyPath, renderLabel) => {
   const natural = readSize(fullbodyPath);
   const scale = Math.max(PRINT.width / natural.width, PRINT.height / natural.height);
@@ -1316,6 +1456,27 @@ const loadCardAssets = (fullbodyPath, renderLabel) => {
   };
 };
 
+// ② 재료: 크레용 1–3월 장의 칸(mm → 인화지 px), 바탕색, 겉그림, 디자인 썸네일, 칸에 넣을 두 사진, 버튼 이름
+const loadCalendarAssets = ({ photoPath, working, sticker, at, renderLabel }) => {
+  const page = JSON.parse(readFileSync(join(CALENDAR_DIR, `${CALENDAR_PAGE}.json`), 'utf8'));
+  const pxPerMm = CALENDAR_PRINT.width / page.canvas.width_mm;
+  if (Math.abs(page.canvas.height_mm * pxPerMm - CALENDAR_PRINT.height) > 1) fail(`${CALENDAR_PAGE}가 4×6인치(2:3) 장이 아닙니다.`);
+  const slots = page.slots.map((slot) => ({ x: slot.x_mm * pxPerMm, y: slot.y_mm * pxPerMm, width: slot.w_mm * pxPerMm, height: slot.h_mm * pxPerMm }));
+  const slotFills = CALENDAR_FILLED_SLOTS.map((index) => createSlotFills(photoPath, working, sticker, at, { width: Math.ceil(slots[index].width), height: Math.ceil(slots[index].height) }));
+  return {
+    slots,
+    background: hexToRgb(page.canvas.background),
+    overlay: readRgba(join(CALENDAR_DIR, `${CALENDAR_PAGE}.png`), CALENDAR_PRINT.width, CALENDAR_PRINT.height, `scale=${CALENDAR_PRINT.width}:${CALENDAR_PRINT.height}:flags=area`),
+    thumbs: CALENDAR_DESIGNS.map(({ thumb }) => readRgba(join(CALENDAR_DIR, `${thumb}.thumb.webp`), DESIGN_THUMB.width, DESIGN_THUMB.height, `scale=${DESIGN_THUMB.width}:${DESIGN_THUMB.height}:flags=area`)),
+    fills: [slotFills[0].familySlot, slotFills[1].faceSlot],
+    labels: {
+      menu: [renderLabel('프레임', LABEL_SIZE), renderLabel('달력', LABEL_SIZE)],
+      months: CALENDAR_MONTHS.map((label) => renderLabel(label, LABEL_SIZE)),
+      designs: CALENDAR_DESIGNS.map(({ name }) => renderLabel(name, DESIGN_LABEL_SIZE)),
+    },
+  };
+};
+
 const loadAssets = (photoPath, cutoutPath, fullbodyPath, workDir) => {
   const natural = readSize(photoPath);
   const working = getWorkingSize(natural);
@@ -1337,6 +1498,7 @@ const loadAssets = (photoPath, cutoutPath, fullbodyPath, workDir) => {
   const largeHeight = KID_SLOT_HEIGHT;
   const kidLarge = readRgba(cutoutPath, Math.round((sticker.width * largeHeight) / sticker.height), largeHeight);
   const frames = createSlotFills(photoPath, working, sticker, at);
+  const renderLabel = createLabelRenderer(workDir);
 
   const assets = {
     photo,
@@ -1346,7 +1508,8 @@ const loadAssets = (photoPath, cutoutPath, fullbodyPath, workDir) => {
     stickerLarge: readSticker(STICKER_FILES[0], STICKER_DROP),
     cutout: { kidPrint, kidOutline: createOutlineSprite(kidPrint), kidPosition, kidLarge },
     frames,
-    card: loadCardAssets(fullbodyPath, createLabelRenderer(workDir)),
+    calendar: loadCalendarAssets({ photoPath, working, sticker, at, renderLabel }),
+    card: loadCardAssets(fullbodyPath, renderLabel),
   };
   assets.plainCard = createPrintCard(assets);
   return assets;
@@ -1385,7 +1548,7 @@ const encodeDemo = (name, demo, outDir) => {
   return [{ path: animPath, maxBytes: ANIMATION_MAX_BYTES }, { path: stillPath, maxBytes: STILL_MAX_BYTES }];
 };
 
-// 열네 파일이 모두 만들어지고 용량 한도 안일 때만 출력 폴더에 한꺼번에 넣습니다. 하나라도 실패하면 기존 파일을 그대로 둡니다.
+// 열여섯 파일이 모두 만들어지고 용량 한도 안일 때만 출력 폴더에 한꺼번에 넣습니다. 하나라도 실패하면 기존 파일을 그대로 둡니다.
 const publishDemos = (files, outDir) => {
   const oversized = files.filter(({ path, maxBytes }) => statSync(path).size > maxBytes);
   if (oversized.length > 0) {
@@ -1407,11 +1570,12 @@ const main = () => {
   const workDir = mkdtempSync(join(tmpdir(), 'tutorial-demos-'));
   try {
     const assets = loadAssets(photoPath, cutoutPath, fullbodyPath, workDir);
-    // 먼저 임시 폴더에 열네 개를 모두 만들고, 다 되면 출력 폴더에 넣습니다.
+    // 먼저 임시 폴더에 열여섯 개를 모두 만들고, 다 되면 출력 폴더에 넣습니다.
     const stagingDir = join(workDir, 'demos');
     mkdirSync(stagingDir);
     const files = [
       ...encodeDemo('frames', buildFramesDemo(assets), stagingDir),
+      ...encodeDemo('calendar', buildCalendarDemo(assets), stagingDir),
       ...encodeDemo('text', buildTextDemo(assets), stagingDir),
       ...encodeDemo('sticker', buildStickerDemo(assets), stagingDir),
       ...encodeDemo('cutout', buildCutoutDemo(assets), stagingDir),
