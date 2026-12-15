@@ -86,6 +86,49 @@ test("키보드 이동은 현재 스케일을 반영해 슬롯 허용 범위 안
   assert.deepEqual(moved, { x: 225, y: -330 });
 });
 
+const roundSize = ({ width, height }) => ({
+  width: Math.round(width * 100) / 100,
+  height: Math.round(height * 100) / 100,
+});
+
+// 칸: 가는 칸 84×200(0.42), 넓은 칸 159×100(1.59), 정사각 칸 100×100
+// 사진: 가로 3000×2000, 세로 2000×3000, 정사각 1000×1000
+const COVER_CASES = [
+  { slot: [84, 200], photo: [3000, 2000], expected: { width: 300, height: 200 } },
+  { slot: [84, 200], photo: [2000, 3000], expected: { width: 133.33, height: 200 } },
+  { slot: [84, 200], photo: [1000, 1000], expected: { width: 200, height: 200 } },
+  { slot: [159, 100], photo: [3000, 2000], expected: { width: 159, height: 106 } },
+  { slot: [159, 100], photo: [2000, 3000], expected: { width: 159, height: 238.5 } },
+  { slot: [159, 100], photo: [1000, 1000], expected: { width: 159, height: 159 } },
+  { slot: [100, 100], photo: [3000, 2000], expected: { width: 150, height: 100 } },
+  { slot: [100, 100], photo: [2000, 3000], expected: { width: 100, height: 150 } },
+  { slot: [100, 100], photo: [1000, 1000], expected: { width: 100, height: 100 } },
+];
+
+test("꽉 채우기 크기는 칸보다 작지 않고 사진 비율을 지킨다", async () => {
+  const { getCoveredImageSize } = await loadModule();
+
+  for (const { slot, photo, expected } of COVER_CASES) {
+    const size = getCoveredImageSize(photo[0], photo[1], slot[0], slot[1]);
+    assert.deepEqual(roundSize(size), expected, `칸 ${slot.join("×")}, 사진 ${photo.join("×")}`);
+  }
+});
+
+test("꽉 채우기 크기는 크기가 0인 입력이면 칸 크기를 돌려준다", async () => {
+  const { getCoveredImageSize } = await loadModule();
+
+  assert.deepEqual(getCoveredImageSize(0, 2000, 84, 200), { width: 84, height: 200 });
+  assert.deepEqual(getCoveredImageSize(3000, 0, 84, 200), { width: 84, height: 200 });
+  assert.deepEqual(getCoveredImageSize(3000, 2000, 0, 200), { width: 0, height: 200 });
+});
+
+test("틀의 맞춤 방식에 따라 전체 보이기 또는 꽉 채우기 크기를 고른다", async () => {
+  const { getFittedImageSize } = await loadModule();
+
+  assert.deepEqual(getFittedImageSize("contain", 3000, 2000, 84, 200), { width: 84, height: 56 });
+  assert.deepEqual(getFittedImageSize("cover", 3000, 2000, 84, 200), { width: 300, height: 200 });
+});
+
 test("확대/축소는 최소 스케일 0.1 아래로 내려가지 않는다", async () => {
   const { getScaledTransform } = await loadModule();
 

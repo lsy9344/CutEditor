@@ -1,5 +1,6 @@
 import type { SlotPosition, UserImage } from "../types/frame";
 import type { PhotoToolMode } from "../photo/photoTool";
+import type { PhotoFit } from "../types/editorLayout";
 
 type SelectableImage = Pick<UserImage, "id" | "slotId" | "x" | "y" | "scaleX" | "scaleY" | "rotation">;
 
@@ -182,6 +183,40 @@ export const getContainedImageSize = (
 
   return { width, height };
 };
+
+// 칸을 꽉 채우는 크기: 사진 비율을 지키며 칸보다 작지 않게 키우고, 넘치는 부분은 칸에서 잘립니다.
+export const getCoveredImageSize = (
+  imageWidth: number,
+  imageHeight: number,
+  slotWidth: number,
+  slotHeight: number,
+): DisplaySize => {
+  if (!imageWidth || !imageHeight || !slotWidth || !slotHeight) {
+    return { width: slotWidth, height: slotHeight };
+  }
+
+  const imageAspectRatio = imageWidth / imageHeight;
+  const slotAspectRatio = slotWidth / slotHeight;
+
+  if (imageAspectRatio > slotAspectRatio) {
+    return { width: slotHeight * imageAspectRatio, height: slotHeight };
+  }
+
+  return { width: slotWidth, height: slotWidth / imageAspectRatio };
+};
+
+// 칸 안 사진의 기준 크기(배율 1)는 틀의 맞춤 방식을 따릅니다. 그리기·끌기·지우기·누끼가 모두 이 값을 씁니다.
+export const getFittedImageSize = (
+  photoFit: PhotoFit,
+  imageWidth: number,
+  imageHeight: number,
+  slotWidth: number,
+  slotHeight: number,
+): DisplaySize => (
+  photoFit === "cover"
+    ? getCoveredImageSize(imageWidth, imageHeight, slotWidth, slotHeight)
+    : getContainedImageSize(imageWidth, imageHeight, slotWidth, slotHeight)
+);
 
 // 사진과 스티커가 함께 쓰는 위치·크기·회전 값(설계 7.1)
 type TransformItem = Pick<SelectableImage, "x" | "y" | "scaleX" | "scaleY" | "rotation">;
