@@ -2710,7 +2710,7 @@ function App() {
     : [];
 
   const sharedEditorPanelProps = {
-    selectedLayoutId: selectedLayout?.id ?? null,
+    selectedLayout,
     selectedText,
     selectedSticker,
     onTextInsert: handleTextInsert,

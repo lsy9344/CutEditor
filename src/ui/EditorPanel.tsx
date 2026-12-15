@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useFonts } from "../hooks/useFonts";
 import { STICKER_CATEGORIES } from "./stickerCatalog";
 import { getDefaultTextPosition } from "./defaultTextPosition";
+import type { EditorLayout } from "../types/editorLayout";
 import { DEFAULT_FONT } from "../utils/fontLoader";
 import { CUTOUT_COPY } from "../photo/cutoutCopy";
 import { getStickerAltText } from "../state/editorLabels";
@@ -80,7 +81,7 @@ const LETTERING_SUGGESTIONS = Array.from(
 );
 
 export type EditorPanelProps = {
-  selectedLayoutId?: string | null; // 고른 틀의 id(프레임은 프레임 종류)
+  selectedLayout?: Pick<EditorLayout, "id" | "canvasWidth" | "canvasHeight"> | null; // 고른 틀(글씨 기본 위치에 씁니다)
   selectedText?: {
     id: string;
     text: string;
@@ -171,7 +172,7 @@ export type EditorPanelProps = {
 };
 
 export const EditorPanel: React.FC<EditorPanelProps> = ({
-  selectedLayoutId,
+  selectedLayout,
   selectedText,
   selectedSticker,
   onTextInsert,
@@ -380,7 +381,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
     if (!textInput.trim()) return;
 
     // 고른 틀별 위치 설정
-    const { x, y } = getDefaultTextPosition(selectedLayoutId ?? null);
+    const { x, y } = getDefaultTextPosition(selectedLayout ?? null);
 
     // 항상 새 텍스트 삽입
     onTextInsert?.({
