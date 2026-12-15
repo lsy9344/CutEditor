@@ -7,7 +7,7 @@ import { FRAME_LAYOUTS } from "../src/types/frame.ts";
 
 test("CanvasStage는 popover 이미지를 프레임 오버레이 후보에 포함하지 않는다", () => {
   const source = readFileSync("src/canvas/CanvasStage.tsx", "utf8");
-  assert.match(source, /const sources = frameLayout\.overlay\.sources;/);
+  assert.match(source, /const sources = selectedLayout\.overlay\.sources;/);
 
   for (const frameType of Object.keys(FRAME_LAYOUTS)) {
     const { sources } = getFrameEditorLayout(frameType).overlay;

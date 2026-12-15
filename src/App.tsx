@@ -52,7 +52,7 @@ import {
   resolveFontAwareTextBoxWidth,
 } from './canvas/textBoxWidth'
 import { fontLoader, resolveWithinTimeout } from './utils/fontLoader'
-import { getCategorySelectionOutcome, getFrameSelectionDecision, getLayoutSelectionDecision, hasFrameContent, type LayoutRef, type PhotoHandling } from './utils/frameChangeFlow'
+import { getCategorySelectionOutcome, getFrameSelectionDecision, getLayoutSelectionDecision, hasLayoutContent, type LayoutRef, type PhotoHandling } from './utils/frameChangeFlow'
 import { createLatestRequest } from './utils/latestRequest'
 import type { BrushStroke, PhotoEdits } from './photo/photoEdits'
 import { appendEraseStroke, copyAdjustToAll, createDefaultPhotoEdits } from './photo/photoEdits'
@@ -94,7 +94,7 @@ import type { EditorMenu } from './ui/editorMenu'
 import { getMenuAfterSelect, getSelectedMenu } from './ui/editorMenu'
 import type { TutorialCardTarget, TutorialMenuTarget, TutorialScreen, TutorialTarget } from './ui/tutorialSteps'
 import { getNextTutorialStep, getTutorialSteps, isTutorialCardTarget } from './ui/tutorialSteps'
-import { getInlineStatusView, getNoticeView, splitPhotosByFrame } from './state/appNotice'
+import { getInlineStatusView, getNoticeView, splitPhotosByLayout } from './state/appNotice'
 import type { AppNotice, InlineStatus, NoticeActionId, NoticeTone } from './state/appNotice'
 import type { FocusReturnOrigin, PickFocusTarget } from './state/modalFocus'
 import { getFocusReturnCandidates, getPickFocusTarget, getWrappedFocusIndex, isRectInViewport, pickFocusReturnIndex, setInertOutside, shouldCloseMobileSheet, shouldRefocusAfterLayoutChange } from './state/modalFocus'
@@ -602,7 +602,7 @@ function App() {
   const noticeCardRef = useRef<HTMLDivElement>(null); // 포커스를 받는 카드
   const noticeOpenerRef = useRef<HTMLElement | null>(null); // 확인창이나 저장을 시작한 요소
   const isFocusReturnPendingRef = useRef(false); // 확인창·저장이 끝나면 포커스를 돌려줄지
-  const focusReturnOriginRef = useRef<FocusReturnOrigin>('frame-change'); // 안내가 저장에서 시작했는지(UX2-2)
+  const focusReturnOriginRef = useRef<FocusReturnOrigin>('layout-change'); // 안내가 저장에서 시작했는지(UX2-2)
   const isSaveLayoutFocusPendingRef = useRef(false); // 저장에서 온 복귀 뒤 배치가 바뀌면 지금 배치의 저장 버튼으로 다시 돌려줄지(UX5-5)
   // 이어지는 안내(빈 칸 → 진행 → 완료) 동안 처음 연 곳과 시작한 곳을 지킵니다. 이미 기억 중이면 바꾸지 않습니다.
   const rememberNoticeOpener = (card: HTMLElement | null, origin: FocusReturnOrigin, openerElement: HTMLElement | null = null) => {
@@ -743,8 +743,8 @@ function App() {
   }, [cutoutBusyId]);
 
   // 빠질 사진 장수는 그릴 때마다 지금 사진 목록과 대상 프레임으로 셉니다. 확인창을 연 뒤 늦게 온 사진도 들어갑니다(UX1-2).
-  const droppedPhotoCount = notice?.kind === 'frame-change'
-    ? splitPhotosByFrame({
+  const droppedPhotoCount = notice?.kind === 'layout-change'
+    ? splitPhotosByLayout({
       photos: editorState.userImages,
       nextSlotIds: getLayoutTargetLayout(notice.target).slots.map((slot) => slot.id),
       photoHandling: notice.photoHandling,
@@ -760,7 +760,7 @@ function App() {
     const container = appContainerRef.current;
     const noticeElement = noticeRef.current;
     if (!isNoticeOpen || !container || !noticeElement) return;
-    rememberNoticeOpener(noticeElement, 'frame-change');
+    rememberNoticeOpener(noticeElement, 'layout-change');
     // 확인창, 누끼 잠금 덮개, 이미 inert인 요소는 건드리지 않습니다.
     const restoreInert = setInertOutside({ container, keep: [noticeElement, cutoutLockRef.current] });
     const blockShortcutKey = (event: KeyboardEvent) => {
@@ -1028,7 +1028,7 @@ function App() {
       isPending: true,
       activeElement: activeElement ? { isBody: activeElement === document.body, isConnected: activeElement.isConnected } : null,
     });
-    if (isRefocusNeeded) focusReturnTarget({ origin: 'frame-change', opener: null });
+    if (isRefocusNeeded) focusReturnTarget({ origin: 'layout-change', opener: null });
   }, [isMobileEditor, mobilePanel]);
 
   // 배치가 휴대폰↔데스크톱으로 바뀌면 캔버스가 다시 마운트되어 붓이 기본값으로 돌아갑니다. 사진 지우기 모드도 함께 끝냅니다(D-6, ST1-1).
@@ -1204,11 +1204,11 @@ function App() {
   const [calendarPageRequest] = useState(createLatestRequest);
 
   // 사진은 판단 결과의 처리 방식을 따릅니다. 같은 번호 칸을 남기거나(프레임이 낄 때) 모두 비웁니다(달력끼리). 글씨·스티커는 남깁니다.
-  const applyFrameChange = (target: LayoutTarget, photoHandling: PhotoHandling) => {
+  const applyLayoutChange = (target: LayoutTarget, photoHandling: PhotoHandling) => {
     if (isCutoutLocked()) return;
     calendarPageRequest.cancel();
     // 확인창 안내의 장수와 같은 계산입니다.
-    const { kept: nextUserImages } = splitPhotosByFrame({
+    const { kept: nextUserImages } = splitPhotosByLayout({
       photos: editorState.userImages,
       nextSlotIds: getLayoutTargetLayout(target).slots.map((slot) => slot.id),
       photoHandling,
@@ -1237,7 +1237,7 @@ function App() {
     const decision = getFrameSelectionDecision({
       rawFrameType,
       currentLayout,
-      hasContent: hasFrameContent({
+      hasContent: hasLayoutContent({
         textCount: texts.length,
         stickerCount: stickers.length,
         userImageCount: editorState.userImages.length,
@@ -1252,12 +1252,12 @@ function App() {
       return;
     }
     if (decision.kind === 'confirm' && currentLayout) {
-      setNotice({ kind: 'frame-change', target: { kind: 'frame', frameType: decision.frameType }, fromKind: currentLayout.kind, photoHandling: decision.photoHandling });
+      setNotice({ kind: 'layout-change', target: { kind: 'frame', frameType: decision.frameType }, fromKind: currentLayout.kind, photoHandling: decision.photoHandling });
       return;
     }
 
     requestPickFocus('frame-card', isKeyboardFocused);
-    applyFrameChange({ kind: 'frame', frameType: decision.frameType }, decision.photoHandling);
+    applyLayoutChange({ kind: 'frame', frameType: decision.frameType }, decision.photoHandling);
   }
 
   // 달력 장 고르기: 장 JSON과 오버레이를 다 받은 뒤 틀을 바꿉니다. 받는 동안 지금 캔버스는 그대로입니다.
@@ -1267,7 +1267,7 @@ function App() {
     const decision = getLayoutSelectionDecision({
       currentLayout,
       nextLayout: { id: choice.layout.id, kind: 'calendar' },
-      hasContent: hasFrameContent({ textCount: texts.length, stickerCount: stickers.length, userImageCount: editorState.userImages.length }),
+      hasContent: hasLayoutContent({ textCount: texts.length, stickerCount: stickers.length, userImageCount: editorState.userImages.length }),
     });
     if (decision.kind === 'activate-editor') {
       requestPickFocus('frame-card', isKeyboardFocused);
@@ -1277,11 +1277,11 @@ function App() {
       return;
     }
     if (decision.kind === 'confirm' && currentLayout) {
-      setNotice({ kind: 'frame-change', target: choice, fromKind: currentLayout.kind, photoHandling: decision.photoHandling });
+      setNotice({ kind: 'layout-change', target: choice, fromKind: currentLayout.kind, photoHandling: decision.photoHandling });
       return;
     }
     requestPickFocus('frame-card', isKeyboardFocused);
-    applyFrameChange(choice, decision.photoHandling);
+    applyLayoutChange(choice, decision.photoHandling);
   };
 
   const handleCalendarPageSelect = async (page: CalendarPage, isKeyboardFocused = false) => {
@@ -2559,8 +2559,8 @@ function App() {
       return;
     }
     setNotice(null);
-    if (actionId === 'change-frame' && currentNotice?.kind === 'frame-change') {
-      applyFrameChange(currentNotice.target, currentNotice.photoHandling);
+    if (actionId === 'change-frame' && currentNotice?.kind === 'layout-change') {
+      applyLayoutChange(currentNotice.target, currentNotice.photoHandling);
       return;
     }
     if (actionId === 'save-anyway' || actionId === 'retry-save') {

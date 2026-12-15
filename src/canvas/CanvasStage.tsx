@@ -263,7 +263,7 @@ const getPhotoEditDisplayKey = (edits: PhotoEdits, workingMaxSide: number): stri
 export const CanvasStage: React.FC<CanvasStageProps> = ({
   selection,
   zoom,
-  selectedLayout: frameLayout,
+  selectedLayout,
   selectedSlot,
   userImages,
   frameColor,
@@ -331,7 +331,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const customPickButtonRef = useRef<HTMLButtonElement | null>(null);
   // 어느 틀용으로 읽었는지와 함께 둡니다. image가 null이면 모든 후보를 읽지 못한 것입니다. 틀을 바꾼 직후에는 옛 틀 결과를 쓰지 않습니다(UX4-2).
   const [frameLoad, setFrameLoad] = useState<{ layoutId: string; image: HTMLImageElement | null } | null>(null);
-  const isFrameLoadCurrent = frameLoad !== null && frameLoad.layoutId === frameLayout?.id;
+  const isFrameLoadCurrent = frameLoad !== null && frameLoad.layoutId === selectedLayout?.id;
   const frameImage = isFrameLoadCurrent ? frameLoad.image : null;
   const [loadedImages, setLoadedImages] = useState<Map<string, LoadedPhotoImage<HTMLImageElement>>>(new Map());
   const [loadedStickerImages, setLoadedStickerImages] = useState<Map<string, HTMLImageElement | null>>(new Map());
@@ -757,7 +757,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const selectedImageSlotId = selectedImage?.slotId ?? null;
   useEffect(() => {
     cancelBrushStroke();
-  }, [photoEdit.toolMode, selection, zoom, frameLayout, isPhotoEraseMode, selectedImageSlotId, exportMode]);
+  }, [photoEdit.toolMode, selection, zoom, selectedLayout, isPhotoEraseMode, selectedImageSlotId, exportMode]);
 
   const renderBrushControls = (guideText: string, brushPair?: React.ReactNode) => (
     <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
@@ -930,9 +930,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   }, [clearCanvasSelection, focusCanvasArea]);
 
   const getImageDisplayContext = useCallback((image: Pick<UserImage, "id" | "slotId">) => {
-    if (!frameLayout) return null;
+    if (!selectedLayout) return null;
 
-    const slot = frameLayout.slots.find((item) => item.id === image.slotId);
+    const slot = selectedLayout.slots.find((item) => item.id === image.slotId);
     if (!slot) return null;
 
     const loadedEntry = loadedImages.get(image.id);
@@ -943,14 +943,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     return {
       slot,
       displaySize: getFittedImageSize(
-        frameLayout.photoFit,
+        selectedLayout.photoFit,
         loadedImage.width,
         loadedImage.height,
         slot.width,
         slot.height,
       ),
     };
-  }, [frameLayout, loadedImages]);
+  }, [selectedLayout, loadedImages]);
 
   // 텍스트 세로 배치 유틸리티 함수
   const formatVerticalText = (text: string, isVertical: boolean): string => {
@@ -968,11 +968,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
   // 프레임 이미지 로드 (캐시 우회 및 오류 처리)
   useEffect(() => {
-    if (frameLayout) {
+    if (selectedLayout) {
       let cancelled = false;
-      const layoutId = frameLayout.id;
-      const sources = frameLayout.overlay.sources;
-      const paintsOverlayColor = frameLayout.overlay.paintsFrameColor;
+      const layoutId = selectedLayout.id;
+      const sources = selectedLayout.overlay.sources;
+      const paintsOverlayColor = selectedLayout.overlay.paintsFrameColor;
       let currentSourceIndex = 0;
 
       const tryLoad = () => {
@@ -1010,7 +1010,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     } else {
       setFrameLoad(null);
     }
-  }, [frameLayout?.id, frameLayout?.overlay.sources]);
+  }, [selectedLayout?.id, selectedLayout?.overlay.sources]);
 
   // 헥사 색상 -> RGB 변환
   const hexToRgb = (hex: string): { r: number; g: number; b: number } | null => {
@@ -1031,7 +1031,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   };
 
   // 프레임 이미지의 흰색 영역을 선택된 색으로 치환(칠하지 않는 틀은 원본 그대로)
-  const paintsFrameColor = frameLayout?.overlay.paintsFrameColor ?? false;
+  const paintsFrameColor = selectedLayout?.overlay.paintsFrameColor ?? false;
   useEffect(() => {
     if (!frameImage) {
       setProcessedFrame(null);
@@ -1253,7 +1253,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   }, [cutoutImagesStateKey, stickers]);
 
   // 프레임 이미지·색 처리와 일반 스티커(누끼가 아닌 것)가 그려질 준비가 됐는지 같은 방식으로 보고합니다(UX4-2).
-  const frameLoadStatus: FrameLoad = !frameLayout
+  const frameLoadStatus: FrameLoad = !selectedLayout
     ? "none"
     : !isFrameLoadCurrent
       ? "loading"
@@ -1395,7 +1395,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   };
 
   const handleCanvasKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (exportMode || showCustomPalette || !frameLayout) return;
+    if (exportMode || showCustomPalette || !selectedLayout) return;
 
     const target = e.target as HTMLElement | null;
     if (
@@ -1424,7 +1424,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     }
 
     if (e.key === "Tab") {
-      const slotOrder = frameLayout.slots.map((slot) => slot.id);
+      const slotOrder = selectedLayout.slots.map((slot) => slot.id);
       const direction = e.shiftKey ? -1 : 1;
       // 마지막 사진(뒤로는 첫 사진)이면 preventDefault 없이 넘겨서 브라우저가 다음 요소로 포커스를 옮기게 합니다.
       if (isTabLeavingImages({ selection, selectedSlot, slotOrder, userImages, direction })) return;
@@ -1521,7 +1521,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     }));
   }, [
     exportMode,
-    frameLayout,
+    selectedLayout,
     getImageDisplayContext,
     handleImageTransform,
     onImageDelete,
@@ -1973,15 +1973,15 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
   // 측정된 컨테이너 크기 기반으로 zoom 자동 조정
   useEffect(() => {
-    if (!frameLayout || !onZoomChange) return;
+    if (!selectedLayout || !onZoomChange) return;
     if (!containerSize.width || !containerSize.height) return;
     const isMobileViewport = typeof window !== "undefined" && window.innerWidth <= 768;
 
     const fittedZoom = getZoomToFit({
       containerWidth: containerSize.width,
       containerHeight: containerSize.height,
-      canvasWidth: frameLayout.canvasWidth,
-      canvasHeight: frameLayout.canvasHeight,
+      canvasWidth: selectedLayout.canvasWidth,
+      canvasHeight: selectedLayout.canvasHeight,
       fitMode: isMobileViewport ? "width" : "contain",
     });
 
@@ -1990,7 +1990,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     if (nextZoom !== null) {
       onZoomChange(nextZoom);
     }
-  }, [frameLayout, containerSize, onZoomChange, zoom, exportMode]);
+  }, [selectedLayout, containerSize, onZoomChange, zoom, exportMode]);
 
   // 휴대폰 세로 CSS의 html scroll-padding-top이 읽도록 캔버스 높이를 문서 루트에도 둡니다(설계 10장, E-2 4).
   // 세로 블록 밖에는 이 변수를 읽는 규칙이 없어 화면 크기를 따지지 않습니다.
@@ -2009,25 +2009,25 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   }, [isSlotListFocused]);
 
   // Stage wrapper에 고정 크기를 설정하여 Stage 콘텐츠가 컨테이너를 확장하지 않도록 함
-  const stageWidth = frameLayout ? Math.ceil(frameLayout.canvasWidth * zoom) : 0;
-  const stageHeight = frameLayout ? Math.ceil(frameLayout.canvasHeight * zoom) : 0;
+  const stageWidth = selectedLayout ? Math.ceil(selectedLayout.canvasWidth * zoom) : 0;
+  const stageHeight = selectedLayout ? Math.ceil(selectedLayout.canvasHeight * zoom) : 0;
   const pickImage = isCutoutPickMode ? userImages.find((image) => image.id === cutoutEdit.pick?.sourceImageId) ?? null : null;
   const zoomImage = isPhotoEraseMode ? selectedImage : pickImage; // 사진 지우기 칸 또는 고르기 대상 사진의 칸
-  const zoomSlot = frameLayout && zoomImage && !exportMode
-    ? frameLayout.slots.find((slot) => slot.id === zoomImage.slotId) ?? null
+  const zoomSlot = selectedLayout && zoomImage && !exportMode
+    ? selectedLayout.slots.find((slot) => slot.id === zoomImage.slotId) ?? null
     : null;
   const stageView = getEraseZoomView({ isErasing: zoomSlot !== null, stageWidth, stageHeight, zoom, slot: zoomSlot });
 
   // 저장이 끝나면 App이 이 값을 한 묶음으로 Stage에 되돌립니다. Stage에 props가 적용된 같은 커밋에서 적습니다(보정표 D-13).
   useLayoutEffect(() => {
     if (!stageDisplayRefExternal) return;
-    stageDisplayRefExternal.current = frameLayout
+    stageDisplayRefExternal.current = selectedLayout
       ? { size: { width: stageWidth, height: stageHeight }, scale: { x: stageView.scale, y: stageView.scale }, position: { x: stageView.x, y: stageView.y } }
       : null;
-  }, [stageDisplayRefExternal, frameLayout, stageWidth, stageHeight, stageView.scale, stageView.x, stageView.y]);
+  }, [stageDisplayRefExternal, selectedLayout, stageWidth, stageHeight, stageView.scale, stageView.x, stageView.y]);
 
   // 프레임이 선택되지 않았을 때 메시지 표시
-  if (!frameLayout) {
+  if (!selectedLayout) {
     return (
       <div className="linear-card linear-fade-in" style={{
         display: 'flex',
@@ -2267,30 +2267,30 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               {/* 프레임 이미지 레이어 (사용자 이미지 아래에 배치) */}
               <Layer>
                 {/* 배경: 프레임 이미지가 있으면 먼저 그려서 보이도록 함. 달력은 칸 밑에 디자인 배경색을 깔고 오버레이는 사진 위에 얹음 */}
-                {frameLayout.slotBackgroundColor !== null ? (
+                {selectedLayout.slotBackgroundColor !== null ? (
                   <Rect
                     x={0}
                     y={0}
-                    width={frameLayout.canvasWidth}
-                    height={frameLayout.canvasHeight}
-                    fill={frameLayout.slotBackgroundColor}
+                    width={selectedLayout.canvasWidth}
+                    height={selectedLayout.canvasHeight}
+                    fill={selectedLayout.slotBackgroundColor}
                     listening={false}
                   />
-                ) : frameImage && !frameLayout.overlay.isAbovePhotos ? (
+                ) : frameImage && !selectedLayout.overlay.isAbovePhotos ? (
                   <KonvaImage
                     image={processedFrameCanvas ?? frameImage}
                     x={0}
                     y={0}
-                    width={frameLayout.canvasWidth}
-                    height={frameLayout.canvasHeight}
+                    width={selectedLayout.canvasWidth}
+                    height={selectedLayout.canvasHeight}
                     listening={false}
                   />
                 ) : (
                   <Rect
                     x={0}
                     y={0}
-                    width={frameLayout.canvasWidth}
-                    height={frameLayout.canvasHeight}
+                    width={selectedLayout.canvasWidth}
+                    height={selectedLayout.canvasHeight}
                     fill="white"
                   />
                 )}
@@ -2298,7 +2298,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
               {/* 사용자 이미지 레이어 (프레임 이미지 위에 배치) */}
               <Layer>
-                {frameLayout.slots.map((slot) => {
+                {selectedLayout.slots.map((slot) => {
                   const userImage = userImages.find(img => img.slotId === slot.id);
                   const loadedEntry = userImage ? loadedImages.get(userImage.id) : undefined;
                   const loadedImg = userImage && loadedEntry?.url === userImage.url ? loadedEntry.image : null;
@@ -2306,7 +2306,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   if (userImage && loadedImg && loadedImg !== null) {
                     const isSelectedImage = selection === userImage.id;
                     const { width: displayWidth, height: displayHeight } = getFittedImageSize(
-                      frameLayout.photoFit,
+                      selectedLayout.photoFit,
                       loadedImg.width,
                       loadedImg.height,
                       slot.width,
@@ -2451,13 +2451,13 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   return null;
                 })}
                 {/* 달력 오버레이: 칸 모양(하트·원)이 사진을 덮도록 사진 위에 얹고, 누르기는 아래 사진으로 보냄. 층 수를 늘리지 않으려고 사진 층 맨 위에 둠 */}
-                {frameLayout.overlay.isAbovePhotos && frameImage && (
+                {selectedLayout.overlay.isAbovePhotos && frameImage && (
                   <KonvaImage
                     image={frameImage}
                     x={0}
                     y={0}
-                    width={frameLayout.canvasWidth}
-                    height={frameLayout.canvasHeight}
+                    width={selectedLayout.canvasWidth}
+                    height={selectedLayout.canvasHeight}
                     listening={false}
                   />
                 )}
@@ -2468,15 +2468,15 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 <Layer>
                   {/* 프레임 전체 중앙선 */}
                   {(() => {
-                    const isHorizontal = /v$/.test(frameLayout.id);
-                    const centerX = frameLayout.canvasWidth / 2;
-                    const centerY = frameLayout.canvasHeight / 2;
+                    const isHorizontal = /v$/.test(selectedLayout.id);
+                    const centerX = selectedLayout.canvasWidth / 2;
+                    const centerY = selectedLayout.canvasHeight / 2;
 
                     if (isHorizontal) {
                       // 가로 프레임: 가로 중앙에 세로선 그리기
                       return (
                         <Line
-                          points={[centerX, 0, centerX, frameLayout.canvasHeight]}
+                          points={[centerX, 0, centerX, selectedLayout.canvasHeight]}
                           stroke="rgba(128, 128, 128, 0.5)"
                           strokeWidth={1}
                           listening={false}
@@ -2486,7 +2486,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       // 세로 프레임: 세로 중앙에 가로선 그리기
                       return (
                         <Line
-                          points={[0, centerY, frameLayout.canvasWidth, centerY]}
+                          points={[0, centerY, selectedLayout.canvasWidth, centerY]}
                           stroke="rgba(128, 128, 128, 0.5)"
                           strokeWidth={1}
                           listening={false}
@@ -2496,7 +2496,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   })()}
 
                   {/* 각 슬롯별 빨간색 십자선 */}
-                  {frameLayout.slots.map((slot) => (
+                  {selectedLayout.slots.map((slot) => (
                     <Group key={`guide-${slot.id}`}>
                       {/* 가로선 - 슬롯의 세로 중앙을 가로지름 */}
                       <Line
@@ -2521,7 +2521,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
               {/* 슬롯 인터랙션 레이어 */}
               <Layer>
-                {frameLayout.slots.map((slot) => {
+                {selectedLayout.slots.map((slot) => {
                   const userImage = userImages.find(img => img.slotId === slot.id);
                   const loadedEntry = userImage ? loadedImages.get(userImage.id) : undefined;
                   const hasImage = Boolean(userImage && loadedEntry && loadedEntry.url === userImage.url && loadedEntry.image);
@@ -3050,7 +3050,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             }}
           >
             <p id="slot-list-title" style={{ margin: 0, fontSize: '14px', color: 'var(--linear-neutral-50)' }}>칸에 사진 넣기</p>
-            {frameLayout.slots.map((slot, slotIndex) => (
+            {selectedLayout.slots.map((slot, slotIndex) => (
               <button
                 key={slot.id}
                 type="button"
@@ -3294,7 +3294,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 </div>
               )}
 
-          {!frameLayout.isFrameColorLocked && (
+          {!selectedLayout.isFrameColorLocked && (
             <div ref={tutorialAnchorRefs?.frameColor}>
               <div ref={paletteAnchorRef} style={{ marginBottom: 6 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>

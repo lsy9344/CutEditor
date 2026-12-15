@@ -78,7 +78,7 @@ test("글씨를 지운 뒤 프레임 색을 바꾸면 안내가 사라지고 색
 
 test("글씨를 지운 뒤 같은 칸 수의 프레임으로 바꾸면 문서 값이 같아도 안내가 사라진다", () => {
   const { deleted, record } = makeTextDeleteCase();
-  // App의 applyFrameChange처럼 기록을 초기화합니다(문서 값은 그대로).
+  // App의 applyLayoutChange처럼 기록을 초기화합니다(문서 값은 그대로).
   const frameChanged = createHistory({ ...deleted });
 
   assert.equal(isSameEditorDocument(frameChanged.present, record.deleted), true);

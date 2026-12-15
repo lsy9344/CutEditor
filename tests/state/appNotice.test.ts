@@ -5,7 +5,7 @@ import {
   SAVE_DONE_NEXT_STEP,
   getInlineStatusView,
   getNoticeView,
-  splitPhotosByFrame,
+  splitPhotosByLayout,
 } from "../../src/state/appNotice.ts";
 import type { AppNotice, InlineStatus, SaveLocation } from "../../src/state/appNotice.ts";
 import { PHOTO_FAILED_SAVE_MESSAGE, PHOTO_LOADING_SAVE_MESSAGE } from "../../src/state/photoLoadState.ts";
@@ -17,9 +17,9 @@ import { getPhotoHandling } from "../../src/utils/frameChangeFlow.ts";
 // 확인창 문구는 대상이 달력 장인지만 봅니다. 장과 틀의 내용은 쓰지 않습니다.
 const CALENDAR_TARGET = { kind: "calendar", page: { id: "calendar-2027-4x6-3m-01-Crayon-04" }, layout: { id: "calendar-2027-4x6-3m-01-Crayon-04" } } as unknown as CalendarPageChoice;
 const FRAME_TARGET: LayoutTarget = { kind: "frame", frameType: "6v_1" };
-// 판단 함수와 같은 규칙으로 사진 처리 방식을 채웁니다(규칙 자체는 frame-change-flow 시험).
+// 판단 함수와 같은 규칙으로 사진 처리 방식을 채웁니다(규칙 자체는 layout-change-flow 시험).
 const frameChange = (fromKind: LayoutKind, target: LayoutTarget): AppNotice => ({
-  kind: "frame-change",
+  kind: "layout-change",
   target,
   fromKind,
   photoHandling: getPhotoHandling({ fromKind, toKind: target.kind }),
@@ -321,17 +321,17 @@ const photoAt = (slotId: string) => ({ slotId });
 test("빠지는 사진은 새 프레임에 없는 칸의 사진만 센다", () => {
   const fourSlotPhotos = ["slot-1", "slot-2", "slot-3", "slot-4"].map(photoAt);
 
-  assert.equal(splitPhotosByFrame({ photos: fourSlotPhotos, nextSlotIds: ["slot-1", "slot-2"] }).dropped.length, 2);
+  assert.equal(splitPhotosByLayout({ photos: fourSlotPhotos, nextSlotIds: ["slot-1", "slot-2"] }).dropped.length, 2);
   assert.equal(
-    splitPhotosByFrame({ photos: ["slot-1", "slot-2"].map(photoAt), nextSlotIds: ["slot-1", "slot-2", "slot-3"] }).dropped.length,
+    splitPhotosByLayout({ photos: ["slot-1", "slot-2"].map(photoAt), nextSlotIds: ["slot-1", "slot-2", "slot-3"] }).dropped.length,
     0,
   );
-  assert.equal(splitPhotosByFrame({ photos: [], nextSlotIds: ["slot-1", "slot-2"] }).dropped.length, 0);
+  assert.equal(splitPhotosByLayout({ photos: [], nextSlotIds: ["slot-1", "slot-2"] }).dropped.length, 0);
 });
 
 test("사진을 모두 비우는 방식이면 같은 번호 칸이 있어도 모든 사진이 빠진다", () => {
   const photos = ["slot-1", "slot-2", "slot-3"].map(photoAt);
-  const { kept, dropped } = splitPhotosByFrame({ photos, nextSlotIds: ["slot-1", "slot-2", "slot-3"], photoHandling: "clear-all" });
+  const { kept, dropped } = splitPhotosByLayout({ photos, nextSlotIds: ["slot-1", "slot-2", "slot-3"], photoHandling: "clear-all" });
 
   assert.deepEqual(kept, []);
   assert.deepEqual(dropped, photos);
@@ -339,7 +339,7 @@ test("사진을 모두 비우는 방식이면 같은 번호 칸이 있어도 모
 
 test("남는 사진은 새 프레임의 칸에 있는 사진이고 빠지는 사진과 겹치지 않는다", () => {
   const photos = ["slot-1", "slot-2", "slot-3"].map(photoAt);
-  const { kept, dropped } = splitPhotosByFrame({ photos, nextSlotIds: ["slot-1", "slot-3"] });
+  const { kept, dropped } = splitPhotosByLayout({ photos, nextSlotIds: ["slot-1", "slot-3"] });
 
   assert.deepEqual(kept, [photos[0], photos[2]]);
   assert.deepEqual(dropped, [photos[1]]);
@@ -351,8 +351,8 @@ test("확인창을 연 뒤 사진이 늘어나면 같은 계산이 늘어난 장
   const photosWhenOpened = ["slot-1"].map(photoAt);
   const photosAfterLateImport = ["slot-1", "slot-3"].map(photoAt);
 
-  assert.equal(splitPhotosByFrame({ photos: photosWhenOpened, nextSlotIds: twoSlotFrame }).dropped.length, 0);
-  assert.equal(splitPhotosByFrame({ photos: photosAfterLateImport, nextSlotIds: twoSlotFrame }).dropped.length, 1);
+  assert.equal(splitPhotosByLayout({ photos: photosWhenOpened, nextSlotIds: twoSlotFrame }).dropped.length, 0);
+  assert.equal(splitPhotosByLayout({ photos: photosAfterLateImport, nextSlotIds: twoSlotFrame }).dropped.length, 1);
 });
 
 test("사진을 기다리는 중 저장하지 못했어요 안내는 첫 줄만 더하고 나머지는 같다", () => {

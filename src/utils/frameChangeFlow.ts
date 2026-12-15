@@ -86,7 +86,7 @@ export const getFrameSelectionDecision = ({
   return { ...decision, frameType };
 };
 
-export const hasFrameContent = ({
+export const hasLayoutContent = ({
   textCount,
   stickerCount,
   userImageCount,

@@ -75,14 +75,14 @@ test("쓸 수 있는 후보가 없거나 후보가 빈 배열이면 -1을 돌려
 // UX1-1: 프레임 시트가 아직 열려 있으면 포커스는 시트 안에 둡니다. 시트 후보는 캔버스·저장 버튼보다 앞입니다.
 test("돌려줄 후보는 연 곳, 열린 시트 안 후보, 캔버스, 저장 버튼 순서다", () => {
   assert.deepEqual(
-    getFocusReturnCandidates({ origin: "frame-change", opener: "opener", sheetCandidates: ["sheet-close"], canvas: "canvas", saves: ["save-1", "save-2"] }),
+    getFocusReturnCandidates({ origin: "layout-change", opener: "opener", sheetCandidates: ["sheet-close"], canvas: "canvas", saves: ["save-1", "save-2"] }),
     ["opener", "sheet-close", "canvas", "save-1", "save-2"],
   );
 });
 
 test("시트가 없으면 돌려줄 후보는 전과 같이 연 곳, 캔버스, 저장 버튼 순서다", () => {
   assert.deepEqual(
-    getFocusReturnCandidates({ origin: "frame-change", opener: null, sheetCandidates: [], canvas: "canvas", saves: ["save"] }),
+    getFocusReturnCandidates({ origin: "layout-change", opener: null, sheetCandidates: [], canvas: "canvas", saves: ["save"] }),
     [null, "canvas", "save"],
   );
 });
@@ -128,7 +128,7 @@ test("저장에서 시작했어도 저장 버튼을 모두 못 쓰면 캔버스�
 });
 
 test("프레임 바꾸기에서 시작한 안내는 연 곳을 못 쓰면 저장 버튼이 있어도 캔버스로 돌아간다", () => {
-  const candidates = getFocusReturnCandidates({ origin: "frame-change", opener: "frame-card", sheetCandidates: [], canvas: "canvas", saves: ["save"] });
+  const candidates = getFocusReturnCandidates({ origin: "layout-change", opener: "frame-card", sheetCandidates: [], canvas: "canvas", saves: ["save"] });
   const described = candidates.map((candidate) => (candidate === "frame-card" ? DISCONNECTED_CANDIDATE : NORMAL_CANDIDATE));
 
   assert.equal(candidates[pickFocusReturnIndex(described)], "canvas");

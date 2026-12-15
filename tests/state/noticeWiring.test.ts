@@ -40,19 +40,19 @@ const getFunctionBody = (startMarker: string, endMarker: string): string => {
 };
 
 test("프레임 바꾸기 확인창은 대상 프레임만 저장하고 빠질 사진 장수는 그릴 때 현재 사진 목록으로 센다", () => {
-  const confirmBranch = getFunctionBody("if (decision.kind === 'confirm'", "applyFrameChange({ kind: 'frame', frameType: decision.frameType }, decision.photoHandling);");
+  const confirmBranch = getFunctionBody("if (decision.kind === 'confirm'", "applyLayoutChange({ kind: 'frame', frameType: decision.frameType }, decision.photoHandling);");
   assert.ok(!confirmBranch.includes("droppedPhotoCount"), "확인창 상태에 장수를 저장하고 있습니다");
-  assert.ok(!confirmBranch.includes("splitPhotosByFrame("), "확인창을 열 때 장수를 계산하고 있습니다");
+  assert.ok(!confirmBranch.includes("splitPhotosByLayout("), "확인창을 열 때 장수를 계산하고 있습니다");
 
   const noticeView = getFunctionBody("const droppedPhotoCount = ", "const isNoticeOpen");
-  assert.ok(noticeView.includes("splitPhotosByFrame("), "안내 문구가 같은 계산을 쓰지 않습니다");
+  assert.ok(noticeView.includes("splitPhotosByLayout("), "안내 문구가 같은 계산을 쓰지 않습니다");
   assert.ok(noticeView.includes("editorState.userImages"), "안내 문구가 현재 사진 목록으로 세지 않습니다");
   assert.ok(noticeView.includes("getNoticeView(notice, "), "안내 문구에 계산한 장수를 넘기지 않습니다");
 });
 
 test("프레임을 적용할 때도 안내 문구와 같은 계산으로 남는 사진을 가린다", () => {
-  const applyBody = getFunctionBody("const applyFrameChange = ", "const handleFrameSelect");
-  assert.ok(applyBody.includes("splitPhotosByFrame("), "적용 함수가 같은 계산을 쓰지 않습니다");
+  const applyBody = getFunctionBody("const applyLayoutChange = ", "const handleFrameSelect");
+  assert.ok(applyBody.includes("splitPhotosByLayout("), "적용 함수가 같은 계산을 쓰지 않습니다");
   assert.ok(!applyBody.includes("validSlotIds"), "적용 함수에 옛 거르기 코드가 남아 있습니다");
 });
 
@@ -84,7 +84,7 @@ test("저장 요청은 안내가 저장에서 시작했다고 기억하고 확�
   assert.ok(saveRequest.includes("rememberNoticeOpener(null, 'save')"), "저장 요청이 시작한 곳을 저장으로 기억하지 않습니다");
 
   const openEffect = getFunctionBody("// 확인창 배경: 연 곳 기억", "// 카드에 포커스.");
-  assert.ok(openEffect.includes("rememberNoticeOpener(noticeElement, 'frame-change')"), "확인창 효과가 프레임 바꾸기로 기억하지 않습니다");
+  assert.ok(openEffect.includes("rememberNoticeOpener(noticeElement, 'layout-change')"), "확인창 효과가 프레임 바꾸기로 기억하지 않습니다");
 
   const returnEffect = getFunctionBody("// 닫힌 뒤 포커스 돌려주기", "const applyEditorDocument");
   assert.ok(returnEffect.includes("origin: focusReturnOriginRef.current"), "돌려줄 후보 계산에 시작한 곳을 넘기지 않습니다");

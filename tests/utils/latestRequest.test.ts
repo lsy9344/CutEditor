@@ -44,7 +44,7 @@ test("프레임 고르기, 틀 적용, 이미 열린 달력 장 고르기는 받
   const frameSelectBody = getAppSection("const handleFrameSelect = ", "const chooseCalendarPageRef");
   assert.ok(frameSelectBody.includes("calendarPageRequest.cancel()"), "프레임 고르기가 달력 장 요청을 무효화하지 않습니다");
 
-  const applyBody = getAppSection("const applyFrameChange = ", "const handleFrameSelect = ");
+  const applyBody = getAppSection("const applyLayoutChange = ", "const handleFrameSelect = ");
   assert.ok(applyBody.includes("calendarPageRequest.cancel()"), "틀 적용이 달력 장 요청을 무효화하지 않습니다");
 
   const calendarSelectBody = getAppSection("const handleCalendarPageSelect = ", "const handleCategoryPick");
