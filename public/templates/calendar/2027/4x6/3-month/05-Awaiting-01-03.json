@@ -1,0 +1,43 @@
+{
+  "id": "calendar-2027-4x6-05-awaiting-01-03",
+  "name": "2027 모노크롬 1–3월",
+  "canvas": {
+    "width_mm": 101.6,
+    "height_mm": 152.4,
+    "dpi": 600,
+    "bleed_mm": 0,
+    "safe_mm": 2,
+    "background": "#e3dfda"
+  },
+  "overlay": "/templates/calendar/2027/4x6/3-month/05-Awaiting-01-03.png",
+  "slots": [
+    {
+      "id": "s1",
+      "x_mm": 7.9375,
+      "y_mm": 22.987,
+      "w_mm": 35.941,
+      "h_mm": 34.544,
+      "rotation": 0,
+      "mode": "cover"
+    },
+    {
+      "id": "s2",
+      "x_mm": 57.7215,
+      "y_mm": 63.881,
+      "w_mm": 35.941,
+      "h_mm": 34.544,
+      "rotation": 0,
+      "mode": "cover"
+    },
+    {
+      "id": "s3",
+      "x_mm": 7.9375,
+      "y_mm": 104.775,
+      "w_mm": 35.941,
+      "h_mm": 34.544,
+      "rotation": 0,
+      "mode": "cover"
+    }
+  ],
+  "texts": []
+}

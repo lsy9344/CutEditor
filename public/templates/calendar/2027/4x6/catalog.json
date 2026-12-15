@@ -1,0 +1,503 @@
+{
+  "year": 2027,
+  "categories": [
+    {
+      "monthsPerPage": 3,
+      "label": "3개월",
+      "styles": [
+        {
+          "id": "01-Crayon",
+          "name": "크레용",
+          "pages": [
+            {
+              "startMonth": 1,
+              "endMonth": 3,
+              "template": "/templates/calendar/2027/4x6/3-month/01-Crayon-01-03.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/01-Crayon-01-03.jpg"
+            },
+            {
+              "startMonth": 4,
+              "endMonth": 6,
+              "template": "/templates/calendar/2027/4x6/3-month/01-Crayon-04-06.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/01-Crayon-04-06.jpg"
+            },
+            {
+              "startMonth": 7,
+              "endMonth": 9,
+              "template": "/templates/calendar/2027/4x6/3-month/01-Crayon-07-09.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/01-Crayon-07-09.jpg"
+            },
+            {
+              "startMonth": 10,
+              "endMonth": 12,
+              "template": "/templates/calendar/2027/4x6/3-month/01-Crayon-10-12.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/01-Crayon-10-12.jpg"
+            }
+          ]
+        },
+        {
+          "id": "02-Woodland",
+          "name": "숲속 수채화",
+          "pages": [
+            {
+              "startMonth": 1,
+              "endMonth": 3,
+              "template": "/templates/calendar/2027/4x6/3-month/02-Woodland-01-03.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/02-Woodland-01-03.jpg"
+            },
+            {
+              "startMonth": 4,
+              "endMonth": 6,
+              "template": "/templates/calendar/2027/4x6/3-month/02-Woodland-04-06.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/02-Woodland-04-06.jpg"
+            },
+            {
+              "startMonth": 7,
+              "endMonth": 9,
+              "template": "/templates/calendar/2027/4x6/3-month/02-Woodland-07-09.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/02-Woodland-07-09.jpg"
+            },
+            {
+              "startMonth": 10,
+              "endMonth": 12,
+              "template": "/templates/calendar/2027/4x6/3-month/02-Woodland-10-12.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/02-Woodland-10-12.jpg"
+            }
+          ]
+        },
+        {
+          "id": "03-Starlight",
+          "name": "별빛 여행",
+          "pages": [
+            {
+              "startMonth": 1,
+              "endMonth": 3,
+              "template": "/templates/calendar/2027/4x6/3-month/03-Starlight-01-03.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/03-Starlight-01-03.jpg"
+            },
+            {
+              "startMonth": 4,
+              "endMonth": 6,
+              "template": "/templates/calendar/2027/4x6/3-month/03-Starlight-04-06.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/03-Starlight-04-06.jpg"
+            },
+            {
+              "startMonth": 7,
+              "endMonth": 9,
+              "template": "/templates/calendar/2027/4x6/3-month/03-Starlight-07-09.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/03-Starlight-07-09.jpg"
+            },
+            {
+              "startMonth": 10,
+              "endMonth": 12,
+              "template": "/templates/calendar/2027/4x6/3-month/03-Starlight-10-12.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/03-Starlight-10-12.jpg"
+            }
+          ]
+        },
+        {
+          "id": "04-Picnic",
+          "name": "프렌치 피크닉",
+          "pages": [
+            {
+              "startMonth": 1,
+              "endMonth": 3,
+              "template": "/templates/calendar/2027/4x6/3-month/04-Picnic-01-03.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/04-Picnic-01-03.jpg"
+            },
+            {
+              "startMonth": 4,
+              "endMonth": 6,
+              "template": "/templates/calendar/2027/4x6/3-month/04-Picnic-04-06.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/04-Picnic-04-06.jpg"
+            },
+            {
+              "startMonth": 7,
+              "endMonth": 9,
+              "template": "/templates/calendar/2027/4x6/3-month/04-Picnic-07-09.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/04-Picnic-07-09.jpg"
+            },
+            {
+              "startMonth": 10,
+              "endMonth": 12,
+              "template": "/templates/calendar/2027/4x6/3-month/04-Picnic-10-12.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/04-Picnic-10-12.jpg"
+            }
+          ]
+        },
+        {
+          "id": "05-Awaiting",
+          "name": "모노크롬",
+          "pages": [
+            {
+              "startMonth": 1,
+              "endMonth": 3,
+              "template": "/templates/calendar/2027/4x6/3-month/05-Awaiting-01-03.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/05-Awaiting-01-03.jpg"
+            },
+            {
+              "startMonth": 4,
+              "endMonth": 6,
+              "template": "/templates/calendar/2027/4x6/3-month/05-Awaiting-04-06.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/05-Awaiting-04-06.jpg"
+            },
+            {
+              "startMonth": 7,
+              "endMonth": 9,
+              "template": "/templates/calendar/2027/4x6/3-month/05-Awaiting-07-09.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/05-Awaiting-07-09.jpg"
+            },
+            {
+              "startMonth": 10,
+              "endMonth": 12,
+              "template": "/templates/calendar/2027/4x6/3-month/05-Awaiting-10-12.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/05-Awaiting-10-12.jpg"
+            }
+          ]
+        },
+        {
+          "id": "06-First-Year",
+          "name": "첫 사계절",
+          "pages": [
+            {
+              "startMonth": 1,
+              "endMonth": 3,
+              "template": "/templates/calendar/2027/4x6/3-month/06-First-Year-01-03.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/06-First-Year-01-03.jpg"
+            },
+            {
+              "startMonth": 4,
+              "endMonth": 6,
+              "template": "/templates/calendar/2027/4x6/3-month/06-First-Year-04-06.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/06-First-Year-04-06.jpg"
+            },
+            {
+              "startMonth": 7,
+              "endMonth": 9,
+              "template": "/templates/calendar/2027/4x6/3-month/06-First-Year-07-09.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/06-First-Year-07-09.jpg"
+            },
+            {
+              "startMonth": 10,
+              "endMonth": 12,
+              "template": "/templates/calendar/2027/4x6/3-month/06-First-Year-10-12.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/06-First-Year-10-12.jpg"
+            }
+          ]
+        },
+        {
+          "id": "07-Riviera",
+          "name": "지중해 여행",
+          "pages": [
+            {
+              "startMonth": 1,
+              "endMonth": 3,
+              "template": "/templates/calendar/2027/4x6/3-month/07-Riviera-01-03.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/07-Riviera-01-03.jpg"
+            },
+            {
+              "startMonth": 4,
+              "endMonth": 6,
+              "template": "/templates/calendar/2027/4x6/3-month/07-Riviera-04-06.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/07-Riviera-04-06.jpg"
+            },
+            {
+              "startMonth": 7,
+              "endMonth": 9,
+              "template": "/templates/calendar/2027/4x6/3-month/07-Riviera-07-09.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/07-Riviera-07-09.jpg"
+            },
+            {
+              "startMonth": 10,
+              "endMonth": 12,
+              "template": "/templates/calendar/2027/4x6/3-month/07-Riviera-10-12.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/07-Riviera-10-12.jpg"
+            }
+          ]
+        },
+        {
+          "id": "08-Ribbon",
+          "name": "핑크 리본",
+          "pages": [
+            {
+              "startMonth": 1,
+              "endMonth": 3,
+              "template": "/templates/calendar/2027/4x6/3-month/08-Ribbon-01-03.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/08-Ribbon-01-03.jpg"
+            },
+            {
+              "startMonth": 4,
+              "endMonth": 6,
+              "template": "/templates/calendar/2027/4x6/3-month/08-Ribbon-04-06.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/08-Ribbon-04-06.jpg"
+            },
+            {
+              "startMonth": 7,
+              "endMonth": 9,
+              "template": "/templates/calendar/2027/4x6/3-month/08-Ribbon-07-09.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/08-Ribbon-07-09.jpg"
+            },
+            {
+              "startMonth": 10,
+              "endMonth": 12,
+              "template": "/templates/calendar/2027/4x6/3-month/08-Ribbon-10-12.json",
+              "preview": "/templates/calendar/2027/4x6/3-month/08-Ribbon-10-12.jpg"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "monthsPerPage": 6,
+      "label": "6개월",
+      "styles": [
+        {
+          "id": "01-Crayon",
+          "name": "크레용",
+          "pages": [
+            {
+              "startMonth": 1,
+              "endMonth": 6,
+              "template": "/templates/calendar/2027/4x6/6-month/01-Crayon-01-06.json",
+              "preview": "/templates/calendar/2027/4x6/6-month/01-Crayon-01-06.jpg"
+            },
+            {
+              "startMonth": 7,
+              "endMonth": 12,
+              "template": "/templates/calendar/2027/4x6/6-month/01-Crayon-07-12.json",
+              "preview": "/templates/calendar/2027/4x6/6-month/01-Crayon-07-12.jpg"
+            }
+          ]
+        },
+        {
+          "id": "02-Woodland",
+          "name": "숲속 수채화",
+          "pages": [
+            {
+              "startMonth": 1,
+              "endMonth": 6,
+              "template": "/templates/calendar/2027/4x6/6-month/02-Woodland-01-06.json",
+              "preview": "/templates/calendar/2027/4x6/6-month/02-Woodland-01-06.jpg"
+            },
+            {
+              "startMonth": 7,
+              "endMonth": 12,
+              "template": "/templates/calendar/2027/4x6/6-month/02-Woodland-07-12.json",
+              "preview": "/templates/calendar/2027/4x6/6-month/02-Woodland-07-12.jpg"
+            }
+          ]
+        },
+        {
+          "id": "03-Starlight",
+          "name": "별빛 여행",
+          "pages": [
+            {
+              "startMonth": 1,
+              "endMonth": 6,
+              "template": "/templates/calendar/2027/4x6/6-month/03-Starlight-01-06.json",
+              "preview": "/templates/calendar/2027/4x6/6-month/03-Starlight-01-06.jpg"
+            },
+            {
+              "startMonth": 7,
+              "endMonth": 12,
+              "template": "/templates/calendar/2027/4x6/6-month/03-Starlight-07-12.json",
+              "preview": "/templates/calendar/2027/4x6/6-month/03-Starlight-07-12.jpg"
+            }
+          ]
+        },
+        {
+          "id": "04-Picnic",
+          "name": "프렌치 피크닉",
+          "pages": [
+            {
+              "startMonth": 1,
+              "endMonth": 6,
+              "template": "/templates/calendar/2027/4x6/6-month/04-Picnic-01-06.json",
+              "preview": "/templates/calendar/2027/4x6/6-month/04-Picnic-01-06.jpg"
+            },
+            {
+              "startMonth": 7,
+              "endMonth": 12,
+              "template": "/templates/calendar/2027/4x6/6-month/04-Picnic-07-12.json",
+              "preview": "/templates/calendar/2027/4x6/6-month/04-Picnic-07-12.jpg"
+            }
+          ]
+        },
+        {
+          "id": "05-Awaiting",
+          "name": "모노크롬",
+          "pages": [
+            {
+              "startMonth": 1,
+              "endMonth": 6,
+              "template": "/templates/calendar/2027/4x6/6-month/05-Awaiting-01-06.json",
+              "preview": "/templates/calendar/2027/4x6/6-month/05-Awaiting-01-06.jpg"
+            },
+            {
+              "startMonth": 7,
+              "endMonth": 12,
+              "template": "/templates/calendar/2027/4x6/6-month/05-Awaiting-07-12.json",
+              "preview": "/templates/calendar/2027/4x6/6-month/05-Awaiting-07-12.jpg"
+            }
+          ]
+        },
+        {
+          "id": "06-First-Year",
+          "name": "첫 사계절",
+          "pages": [
+            {
+              "startMonth": 1,
+              "endMonth": 6,
+              "template": "/templates/calendar/2027/4x6/6-month/06-First-Year-01-06.json",
+              "preview": "/templates/calendar/2027/4x6/6-month/06-First-Year-01-06.jpg"
+            },
+            {
+              "startMonth": 7,
+              "endMonth": 12,
+              "template": "/templates/calendar/2027/4x6/6-month/06-First-Year-07-12.json",
+              "preview": "/templates/calendar/2027/4x6/6-month/06-First-Year-07-12.jpg"
+            }
+          ]
+        },
+        {
+          "id": "07-Riviera",
+          "name": "지중해 여행",
+          "pages": [
+            {
+              "startMonth": 1,
+              "endMonth": 6,
+              "template": "/templates/calendar/2027/4x6/6-month/07-Riviera-01-06.json",
+              "preview": "/templates/calendar/2027/4x6/6-month/07-Riviera-01-06.jpg"
+            },
+            {
+              "startMonth": 7,
+              "endMonth": 12,
+              "template": "/templates/calendar/2027/4x6/6-month/07-Riviera-07-12.json",
+              "preview": "/templates/calendar/2027/4x6/6-month/07-Riviera-07-12.jpg"
+            }
+          ]
+        },
+        {
+          "id": "08-Ribbon",
+          "name": "핑크 리본",
+          "pages": [
+            {
+              "startMonth": 1,
+              "endMonth": 6,
+              "template": "/templates/calendar/2027/4x6/6-month/08-Ribbon-01-06.json",
+              "preview": "/templates/calendar/2027/4x6/6-month/08-Ribbon-01-06.jpg"
+            },
+            {
+              "startMonth": 7,
+              "endMonth": 12,
+              "template": "/templates/calendar/2027/4x6/6-month/08-Ribbon-07-12.json",
+              "preview": "/templates/calendar/2027/4x6/6-month/08-Ribbon-07-12.jpg"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "monthsPerPage": 12,
+      "label": "12개월",
+      "styles": [
+        {
+          "id": "01-Crayon",
+          "name": "크레용",
+          "pages": [
+            {
+              "startMonth": 1,
+              "endMonth": 12,
+              "template": "/templates/calendar/2027/4x6/01-Crayon.json",
+              "preview": "/templates/calendar/2027/4x6/01-Crayon.jpg"
+            }
+          ]
+        },
+        {
+          "id": "02-Woodland",
+          "name": "숲속 수채화",
+          "pages": [
+            {
+              "startMonth": 1,
+              "endMonth": 12,
+              "template": "/templates/calendar/2027/4x6/02-Woodland.json",
+              "preview": "/templates/calendar/2027/4x6/02-Woodland.jpg"
+            }
+          ]
+        },
+        {
+          "id": "03-Starlight",
+          "name": "별빛 여행",
+          "pages": [
+            {
+              "startMonth": 1,
+              "endMonth": 12,
+              "template": "/templates/calendar/2027/4x6/03-Starlight.json",
+              "preview": "/templates/calendar/2027/4x6/03-Starlight.jpg"
+            }
+          ]
+        },
+        {
+          "id": "04-Picnic",
+          "name": "프렌치 피크닉",
+          "pages": [
+            {
+              "startMonth": 1,
+              "endMonth": 12,
+              "template": "/templates/calendar/2027/4x6/04-Picnic.json",
+              "preview": "/templates/calendar/2027/4x6/04-Picnic.jpg"
+            }
+          ]
+        },
+        {
+          "id": "05-Awaiting",
+          "name": "모노크롬",
+          "pages": [
+            {
+              "startMonth": 1,
+              "endMonth": 12,
+              "template": "/templates/calendar/2027/4x6/05-Awaiting.json",
+              "preview": "/templates/calendar/2027/4x6/05-Awaiting.jpg"
+            }
+          ]
+        },
+        {
+          "id": "06-First-Year",
+          "name": "첫 사계절",
+          "pages": [
+            {
+              "startMonth": 1,
+              "endMonth": 12,
+              "template": "/templates/calendar/2027/4x6/06-First-Year.json",
+              "preview": "/templates/calendar/2027/4x6/06-First-Year.jpg"
+            }
+          ]
+        },
+        {
+          "id": "07-Riviera",
+          "name": "지중해 여행",
+          "pages": [
+            {
+              "startMonth": 1,
+              "endMonth": 12,
+              "template": "/templates/calendar/2027/4x6/07-Riviera.json",
+              "preview": "/templates/calendar/2027/4x6/07-Riviera.jpg"
+            }
+          ]
+        },
+        {
+          "id": "08-Ribbon",
+          "name": "핑크 리본",
+          "pages": [
+            {
+              "startMonth": 1,
+              "endMonth": 12,
+              "template": "/templates/calendar/2027/4x6/08-Ribbon.json",
+              "preview": "/templates/calendar/2027/4x6/08-Ribbon.jpg"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

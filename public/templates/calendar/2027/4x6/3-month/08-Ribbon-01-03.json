@@ -1,0 +1,43 @@
+{
+  "id": "calendar-2027-4x6-08-ribbon-01-03",
+  "name": "2027 핑크 리본 1–3월",
+  "canvas": {
+    "width_mm": 101.6,
+    "height_mm": 152.4,
+    "dpi": 600,
+    "bleed_mm": 0,
+    "safe_mm": 2,
+    "background": "#f6dce2"
+  },
+  "overlay": "/templates/calendar/2027/4x6/3-month/08-Ribbon-01-03.png",
+  "slots": [
+    {
+      "id": "s1",
+      "x_mm": 8.4455,
+      "y_mm": 23.749,
+      "w_mm": 34.925,
+      "h_mm": 33.02,
+      "rotation": 0,
+      "mode": "cover"
+    },
+    {
+      "id": "s2",
+      "x_mm": 58.2295,
+      "y_mm": 64.643,
+      "w_mm": 34.925,
+      "h_mm": 33.02,
+      "rotation": 0,
+      "mode": "cover"
+    },
+    {
+      "id": "s3",
+      "x_mm": 8.4455,
+      "y_mm": 105.537,
+      "w_mm": 34.925,
+      "h_mm": 33.02,
+      "rotation": 0,
+      "mode": "cover"
+    }
+  ],
+  "texts": []
+}

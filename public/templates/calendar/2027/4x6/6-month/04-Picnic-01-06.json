@@ -1,0 +1,43 @@
+{
+  "id": "calendar-2027-4x6-04-picnic-01-06",
+  "name": "2027 프렌치 피크닉 1–6월",
+  "canvas": {
+    "width_mm": 101.6,
+    "height_mm": 152.4,
+    "dpi": 600,
+    "bleed_mm": 0,
+    "safe_mm": 2,
+    "background": "#f3dfc4"
+  },
+  "overlay": "/templates/calendar/2027/4x6/6-month/04-Picnic-01-06.png",
+  "slots": [
+    {
+      "id": "s1",
+      "x_mm": 7.3025,
+      "y_mm": 20.32,
+      "w_mm": 26.797,
+      "h_mm": 24.892,
+      "rotation": 0,
+      "mode": "cover"
+    },
+    {
+      "id": "s2",
+      "x_mm": 37.4015,
+      "y_mm": 20.32,
+      "w_mm": 26.797,
+      "h_mm": 24.892,
+      "rotation": 0,
+      "mode": "cover"
+    },
+    {
+      "id": "s3",
+      "x_mm": 67.5005,
+      "y_mm": 20.32,
+      "w_mm": 26.797,
+      "h_mm": 24.892,
+      "rotation": 0,
+      "mode": "cover"
+    }
+  ],
+  "texts": []
+}

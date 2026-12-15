@@ -1,0 +1,43 @@
+{
+  "id": "calendar-2027-4x6-08-ribbon-01-06",
+  "name": "2027 핑크 리본 1–6월",
+  "canvas": {
+    "width_mm": 101.6,
+    "height_mm": 152.4,
+    "dpi": 600,
+    "bleed_mm": 0,
+    "safe_mm": 2,
+    "background": "#f6dce2"
+  },
+  "overlay": "/templates/calendar/2027/4x6/6-month/08-Ribbon-01-06.png",
+  "slots": [
+    {
+      "id": "s1",
+      "x_mm": 8.0645,
+      "y_mm": 20.32,
+      "w_mm": 25.273,
+      "h_mm": 24.892,
+      "rotation": 0,
+      "mode": "cover"
+    },
+    {
+      "id": "s2",
+      "x_mm": 38.1635,
+      "y_mm": 20.32,
+      "w_mm": 25.273,
+      "h_mm": 24.892,
+      "rotation": 0,
+      "mode": "cover"
+    },
+    {
+      "id": "s3",
+      "x_mm": 68.2625,
+      "y_mm": 20.32,
+      "w_mm": 25.273,
+      "h_mm": 24.892,
+      "rotation": 0,
+      "mode": "cover"
+    }
+  ],
+  "texts": []
+}
