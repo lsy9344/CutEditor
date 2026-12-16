@@ -3,7 +3,8 @@ import type { EditorLayout } from "../types/editorLayout.ts";
 // 달력 카탈로그: 이미 읽은 catalog·달력 장 JSON만 받는 순수 모듈입니다(스펙 '새 모듈: 달력 카탈로그').
 // 파일을 불러오는 일은 앱이 하고, 테스트는 public/의 실제 파일을 그대로 넘깁니다.
 
-type CatalogPageJson = { startMonth: number; endMonth: number; template: string; preview: string };
+// startYear는 catalog 연도가 아닌 해에 시작하는 장(2026년 12월 시작)에만 적습니다.
+type CatalogPageJson = { startYear?: number; startMonth: number; endMonth: number; template: string; preview: string };
 type CatalogStyleJson = { id: string; name: string; pages: CatalogPageJson[] };
 type CatalogCategoryJson = { monthsPerPage: number; label: string; styles: CatalogStyleJson[] };
 type CatalogJson = { year: number; categories: CatalogCategoryJson[] };
@@ -17,6 +18,7 @@ type PageJson = {
 // 달력 장 하나. 디자인·개월 수·월 범위로 정해집니다.
 export type CalendarPage = {
   id: string;
+  // 시작 연도. 해를 넘기는 장(12–2월)은 시작한 해입니다.
   year: number;
   monthsPerPage: number;
   designId: string;
@@ -44,11 +46,20 @@ const padMonth = (month: number): string => String(month).padStart(2, "0");
 const makeCalendarPageId = ({ year, monthsPerPage, designId, startMonth }: { year: number; monthsPerPage: number; designId: string; startMonth: number }): string =>
   `calendar-${year}-${CALENDAR_SIZE}-${monthsPerPage}m-${designId}-${padMonth(startMonth)}`;
 
+// 장 하나가 덮는 달 수. 끝 월이 시작 월보다 작으면 다음 해로 넘어간 장입니다(12–2월 = 3개월).
+const countPageMonths = ({ startMonth, endMonth }: { startMonth: number; endMonth: number }): number =>
+  ((endMonth - startMonth + 12) % 12) + 1;
+
+// 날짜순: 시작 연도, 그다음 시작월.
+const compareCalendarPages = (a: { year: number; startMonth: number }, b: { year: number; startMonth: number }): number =>
+  a.year - b.year || a.startMonth - b.startMonth;
+
 export type CalendarDesign = { id: string; name: string; pages: CalendarPage[] };
 
 export type CalendarMonthsOption = { monthsPerPage: number; label: string; designs: CalendarDesign[] };
 
 // 고르기 목록: 개월 수를 catalog 순서대로 돌려줍니다. 디자인이 없는 개월 수는 뺍니다.
+// 디자인의 장은 날짜순입니다(월 범위 버튼 순서).
 export const getCalendarPicker = (catalog: unknown): CalendarMonthsOption[] => {
   const { year, categories } = catalog as CatalogJson;
 
@@ -59,34 +70,41 @@ export const getCalendarPicker = (catalog: unknown): CalendarMonthsOption[] => {
       designs: category.styles.map((style) => ({
         id: style.id,
         name: style.name,
-        pages: style.pages.map((page) => ({
-          id: makeCalendarPageId({ year, monthsPerPage: category.monthsPerPage, designId: style.id, startMonth: page.startMonth }),
-          year,
-          monthsPerPage: category.monthsPerPage,
-          designId: style.id,
-          designName: style.name,
-          startMonth: page.startMonth,
-          endMonth: page.endMonth,
-          templatePath: page.template,
-          previewPath: page.preview,
-          thumbnailPath: toCalendarThumbnailPath(page.preview),
-        })),
+        pages: style.pages
+          .map((page) => {
+            const startYear = page.startYear ?? year;
+            return {
+              id: makeCalendarPageId({ year: startYear, monthsPerPage: category.monthsPerPage, designId: style.id, startMonth: page.startMonth }),
+              year: startYear,
+              monthsPerPage: category.monthsPerPage,
+              designId: style.id,
+              designName: style.name,
+              startMonth: page.startMonth,
+              endMonth: page.endMonth,
+              templatePath: page.template,
+              previewPath: page.preview,
+              thumbnailPath: toCalendarThumbnailPath(page.preview),
+            };
+          })
+          .sort(compareCalendarPages),
       })),
     }))
     .filter((option) => option.designs.length > 0);
 };
 
-// 디자인 카드를 누르면 열릴 장: 가장 이른 달에서 시작하는 장입니다.
+// 디자인 카드를 누르면 열릴 장: 가장 이른 달에서 시작하는 장입니다(12월 시작 장이 있으면 그 장).
 export const getFirstCalendarPage = (design: CalendarDesign): CalendarPage =>
-  design.pages.reduce((first, page) => (page.startMonth < first.startMonth ? page : first));
+  design.pages.reduce((first, page) => (compareCalendarPages(page, first) < 0 ? page : first));
 
-// 월 범위 버튼 이름: "4–6월"
+// 월 범위 버튼 이름: "4–6월", 해를 넘기면 "12–2월"
 export const getCalendarMonthRangeLabel = (page: CalendarPage): string => `${page.startMonth}–${page.endMonth}월`;
 
-// 이름표: 사람용 이름("3개월 4–6월")과 파일 이름 조각("3개월_4-6월"). 장이 하나뿐인 12개월은 월 범위를 붙이지 않습니다.
+// 이름표: 사람용 이름("3개월 4–6월")과 파일 이름 조각("3개월_4-6월").
+// 1–12월 한 해 전체인 12개월 장은 월 범위를 붙이지 않고, 12월에 시작하는 12개월 장은 "12개월 12–11월"입니다.
 export const getCalendarPageNames = (page: CalendarPage): { label: string; fileNamePart: string } => {
   const monthsLabel = `${page.monthsPerPage}개월`;
-  if (page.monthsPerPage === 12) return { label: monthsLabel, fileNamePart: monthsLabel };
+  const isWholeYear = page.monthsPerPage === 12 && page.startMonth === 1;
+  if (isWholeYear) return { label: monthsLabel, fileNamePart: monthsLabel };
 
   return {
     label: `${monthsLabel} ${getCalendarMonthRangeLabel(page)}`,
@@ -179,16 +197,20 @@ const findPageJsonProblems = (pageJson: unknown, where: string): string[] => {
   return problems;
 };
 
-// 디자인 안의 장들이 1월부터 12월까지 빈틈과 겹침 없이 이어지는지 봅니다.
-const findMonthCoverageProblems = (ranges: { startMonth: number; endMonth: number }[], where: string): string[] => {
+// 디자인 안에서 같은 해에 시작하는 장끼리 달이 겹치지 않는지 봅니다. 해를 넘기는 12월 시작 장은 다음 해 장과 겹쳐도 되고,
+// 한 해를 다 채우지 않아도 됩니다(받은 장만 있는 계절 디자인).
+const findMonthOverlapProblems = (ranges: { year: number; startMonth: number; endMonth: number }[], where: string): string[] => {
   const problems: string[] = [];
+  let currentYear: number | null = null;
   let nextMonth = 1;
-  for (const { startMonth, endMonth } of [...ranges].sort((a, b) => a.startMonth - b.startMonth)) {
-    if (startMonth > nextMonth) problems.push(`${where}: ${nextMonth}–${startMonth - 1}월이 빈 채로 남아요.`);
-    if (startMonth < nextMonth) problems.push(`${where}: ${startMonth}–${endMonth}월이 앞 장과 겹쳐요.`);
-    nextMonth = Math.max(nextMonth, endMonth + 1);
+  for (const range of [...ranges].sort(compareCalendarPages)) {
+    if (range.year !== currentYear) {
+      currentYear = range.year;
+      nextMonth = 1;
+    }
+    if (range.startMonth < nextMonth) problems.push(`${where}: ${range.startMonth}–${range.endMonth}월이 앞 장과 겹쳐요.`);
+    nextMonth = Math.max(nextMonth, range.startMonth + countPageMonths(range));
   }
-  if (nextMonth <= 12) problems.push(`${where}: ${nextMonth}–12월이 빈 채로 남아요.`);
   return problems;
 };
 
@@ -224,7 +246,7 @@ export const findCalendarProblems = ({
       }
       const { id: designId, pages } = style as { id: string; pages: unknown[] };
       const designWhere = `${monthsPerPage}개월 ${designId}`;
-      const validRanges: { startMonth: number; endMonth: number }[] = [];
+      const validRanges: { year: number; startMonth: number; endMonth: number }[] = [];
 
       pages.forEach((page, pageIndex) => {
         const pageWhere = `${designWhere} 장 ${pageIndex + 1}`;
@@ -233,13 +255,16 @@ export const findCalendarProblems = ({
           problems.push(...pageMissing);
           return;
         }
-        const { startMonth, endMonth, template } = page as CatalogPageJson;
-        validRanges.push({ startMonth, endMonth });
+        const { startYear, startMonth, endMonth, template } = page as CatalogPageJson;
+        if (startYear !== undefined && typeof startYear !== "number") problems.push(`${pageWhere}: 필드 startYear의 형식이 달라요.`);
+        const pageYear = typeof startYear === "number" ? startYear : year;
+        validRanges.push({ year: pageYear, startMonth, endMonth });
 
-        if (endMonth - startMonth + 1 !== monthsPerPage) problems.push(`${pageWhere}: ${startMonth}–${endMonth}월이 개월 수와 맞지 않아요.`);
-        if (startMonth < 1 || endMonth > 12) problems.push(`${pageWhere}: ${startMonth}–${endMonth}월이 1–12월 밖이에요.`);
+        if (countPageMonths({ startMonth, endMonth }) !== monthsPerPage) problems.push(`${pageWhere}: ${startMonth}–${endMonth}월이 개월 수와 맞지 않아요.`);
+        const isMonthInYear = (month: number): boolean => month >= 1 && month <= 12;
+        if (!isMonthInYear(startMonth) || !isMonthInYear(endMonth)) problems.push(`${pageWhere}: ${startMonth}–${endMonth}월이 1–12월 밖이에요.`);
 
-        const pageId = makeCalendarPageId({ year, monthsPerPage, designId, startMonth });
+        const pageId = makeCalendarPageId({ year: pageYear, monthsPerPage, designId, startMonth });
         if (seenPageIds.has(pageId)) problems.push(`${pageWhere}: 장 id가 겹쳐요(${pageId}).`);
         seenPageIds.add(pageId);
 
@@ -250,7 +275,7 @@ export const findCalendarProblems = ({
         problems.push(...findPageJsonProblems(pageJsonByTemplate[template], template));
       });
 
-      problems.push(...findMonthCoverageProblems(validRanges, designWhere));
+      problems.push(...findMonthOverlapProblems(validRanges, designWhere));
     });
   });
   return problems;

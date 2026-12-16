@@ -170,7 +170,7 @@ export const SidebarLeft: React.FC<SidebarLeftProps> = ({
     // 다시 열면 지금 고른 달력 장의 개월 수, 디자인, 월 범위가 골라진 채로 보입니다.
     const activeMonthsPerPage = chosenMonthsPerPage ?? selectedCalendarPage?.monthsPerPage ?? null;
     const activeMonthsOption = calendarPicker?.find((option) => option.monthsPerPage === activeMonthsPerPage) ?? null;
-    // 월 범위 버튼은 지금 디자인의 장들입니다. 장이 하나뿐인 12개월에는 없습니다.
+    // 월 범위 버튼은 지금 디자인의 장들(날짜순, 12월 시작 장이 맨 앞)입니다. 장이 하나뿐인 디자인에는 없습니다.
     const selectedDesign = activeMonthsOption?.monthsPerPage === selectedCalendarPage?.monthsPerPage
       ? activeMonthsOption?.designs.find((design) => design.id === selectedCalendarPage?.designId) ?? null
       : null;
@@ -217,7 +217,7 @@ export const SidebarLeft: React.FC<SidebarLeftProps> = ({
 
           {monthRangePages.length > 0 && (
             // 카드 위에 둡니다(결정 Q14). 휴대폰에서 카드 목록을 내리지 않아도 보입니다.
-            // 좁은 패널에서 "10–12월"이 접히지 않게 2열로 둡니다(3개월 2×2, 6개월 1×2).
+            // 좁은 패널에서 "10–12월"이 접히지 않게 2열로 둡니다(3개월 5개는 3줄, 6개월 3개는 2줄, 12개월 2개는 1줄).
             <div role="group" aria-label="월 범위" style={{ flexShrink: 0, display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "8px", marginBottom: "16px" }}>
               {monthRangePages.map((page) => {
                 const isCurrentPage = selectedCalendarPage?.id === page.id;

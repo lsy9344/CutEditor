@@ -1,0 +1,43 @@
+{
+  "id": "calendar-2026-12-6m-07-riviera",
+  "name": "지중해 여행 · 2026.12 – 2027.05",
+  "canvas": {
+    "width_mm": 101.6,
+    "height_mm": 152.4,
+    "dpi": 600,
+    "bleed_mm": 0,
+    "safe_mm": 2,
+    "background": "#cce7f5"
+  },
+  "overlay": "/templates/calendar/winter-2026-2027/4x6/2026-12/6-month/07-Riviera.png",
+  "slots": [
+    {
+      "id": "s1",
+      "x_mm": 7.3025,
+      "y_mm": 20.32,
+      "w_mm": 26.797,
+      "h_mm": 24.892,
+      "rotation": 0,
+      "mode": "cover"
+    },
+    {
+      "id": "s2",
+      "x_mm": 37.4015,
+      "y_mm": 20.32,
+      "w_mm": 26.797,
+      "h_mm": 24.892,
+      "rotation": 0,
+      "mode": "cover"
+    },
+    {
+      "id": "s3",
+      "x_mm": 67.5005,
+      "y_mm": 20.32,
+      "w_mm": 26.797,
+      "h_mm": 24.892,
+      "rotation": 0,
+      "mode": "cover"
+    }
+  ],
+  "texts": []
+}

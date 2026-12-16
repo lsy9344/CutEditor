@@ -1,0 +1,70 @@
+{
+  "id": "calendar-2026-12-12m-06-first-year",
+  "name": "첫 사계절 · 2026.12 – 2027.11",
+  "canvas": {
+    "width_mm": 101.6,
+    "height_mm": 152.4,
+    "dpi": 600,
+    "bleed_mm": 0,
+    "safe_mm": 2,
+    "background": "#edddc7"
+  },
+  "overlay": "/templates/calendar/winter-2026-2027/4x6/2026-12/12-month/06-First-Year.png",
+  "slots": [
+    {
+      "id": "s1",
+      "x_mm": 5.6727,
+      "y_mm": 27.8553,
+      "w_mm": 26.7123,
+      "h_mm": 28.3633,
+      "rotation": 0,
+      "mode": "cover"
+    },
+    {
+      "id": "s2",
+      "x_mm": 37.1687,
+      "y_mm": 25.273,
+      "w_mm": 27.2627,
+      "h_mm": 33.7397,
+      "rotation": 0,
+      "mode": "cover"
+    },
+    {
+      "id": "s3",
+      "x_mm": 68.8763,
+      "y_mm": 28.194,
+      "w_mm": 27.3897,
+      "h_mm": 27.6437,
+      "rotation": 0,
+      "mode": "cover"
+    },
+    {
+      "id": "s4",
+      "x_mm": 75.057,
+      "y_mm": 60.96,
+      "w_mm": 20.066,
+      "h_mm": 20.0237,
+      "rotation": 0,
+      "mode": "cover"
+    },
+    {
+      "id": "s5",
+      "x_mm": 6.096,
+      "y_mm": 84.201,
+      "w_mm": 20.6163,
+      "h_mm": 18.669,
+      "rotation": 0,
+      "mode": "cover"
+    },
+    {
+      "id": "s6",
+      "x_mm": 74.549,
+      "y_mm": 104.7327,
+      "w_mm": 20.8703,
+      "h_mm": 19.0077,
+      "rotation": 0,
+      "mode": "cover"
+    }
+  ],
+  "texts": []
+}
