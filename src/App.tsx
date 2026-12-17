@@ -92,6 +92,7 @@ import { getCutoutNotFoundMessage, getCutoutSubject, getPickChanges, getStartTar
 import { getPhotoEditSections, PHOTO_EDIT_FEATURES } from './photo/photoEditFeatures'
 import type { EditorMenu } from './ui/editorMenu'
 import { getMenuAfterSelect, getSelectedMenu } from './ui/editorMenu'
+import { getMenuOpenPath, markUsage } from './utils/usageTracking'
 import type { TutorialCardTarget, TutorialMenuTarget, TutorialScreen, TutorialTarget } from './ui/tutorialSteps'
 import { getNextTutorialStep, getTutorialSteps, isTutorialCardTarget } from './ui/tutorialSteps'
 import { getInlineStatusView, getNoticeView, splitPhotosByLayout } from './state/appNotice'
@@ -873,6 +874,10 @@ function App() {
   const [layoutMedia, setLayoutMedia] = useState<LayoutMediaMatches>(readLayoutMediaMatches);
   const [mobilePanel, setMobilePanel] = useState<EditorMenu | null>(null);
   const [desktopPanel, setDesktopPanel] = useState<EditorMenu | null>(null);
+  // 손님이 메뉴 버튼으로 패널을 열 때만 셉니다(닫을 때와 캔버스에서 고른 대상으로 패널이 바뀔 때는 빼고).
+  const markMenuOpen = (panel: EditorMenu, openPanel: EditorMenu | null) => {
+    if (openPanel !== panel) markUsage(getMenuOpenPath(panel));
+  };
   // 달력 메뉴를 처음 열 때 catalog를 받습니다. 받는 중에 패널을 닫으면 다음에 열 때 다시 받습니다.
   // 실패하면 패널에 안내와 [다시 불러오기]를 보입니다.
   const isCalendarMenuOpen = desktopPanel === 'calendar' || mobilePanel === 'calendar';
@@ -1206,6 +1211,8 @@ function App() {
   // 사진은 판단 결과의 처리 방식을 따릅니다. 같은 번호 칸을 남기거나(프레임이 낄 때) 모두 비웁니다(달력끼리). 글씨·스티커는 남깁니다.
   const applyLayoutChange = (target: LayoutTarget, photoHandling: PhotoHandling) => {
     if (isCutoutLocked()) return;
+    if (target.kind === 'calendar') markUsage('/f/calendar');
+    else markUsage('/f/frames');
     calendarPageRequest.cancel();
     // 확인창 안내의 장수와 같은 계산입니다.
     const { kept: nextUserImages } = splitPhotosByLayout({
@@ -1496,6 +1503,7 @@ function App() {
   }
 
   const handlePhotoEditsChange = (imageId: string, edits: PhotoEdits) => {
+    markUsage('/f/adjust'); // 분위기·밝기 등 보정 버튼에서만 부릅니다
     setEditorState((previous) => ({
       ...previous,
       userImages: previous.userImages.map((image) => (image.id === imageId ? { ...image, edits } : image)),
@@ -1533,6 +1541,7 @@ function App() {
 
   // 완성 획을 최신 문서에 덧붙입니다(SP-4).
   const handlePhotoEraseStrokeAdd = (imageId: string, stroke: BrushStroke) => {
+    markUsage('/f/erase');
     setEditorState((previous) => ({ ...previous, userImages: appendEraseStroke(previous.userImages, imageId, stroke) }));
   };
 
@@ -1640,6 +1649,7 @@ function App() {
     x: number;
     y: number;
   }) => {
+    markUsage('/f/text');
     const newText: CanvasText = {
       id: `text-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
       ...textData,
@@ -1785,6 +1795,7 @@ function App() {
   }
 
   const handleStickerInsert = async (src: string) => {
+    markUsage('/f/sticker');
     const dimensions = await loadStickerDimensions(src, {
       fallbackWidth: DEFAULT_STICKER_WIDTH,
       fallbackHeight: DEFAULT_STICKER_HEIGHT,
@@ -1917,6 +1928,7 @@ function App() {
       };
       flushHistory(); // 붙이기 직전에 기록 경계를 닫음
       setStickers((previous) => [...previous, newSticker]);
+      markUsage('/done/cutout');
       pendingUrl = null; // 문서로 넘김. 이제 'URL 해제' effect가 맡음
       selectInsertedSticker(newSticker.id);
       setCutoutWorkingCanvas(newSticker.id, workingCanvas);
@@ -1938,6 +1950,7 @@ function App() {
     const image = editorState.userImages.find((userImage) => userImage.id === imageId);
     if (!image) return;
     endCutoutPickMode(); // 새 만들기는 열린 고르기를 끝냄
+    markUsage('/f/cutout');
     const target = getStartTarget(subject);
     cutoutRunRef.current += 1;
     const runId = cutoutRunRef.current;
@@ -1975,6 +1988,7 @@ function App() {
       // 붙이기 직전에 기록 경계를 닫음. 앞의 변경과 묶이지 않고 누끼만 한 단계가 됨
       flushHistory();
       setStickers((previous) => [...previous, newSticker]);
+      markUsage('/done/cutout');
       pendingUrl = null; // 문서로 넘김. 이제 'URL 해제' effect가 맡음
       selectInsertedSticker(newSticker.id);
       setCutoutWorkingCanvas(newSticker.id, workingCanvas);
@@ -2256,6 +2270,7 @@ function App() {
     exportInFlightRef.current = true;
 
     try {
+      markUsage('/save/start');
       setIsExportInFlight(true);
       setLockedMobileLayout(isMobileLayoutAtSave); // 위치 창을 열기 전에 고정합니다. 풀기는 아래 finally 한 곳입니다
       setInlineStatus(null);
@@ -2311,6 +2326,7 @@ function App() {
       }
       if (result.kind === 'photos-failed') {
         // 기다려도 풀리지 않는 사진 실패입니다. 고른 경로·이름·핸들은 남기고 저장 전에 막을 때와 같은 사진 실패 안내를 보입니다.
+        markUsage('/save/failed');
         retrySaveRef.current = result.retry;
         setNotice(null);
         setInlineStatus({ kind: 'save-blocked', message: PHOTO_FAILED_SAVE_MESSAGE });
@@ -2319,6 +2335,7 @@ function App() {
       if (result.kind === 'failed' && isFontLoadFailed) {
         // 렌더·쓰기 전에 멈췄습니다. 고른 경로·이름·핸들은 남겨 다시 저장할 때 씁니다.
         console.warn('글씨체 받기 실패', result.error);
+        markUsage('/save/failed');
         retrySaveRef.current = result.retry;
         setNotice(null);
         setInlineStatus({ kind: 'save-blocked', message: FONT_LOAD_FAILED_MESSAGE });
@@ -2326,6 +2343,7 @@ function App() {
       }
       if (result.kind === 'failed') {
         console.error('사진 저장 실패', result.error);
+        markUsage('/save/failed');
         retrySaveRef.current = result.retry;
         setNotice({ kind: 'save-failed', hasPickedFile: result.retry.fileHandle !== null, isWaitingForPhotos: false });
         return;
@@ -2340,9 +2358,11 @@ function App() {
         setNotice(null);
         return;
       }
+      markUsage('/save/done');
       setNotice({ kind: 'save-done', location: result.location, missingStickerCount });
     } catch (error) {
       console.error('사진 저장 실패', error);
+      markUsage('/save/failed');
       // 예상 밖 오류에도 남은 핸들은 지우지 않습니다. 다시 저장하기가 같은 파일에 씁니다.
       setNotice({ kind: 'save-failed', hasPickedFile: Boolean(retrySaveRef.current?.fileHandle), isWaitingForPhotos: false });
     } finally {
@@ -2427,6 +2447,7 @@ function App() {
       const nav = navigator as unknown as { canShare?: (data: { files: File[] }) => boolean; share?: (data: { files: File[]; title: string }) => Promise<void> };
       if (canShareExportFile(file) && 'share' in navigator) {
         await nav.share?.({ files: [file], title: '우리 사진' });
+        if (!isStickerExportPreview) markUsage('/save/done'); // 스티커만 저장은 세지 않습니다
         // 공유 완료 후 오버레이 닫기
         handleCloseExportOverlay();
         return;
@@ -2458,6 +2479,7 @@ function App() {
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
+      if (!isStickerExportPreview) markUsage('/save/done');
       return;
     } catch {
       console.warn('모바일 다운로드 폴백 실패');
@@ -2692,10 +2714,13 @@ function App() {
 
   const handleTutorialNext = () => {
     if (tutorialStep === null) return;
-    setTutorialStep(getNextTutorialStep({ step: tutorialStep, stepCount: TUTORIAL_STEPS.length }));
+    const nextStep = getNextTutorialStep({ step: tutorialStep, stepCount: TUTORIAL_STEPS.length });
+    if (nextStep === null) markUsage('/tutorial/done');
+    setTutorialStep(nextStep);
   };
 
   const handleTutorialSkip = () => {
+    markUsage('/tutorial/skip');
     setTutorialStep(null);
   };
 
@@ -2905,7 +2930,10 @@ function App() {
         {!isMobileEditor && (
           <DesktopNavigationRail
             activePanel={desktopPanel}
-            onTogglePanel={(panel) => setDesktopPanel((current) => current === panel ? null : panel)}
+            onTogglePanel={(panel) => {
+              markMenuOpen(panel, desktopPanel);
+              setDesktopPanel((current) => current === panel ? null : panel);
+            }}
             onExport={handleSaveRequest}
             onOpenTutorial={handleTutorialOpen}
             isSaveDisabled={!selectedLayout || isExportInFlight}
@@ -2976,6 +3004,7 @@ function App() {
                 style={mobileMenuButtonStyle}
                 onClick={(event) => {
                   mobileSheetOpenerRef.current = event.currentTarget;
+                  markMenuOpen('frames', mobilePanel);
                   setMobilePanel((prev) => prev === 'frames' ? null : 'frames');
                 }}
               >
@@ -2988,6 +3017,7 @@ function App() {
                 style={mobileMenuButtonStyle}
                 onClick={(event) => {
                   mobileSheetOpenerRef.current = event.currentTarget;
+                  markMenuOpen('calendar', mobilePanel);
                   setMobilePanel((prev) => prev === 'calendar' ? null : 'calendar');
                 }}
               >
@@ -3000,6 +3030,7 @@ function App() {
                 style={mobileMenuButtonStyle}
                 onClick={(event) => {
                   mobileSheetOpenerRef.current = event.currentTarget;
+                  markMenuOpen('text', mobilePanel);
                   setMobilePanel((prev) => prev === 'text' ? null : 'text');
                 }}
               >
@@ -3012,6 +3043,7 @@ function App() {
                 style={mobileMenuButtonStyle}
                 onClick={(event) => {
                   mobileSheetOpenerRef.current = event.currentTarget;
+                  markMenuOpen('sticker', mobilePanel);
                   setMobilePanel((prev) => prev === 'sticker' ? null : 'sticker');
                 }}
               >
@@ -3026,6 +3058,7 @@ function App() {
                   aria-label={CUTOUT_COPY.sectionTitle}
                   onClick={(event) => {
                     mobileSheetOpenerRef.current = event.currentTarget;
+                    markMenuOpen('cutout', mobilePanel);
                     setMobilePanel((prev) => prev === 'cutout' ? null : 'cutout');
                   }}
                 >
