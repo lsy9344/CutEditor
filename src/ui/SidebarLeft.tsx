@@ -177,7 +177,7 @@ export const SidebarLeft: React.FC<SidebarLeftProps> = ({
     const monthRangePages = selectedDesign && selectedDesign.pages.length > 1 ? selectedDesign.pages : [];
 
     return (
-      <aside className="linear-card" style={{ display: 'flex', flexDirection: 'column', gap: '24px', height: '100%', overflow: 'hidden' }}>
+      <aside className="linear-card" data-analytics-area="틀 고르기 패널" style={{ display: 'flex', flexDirection: 'column', gap: '24px', height: '100%', overflow: 'hidden' }}>
         {panelHeader}
 
         <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
@@ -293,7 +293,7 @@ export const SidebarLeft: React.FC<SidebarLeftProps> = ({
   }
 
   return (
-    <aside className="linear-card" style={{ display: 'flex', flexDirection: 'column', gap: '24px', height: '100%', overflow: 'hidden' }}>
+    <aside className="linear-card" data-analytics-area="틀 고르기 패널" style={{ display: 'flex', flexDirection: 'column', gap: '24px', height: '100%', overflow: 'hidden' }}>
       {panelHeader}
 
       <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>

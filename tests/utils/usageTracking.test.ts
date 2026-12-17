@@ -2,7 +2,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { USAGE_PATHS, createUsageTracker, getMenuOpenPath } from "../../src/utils/usageTracking.ts";
+import {
+  USAGE_EVENT_NAMES,
+  USAGE_PATHS,
+  createThrottle,
+  createUsageTracker,
+  getAnalyticsScreen,
+  getMenuOpenPath,
+  getSafeImageFileType,
+  getStickerAnalyticsId,
+  getVercelUsagePath,
+} from "../../src/utils/usageTracking.ts";
 import type { UsagePath } from "../../src/utils/usageTracking.ts";
 
 test("같은 방문에서 같은 기능은 한 번만 보낸다", () => {
@@ -41,22 +51,79 @@ test("메뉴 열기 경로는 메뉴 이름을 그대로 쓴다", () => {
   assert.equal(getMenuOpenPath("cutout"), "/open/cutout");
 });
 
-test("App은 모든 기록 경로를 실제 기능 자리에서 보낸다", () => {
-  const appSource = readFileSync("src/App.tsx", "utf8");
-  const openPaths = USAGE_PATHS.filter((path) => path.startsWith("/open/"));
-  const actionPaths = USAGE_PATHS.filter((path) => !path.startsWith("/open/"));
-
-  for (const path of actionPaths) {
-    assert.match(appSource, new RegExp(`markUsage\\('${path}'\\)`), path);
+test("Vercel 경로는 모두 GA 이벤트에서 나온다(경로 이름은 그대로)", () => {
+  const producedPaths = new Set<string>();
+  for (const eventName of USAGE_EVENT_NAMES) {
+    for (const params of [{}, { layout_kind: "calendar" }, { layout_kind: "frame" }]) {
+      const path = getVercelUsagePath(eventName, params);
+      if (path) producedPaths.add(path);
+    }
+    if (eventName === "menu_open") {
+      for (const menu of ["frames", "calendar", "text", "sticker", "cutout"]) {
+        producedPaths.add(getVercelUsagePath(eventName, { menu }) ?? "");
+      }
+    }
   }
-  // 메뉴 열기는 메뉴 이름으로 경로를 만든다(데스크톱 레일·휴대폰 툴바).
-  assert.equal(openPaths.length, 5);
-  assert.match(appSource, /markUsage\(getMenuOpenPath\(panel\)\)/);
-  assert.match(appSource, /markMenuOpen\(panel, desktopPanel\)/);
+  assert.deepEqual([...producedPaths].filter((path) => path !== "/open/undefined").sort(), [...USAGE_PATHS].sort());
+  assert.equal(getVercelUsagePath("layout_select", { layout_kind: "calendar" }), "/f/calendar");
+  assert.equal(getVercelUsagePath("layout_select", { layout_kind: "frame" }), "/f/frames");
+  assert.equal(getVercelUsagePath("cutout_regenerate", {}), null); // 다듬기는 Vercel에서 세지 않는다
+});
+
+test("App은 모든 GA 이벤트를 실제 기능 자리에서 보낸다", () => {
+  const appSource = readFileSync("src/App.tsx", "utf8");
+  // 한 줄에서 둘 중 하나를 고르는 호출
+  const branchCalls: Record<string, string> = {
+    tutorial_complete: "trackUsage(nextStep === null ? 'tutorial_complete' : 'tutorial_next'",
+    tutorial_next: "trackUsage(nextStep === null ? 'tutorial_complete' : 'tutorial_next'",
+    cutout_failed: "trackUsage(message === CUTOUT_COPY.loadFailed ? 'cutout_failed' : 'cutout_not_found'",
+  };
+  for (const eventName of USAGE_EVENT_NAMES) {
+    const branchCall = branchCalls[eventName];
+    if (branchCall) assert.ok(appSource.includes(branchCall), eventName);
+    else assert.match(appSource, new RegExp(`trackUsage(?:Throttled)?\\(\\s*'${eventName}'`), eventName);
+  }
+  assert.doesNotMatch(appSource, /markUsage|markMenuOpen/); // 옛 기록 호출은 남기지 않는다
+  assert.match(appSource, /trackMenuOpen\(panel, desktopPanel, 'rail'\)/);
   for (const menu of ["frames", "calendar", "text", "sticker", "cutout"]) {
-    assert.match(appSource, new RegExp(`markMenuOpen\\('${menu}', mobilePanel\\)`), menu);
+    assert.match(appSource, new RegExp(`trackMenuOpen\\('${menu}', mobilePanel, 'toolbar'\\)`), menu);
   }
   // 휴대폰 저장(공유·다운로드)은 스티커만 저장할 때 세지 않는다.
-  const mobileSaveDoneCount = appSource.split("if (!isStickerExportPreview) markUsage('/save/done')").length - 1;
-  assert.equal(mobileSaveDoneCount, 2);
+  assert.equal(appSource.split("if (!isStickerExportPreview) trackSaveDone(").length - 1, 2);
+  // 글 내용은 보내지 않는다(글자 수만).
+  assert.doesNotMatch(appSource, /trackUsage\([^;]*textData\.text(?![A-Za-z.])/);
+});
+
+test("같은 열쇠의 잇단 편집은 정한 시간에 한 번만 센다", () => {
+  let currentTime = 0;
+  const shouldSend = createThrottle(3000, () => currentTime);
+  assert.equal(shouldSend("text_move"), true);
+  currentTime = 1000;
+  assert.equal(shouldSend("text_move"), false);
+  assert.equal(shouldSend("sticker_edit"), true);
+  currentTime = 3000;
+  assert.equal(shouldSend("text_move"), true);
+});
+
+test("스티커는 파일 이름과 묶음만 보내고 사진에서 만든 것은 custom으로 보낸다", () => {
+  assert.deepEqual(getStickerAnalyticsId("/stickers/basic/heart%20red.png?v=2"), { sticker_id: "heart red", sticker_group: "basic" });
+  assert.deepEqual(getStickerAnalyticsId("blob:https://editor.dabistudio.app/1234"), { sticker_id: "custom", sticker_group: "custom" });
+  assert.deepEqual(getStickerAnalyticsId("data:image/png;base64,AAAA"), { sticker_id: "custom", sticker_group: "custom" });
+});
+
+test("화면 이름은 사용법 > 저장 화면 > 열린 패널 > 틀 고르기·편집 순이다", () => {
+  const base = { isTutorialOpen: false, isExportOverlayOpen: false, openPanel: null, canvasMode: "editor" } as const;
+  assert.equal(getAnalyticsScreen({ ...base, isTutorialOpen: true, openPanel: "text" }).id, "tutorial");
+  assert.equal(getAnalyticsScreen({ ...base, isExportOverlayOpen: true, openPanel: "text" }).id, "save-sheet");
+  assert.deepEqual(getAnalyticsScreen({ ...base, openPanel: "cutout" }), { id: "panel/cutout", title: "내 사진 스티커 패널" });
+  assert.equal(getAnalyticsScreen({ ...base, canvasMode: "gallery" }).id, "gallery");
+  assert.equal(getAnalyticsScreen(base).id, "editor");
+});
+
+test("사진 파일 종류는 이미지 종류만 남기고 붙어 온 파일 이름은 버린다", () => {
+  assert.equal(getSafeImageFileType("image/jpeg"), "image/jpeg");
+  assert.equal(getSafeImageFileType("image/png;name=customer-photo.png"), "image/png");
+  assert.equal(getSafeImageFileType("IMAGE/HEIC"), "image/heic");
+  assert.equal(getSafeImageFileType(""), "unknown");
+  assert.equal(getSafeImageFileType("application/x-customer name"), "unknown");
 });

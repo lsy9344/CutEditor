@@ -58,6 +58,7 @@ export const DesktopNavigationRail: React.FC<DesktopNavigationRailProps> = ({
   return (
     <aside
       className="linear-card"
+      data-analytics-area="왼쪽 메뉴"
       style={{
         width: '75px',
         display: 'flex',

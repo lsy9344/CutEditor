@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 const appSource = readFileSync("src/App.tsx", "utf8");
 
 test("달력 장이 열려 있으면 '← 달력 다시 고르기'로 보이고 달력 패널을 연다", () => {
-  const start = appSource.indexOf('<div className="app-desktop-center-panel">');
+  const start = appSource.indexOf('<div className="app-desktop-center-panel"');
   const end = appSource.indexOf("{mainCanvasContent}", start);
   assert.ok(start >= 0 && end > start, "데스크톱 가운데 패널을 찾지 못했습니다");
   const centerPanel = appSource.slice(start, end);

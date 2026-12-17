@@ -539,6 +539,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
       {showActionRail && (
         <aside
           className="linear-card"
+          data-analytics-area="편집 아이콘"
           style={{
             width: '56px',
             display: 'flex',
@@ -628,6 +629,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
       {activeTab && (
         <aside
           className="linear-card linear-fade-in"
+          data-analytics-area="편집 패널"
           style={{
             flex: 1,
             minWidth: 0,
@@ -771,6 +773,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                     <button
                       ref={fontPickerOpenerRef}
                       type="button"
+                      data-analytics-label="글씨체 고르기"
                       className="linear-button linear-button--secondary"
                       onClick={() => !fontsLoading && setFontPickerOpen(true)}
                       disabled={fontsLoading}
@@ -1235,6 +1238,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                     <button
                       key={font.name}
                       role="option"
+                      data-analytics-label={`글씨체: ${font.displayName}`}
                       aria-selected={font.name === displayedFontFamily}
                       className="linear-button linear-button--secondary"
                       style={{

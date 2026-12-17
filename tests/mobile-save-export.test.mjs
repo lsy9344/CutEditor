@@ -32,7 +32,7 @@ test("갤럭시 계열 모바일 저장 시트는 열리자마자 길게 눌러 
   const source = readFileSync("src/App.tsx", "utf8");
 
   assert.match(source, /shouldShowManualSaveHintImmediately/);
-  assert.match(source, /setExportManualSaveRequired\(shouldShowManualSaveHintImmediately\(\{/);
+  assert.match(source, /const isManualSaveHintImmediate = shouldShowManualSaveHintImmediately\(\{[\s\S]*?setExportManualSaveRequired\(isManualSaveHintImmediate\);/);
   assert.match(source, /아래 사진을 길게 눌러 저장해 주세요\./);
 });
 
