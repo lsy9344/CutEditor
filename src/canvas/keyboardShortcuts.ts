@@ -262,7 +262,10 @@ export const getCenterRotatedTransform = ({
   return { x: x + before.x - after.x, y: y + before.y - after.y, rotation: nextRotation };
 };
 
-// 가운데를 지키며 크기를 바꿉니다. 0.1배보다 작아지지 않습니다.
+// 줄이기가 멈추는 긴 변(캔버스 논리 px). 오린 사진은 원본이 커서 배율이 아니라 보이는 크기로 봅니다.
+const MIN_SCALED_LONGEST_EDGE = 20;
+
+// 가운데와 가로세로 비율을 지키며 크기를 바꿉니다. 이미 최소보다 작으면 더 줄이지 않습니다.
 export const getCenterScaledTransform = ({
   item,
   size,
@@ -273,8 +276,10 @@ export const getCenterScaledTransform = ({
   const scaleX = finiteOr(item.scaleX, 1);
   const scaleY = finiteOr(item.scaleY, 1);
   const rotation = finiteOr(item.rotation, 0);
-  const nextScaleX = Math.max(0.1, scaleX * scaleFactor);
-  const nextScaleY = Math.max(0.1, scaleY * scaleFactor);
+  const longestEdge = Math.max(scaleX * size.width, scaleY * size.height);
+  const appliedFactor = Math.max(scaleFactor, Math.min(1, MIN_SCALED_LONGEST_EDGE / longestEdge));
+  const nextScaleX = scaleX * appliedFactor;
+  const nextScaleY = scaleY * appliedFactor;
   const before = rotateVector({ x: (scaleX * size.width) / 2, y: (scaleY * size.height) / 2 }, rotation);
   const after = rotateVector({ x: (nextScaleX * size.width) / 2, y: (nextScaleY * size.height) / 2 }, rotation);
 

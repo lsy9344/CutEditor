@@ -87,6 +87,7 @@ const MOVE_BUTTONS = [
   { label: '오른쪽으로 옮기기', delta: { x: KEYBOARD_MOVE_FAST_STEP, y: 0 } },
 ] as const;
 const STICKER_TILT_STEP = 15; // 스티커 기울이기 각도(설계 8.2)
+const STICKER_SCALE_FACTOR = 1.2; // 스티커 [작게]·[크게] 한 번의 배율
 const DETAIL_BUTTON_STYLE = { minHeight: '32px', fontSize: '14px', padding: '0 8px' } as const;
 const PHOTO_DETAIL_BUTTON_STYLE = { ...DETAIL_BUTTON_STYLE, minHeight: '44px' } as const;
 const PHOTO_PANEL_BUTTON_STYLE = { minHeight: '44px', fontSize: '14px', border: 'var(--border-width) solid var(--linear-neutral-500)' } as const;
@@ -2794,6 +2795,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         <Transformer
                           id={`transformer-${sticker.id}`}
                           flipEnabled={false}
+                          enabledAnchors={['top-left', 'top-right', 'bottom-left', 'bottom-right']}
+                          keepRatio={true}
+                          padding={12} // 손잡이 절반. 안쪽 끝이 스티커 가장자리에 닿고 그림을 덮지 않습니다.
                           borderStroke="black"
                           borderStrokeWidth={3}
                           anchorSize={24}
@@ -3449,6 +3453,29 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             }}>
               <h4 style={{ margin: '0', fontSize: '14px', color: 'var(--linear-neutral-50)' }}>{selectedSticker.cutout ? CUTOUT_COPY.sectionTitle : '스티커 편집'}</h4>
 
+              {/* 안내가 제어판을 넓히지 않게 제어판 너비 안에서 줄바꿈합니다 */}
+              <p style={{ margin: 0, fontSize: '14px', color: 'var(--linear-secondary-300)', width: 0, minWidth: '100%', boxSizing: 'border-box' }}>
+                끌어서 옮기고, [작게]·[크게]로 크기를 바꿔요
+              </p>
+              <div role="group" aria-label="스티커 크기" style={{ display: 'flex', gap: '6px' }}>
+                <button
+                  type="button"
+                  className="linear-button linear-button--secondary"
+                  onClick={() => scaleSelectedStickerBy(1 / STICKER_SCALE_FACTOR)}
+                  style={{ ...PHOTO_PANEL_BUTTON_STYLE, flex: 1 }}
+                >
+                  작게
+                </button>
+                <button
+                  type="button"
+                  className="linear-button linear-button--secondary"
+                  onClick={() => scaleSelectedStickerBy(STICKER_SCALE_FACTOR)}
+                  style={{ ...PHOTO_PANEL_BUTTON_STYLE, flex: 1 }}
+                >
+                  크게
+                </button>
+              </div>
+
               {selectedSticker.cutout && (() => {
                 const cutout = selectedSticker.cutout;
                 const cutoutToolButtonStyle = { ...PHOTO_PANEL_BUTTON_STYLE, opacity: isCutoutCacheMissing ? 0.5 : 1 };
@@ -3685,22 +3712,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     ))}
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                    <button
-                      type="button"
-                      className="linear-button linear-button--secondary"
-                      onClick={() => scaleSelectedStickerBy(1 / KEYBOARD_SCALE_FACTOR)}
-                      style={stickerDetailButtonStyle}
-                    >
-                      작게 하기
-                    </button>
-                    <button
-                      type="button"
-                      className="linear-button linear-button--secondary"
-                      onClick={() => scaleSelectedStickerBy(KEYBOARD_SCALE_FACTOR)}
-                      style={stickerDetailButtonStyle}
-                    >
-                      크게 하기
-                    </button>
                     <button
                       type="button"
                       className="linear-button linear-button--secondary"

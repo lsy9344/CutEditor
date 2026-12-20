@@ -70,3 +70,30 @@ test("CanvasStage는 스티커 이미지를 상위 캐시에서 읽고 선택된
   assert.match(source, /onDragStart=\{\(\) => selectSticker\(sticker\.id\)\}/);
   assert.match(source, /id=\{`transformer-\$\{sticker\.id\}`\}[\s\S]*flipEnabled=\{false\}/);
 });
+
+test("스티커 손잡이는 모서리 4개와 돌리기만 두고 비율을 지키며 스티커 바깥에 놓인다", () => {
+  const source = readFileSync("src/canvas/CanvasStage.tsx", "utf8");
+  const start = source.indexOf("id={`transformer-${sticker.id}`}");
+  const transformer = source.slice(start, source.indexOf("/>", start));
+
+  assert.ok(start >= 0);
+  assert.match(transformer, /enabledAnchors=\{\['top-left', 'top-right', 'bottom-left', 'bottom-right'\]\}/);
+  assert.match(transformer, /keepRatio=\{true\}/);
+  assert.match(transformer, /anchorSize=\{24\}/);
+  assert.match(transformer, /padding=\{12\}/); // 손잡이 절반. 안쪽 끝이 스티커 가장자리에 닿습니다.
+  assert.doesNotMatch(transformer, /rotateEnabled=\{false\}/);
+});
+
+test("스티커 카드는 [자세히]를 열지 않아도 맨 위에 안내와 44px [작게]·[크게]를 보인다", () => {
+  const source = readFileSync("src/canvas/CanvasStage.tsx", "utf8");
+  const card = source.slice(source.indexOf("{selectedSticker && ("));
+  const guideIndex = card.indexOf("끌어서 옮기고, [작게]·[크게]로 크기를 바꿔요");
+  const smallerIndex = card.indexOf("scaleSelectedStickerBy(1 / STICKER_SCALE_FACTOR)");
+  const largerIndex = card.indexOf("scaleSelectedStickerBy(STICKER_SCALE_FACTOR)");
+  const cutoutToolsIndex = card.indexOf("{selectedSticker.cutout && (() => {");
+
+  assert.ok(guideIndex > 0 && guideIndex < smallerIndex && smallerIndex < largerIndex && largerIndex < cutoutToolsIndex);
+  assert.match(card.slice(guideIndex, cutoutToolsIndex), /style=\{\{ \.\.\.PHOTO_PANEL_BUTTON_STYLE, flex: 1/); // 높이 44px
+  assert.match(source, /const STICKER_SCALE_FACTOR = 1\.2;/);
+  assert.doesNotMatch(source, /작게 하기|크게 하기/); // '자세히' 안에 두 벌로 두지 않습니다.
+});

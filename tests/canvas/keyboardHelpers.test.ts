@@ -128,7 +128,7 @@ test("가운데 기준 크기 바꾸기: 100×50을 2배 하면 x -50, y -25, sc
   assertClose(result.scaleY, 2, "scaleY");
 });
 
-test("가운데 기준 크기 바꾸기: 기울어진 사진도 가운데가 같고 0.1배 아래로 내려가지 않는다", () => {
+test("가운데 기준 크기 바꾸기: 기울어진 스티커도 가운데가 같고, 이미 작은 것은 더 줄지 않는다", () => {
   const item = { x: 10, y: 20, scaleX: 1.5, scaleY: 1.5, rotation: 30 };
   const size = { width: 80, height: 60 };
 
@@ -145,6 +145,26 @@ test("가운데 기준 크기 바꾸기: 기울어진 사진도 가운데가 같
   assertClose(clamped.scaleY, 0.1, "clamped scaleY");
   assertClose(clamped.x, 10, "clamped x");
   assertClose(clamped.y, 20, "clamped y");
+});
+
+test("가운데 기준 크기 바꾸기: 큰 원본을 작은 배율로 붙인 스티커도 [작게]에 줄고 비율을 지킨다", () => {
+  // 1200×1500으로 오린 사진을 긴 변 108px로 붙인 경우. 배율만 보면 0.1보다 작다.
+  const item = { x: 100, y: 100, scaleX: 0.072, scaleY: 0.072, rotation: 0 };
+  const shrunk = getCenterScaledTransform({ item, size: { width: 1200, height: 1500 }, scaleFactor: 1 / 1.2 });
+
+  assertClose(shrunk.scaleX, 0.06, "scaleX");
+  assertClose(shrunk.scaleY, 0.06, "scaleY");
+});
+
+test("가운데 기준 크기 바꾸기: 여러 번 줄여도 긴 변이 20px에서 멈추고 가로세로 비율이 같다", () => {
+  const size = { width: 400, height: 1000 };
+  let item = { x: 0, y: 0, scaleX: 0.1, scaleY: 0.1, rotation: 0 };
+  for (let count = 0; count < 30; count += 1) {
+    item = { ...item, ...getCenterScaledTransform({ item, size, scaleFactor: 1 / 1.2 }) };
+  }
+
+  assertClose(item.scaleY * size.height, 20, "긴 변");
+  assertClose(item.scaleX, item.scaleY, "비율");
 });
 
 test("캔버스 Esc: 지우기 모드면 모드만 끝낸다", () => {
