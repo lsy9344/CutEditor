@@ -44,6 +44,7 @@ import {
   getStickerPlacement,
   loadStickerDimensions,
 } from './utils/stickerSizing'
+import type { CanvasPoint } from './utils/stickerDrag'
 import {
   applyLoadedFontBoxWidths,
   getMinimumTextBoxWidthForMeasuredWidth,
@@ -232,6 +233,7 @@ type PendingBoothyImportState = {
   slotId: string;
 };
 
+type HeldSticker = { sticker: CanvasSticker; dropCenter: CanvasPoint | null }; // 붙이기를 미룬 스티커와 끌어 놓은 점
 const DEFAULT_CANVAS_WIDTH = EXACT_VERTICAL_CANVAS.width;
 const DEFAULT_CANVAS_HEIGHT = EXACT_VERTICAL_CANVAS.height;
 const BOOTHY_HOST_SAVE_TIMEOUT_MS = 30_000;
@@ -631,7 +633,7 @@ function App() {
   }, []);
   const pointerPresenceRef = useRef(createPointerPresence());
   const [isPointerActive, setIsPointerActive] = useState(false);
-  const heldStickerRef = useRef<CanvasSticker[]>([]);
+  const heldStickerRef = useRef<HeldSticker[]>([]);
   const lastHeldStickerIdRef = useRef<string | null>(null);
   const photoImagesStateRef = useRef<PhotoImagesState>({ kind: 'ready' });
   const photoImagesSourceRef = useRef<UserImage[] | null>(null);
@@ -1799,7 +1801,7 @@ function App() {
     tintColor: null,
   });
 
-  const placeSticker = (sticker: CanvasSticker, existingStickers: CanvasSticker[]): CanvasSticker => {
+  const placeSticker = (sticker: CanvasSticker, existingStickers: CanvasSticker[], dropCenter: CanvasPoint | null = null): CanvasSticker => {
     const { x, y, scale } = getStickerPlacement({
       kind: sticker.cutout ? "cutout" : "decor",
       dimensions: sticker,
@@ -1807,13 +1809,15 @@ function App() {
       stickers: existingStickers,
       selectedSlotId: editorState.selectedSlot,
       photoSlotIds: editorState.userImages.map((image) => image.slotId),
+      dropCenter,
     });
     return { ...sticker, x, y, scaleX: scale, scaleY: scale };
   };
   const placeStickerRef = useRef(placeSticker); // 보류 스티커를 붙이는 effect가 지금 틀과 칸으로 자리를 정하려고 둡니다
   placeStickerRef.current = placeSticker;
 
-  const handleStickerInsert = async (src: string) => {
+  // 목록에서 누르기와 캔버스에 끌어 놓기가 함께 씁니다. 끌어 놓으면 dropCenter를 가운데로 붙입니다.
+  const handleStickerInsert = async (src: string, dropCenter: CanvasPoint | null = null) => {
     trackUsage('sticker_add', getStickerAnalyticsId(src));
     setMobilePanel(null); // 모바일 시트를 닫아 붙은 결과를 바로 보여 줌
     const dimensions = await loadStickerDimensions(src, {
@@ -1823,13 +1827,13 @@ function App() {
     const newSticker = createSticker(src, dimensions);
 
     if (shouldHoldStickerInsert()) {
-      heldStickerRef.current.push(newSticker); // 완료 순서대로 보관했다가 잠금·포인터가 풀린 뒤 하나씩 붙임
+      heldStickerRef.current.push({ sticker: newSticker, dropCenter }); // 완료 순서대로 보관했다가 잠금·포인터가 풀린 뒤 하나씩 붙임
       return;
     }
 
     // 치수를 읽는 동안 끝난 앞선 편집과 섞이지 않도록 삽입 직전에 기록 경계를 닫는다.
     flushHistory();
-    setStickers((previous) => [...previous, placeSticker(newSticker, previous)]); // 연달아 눌러도 앞 스티커를 보고 자리를 정함
+    setStickers((previous) => [...previous, placeSticker(newSticker, previous, dropCenter)]); // 연달아 눌러도 앞 스티커를 보고 자리를 정함
     selectInsertedSticker(newSticker.id);
   }
 
@@ -1853,11 +1857,11 @@ function App() {
     if (lastHeldStickerId && !stickers.some((sticker) => sticker.id === lastHeldStickerId)) return;
 
     heldStickerRef.current.shift(); // 완료 순서대로 하나씩
-    lastHeldStickerIdRef.current = nextHeldSticker.id;
+    lastHeldStickerIdRef.current = nextHeldSticker.sticker.id;
     flushHistory(); // 바로 앞 단계(끌기 종료·앞서 붙인 보류 스티커·Boothy 사진)를 닫아 보류 스티커를 별도 단계로 남김
     const placeHeldSticker = placeStickerRef.current; // 함께 기다린 앞 스티커까지 보고 자리를 정함
-    setStickers((previous) => [...previous, placeHeldSticker(nextHeldSticker, previous)]);
-    selectInsertedSticker(nextHeldSticker.id);
+    setStickers((previous) => [...previous, placeHeldSticker(nextHeldSticker.sticker, previous, nextHeldSticker.dropCenter)]);
+    selectInsertedSticker(nextHeldSticker.sticker.id);
   }, [cutoutBusyId, currentDocument, flushHistory, isPointerActive, shouldHoldStickerInsert, selectInsertedSticker, stickers]);
 
   const handleCutoutCancel = () => {
@@ -2848,7 +2852,7 @@ function App() {
     onTextDelete: handleTextDelete,
     isTextDeletedNoticeVisible,
     onUndoTextDelete: handleUndoTextDelete,
-    onStickerInsert: handleStickerInsert,
+    onStickerInsert: (src: string) => handleStickerInsert(src),
     onStickerUpdate: handleStickerUpdate,
     onStickerDelete: handleStickerDelete,
     onExport: handleSaveRequest,
@@ -2941,6 +2945,7 @@ function App() {
       onImageDelete={handleImageDelete}
       onTextDelete={handleTextDelete}
       onStickerDelete={handleStickerDelete}
+      onStickerDrop={handleStickerInsert}
       onStickerUpdate={handleStickerUpdate}
       tutorialAnchorRefs={tutorialAnchorRefs}
     />

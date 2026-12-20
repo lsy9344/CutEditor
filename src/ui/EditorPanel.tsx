@@ -7,6 +7,7 @@ import type { EditorLayout } from "../types/editorLayout";
 import { DEFAULT_FONT } from "../utils/fontLoader";
 import { CUTOUT_COPY } from "../photo/cutoutCopy";
 import { getStickerAltText } from "../state/editorLabels";
+import { STICKER_DRAG_TYPE } from "../utils/stickerDrag";
 import { PHOTO_EDIT_FEATURES } from "../photo/photoEditFeatures";
 import { KEYBOARD_MOVE_FAST_STEP, KEYBOARD_SCALE_FACTOR, getAngleInputDegrees, getAngleInputValue } from "../canvas/keyboardShortcuts";
 import type { AngleDraft } from "../canvas/keyboardShortcuts";
@@ -1073,6 +1074,13 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                             if (isInsertable && previewSrc && onStickerInsert) {
                               onStickerInsert(previewSrc);
                             }
+                          }}
+                          onDragStart={(event) => {
+                            if (!isInsertable || !previewSrc) {
+                              event.preventDefault();
+                              return;
+                            }
+                            event.dataTransfer.setData(STICKER_DRAG_TYPE, previewSrc); // 캔버스에 놓으면 이 주소로 붙입니다
                           }}
                           disabled={!isInsertable}
                           style={{

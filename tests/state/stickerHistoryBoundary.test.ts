@@ -39,7 +39,7 @@ test("App은 스티커 삽입 직전에 flushHistory를 호출하고 함수형 �
 
   assert.match(
     source,
-    /flushHistory\(\);\s*setStickers\(\(previous\) => \[\.\.\.previous, placeSticker\(newSticker, previous\)\]\);/,
+    /flushHistory\(\);\s*setStickers\(\(previous\) => \[\.\.\.previous, placeSticker\(newSticker, previous, dropCenter\)\]\);/,
   );
   assert.doesNotMatch(source, /pushSeparateStep/);
 });
@@ -73,7 +73,7 @@ test("끌기 중 완료된 스티커는 끌기 종료 뒤 붙어 첫 되돌리�
 test("App은 포인터가 눌려 있거나 누끼 잠금 중이면 완료된 스티커를 보류하고 해제 뒤 렌더마다 하나씩 붙인다", () => {
   const source = readFileSync("src/App.tsx", "utf8");
 
-  assert.match(source, /const heldStickerRef = useRef<CanvasSticker\[\]>\(\[\]\);/);
+  assert.match(source, /const heldStickerRef = useRef<HeldSticker\[\]>\(\[\]\);/);
   assert.match(source, /const lastHeldStickerIdRef = useRef<string \| null>\(null\);/);
   assert.match(
     source,
@@ -81,7 +81,7 @@ test("App은 포인터가 눌려 있거나 누끼 잠금 중이면 완료된 스
   );
   assert.match(
     source,
-    /if \(shouldHoldStickerInsert\(\)\) \{\s*heldStickerRef\.current\.push\(newSticker\);[^\n]*\n\s*return;\s*\}/,
+    /if \(shouldHoldStickerInsert\(\)\) \{\s*heldStickerRef\.current\.push\(\{ sticker: newSticker, dropCenter \}\);[^\n]*\n\s*return;\s*\}/,
   );
   assert.match(
     source,
@@ -94,7 +94,7 @@ test("App은 앞서 꺼낸 보류 스티커가 문서에 반영된 뒤에만 다
   const effectStart = source.indexOf("const nextHeldSticker = heldStickerRef.current[0];");
   assert.ok(effectStart >= 0, "보류 스티커를 하나씩 붙이는 effect를 찾지 못했습니다.");
 
-  const effectEnd = source.indexOf("selectInsertedSticker(nextHeldSticker.id);", effectStart);
+  const effectEnd = source.indexOf("selectInsertedSticker(nextHeldSticker.sticker.id);", effectStart);
   assert.ok(effectEnd > effectStart);
 
   const effectBody = source.slice(effectStart, effectEnd);
@@ -104,7 +104,7 @@ test("App은 앞서 꺼낸 보류 스티커가 문서에 반영된 뒤에만 다
   const shiftIndex = effectBody.indexOf("heldStickerRef.current.shift();");
   const flushIndex = effectBody.indexOf("flushHistory();");
   const insertIndex = effectBody.indexOf(
-    "setStickers((previous) => [...previous, placeHeldSticker(nextHeldSticker, previous)]);", // 자리는 붙일 때 정함
+    "setStickers((previous) => [...previous, placeHeldSticker(nextHeldSticker.sticker, previous, nextHeldSticker.dropCenter)]);", // 자리는 붙일 때 정함
   );
 
   assert.ok(previousCheckIndex >= 0, "직전 보류 id가 문서에 있는지 확인해야 합니다.");

@@ -178,3 +178,31 @@ test("틀을 고르기 전이면 캔버스 전체를 한 칸으로 본다", asyn
   assert.ok(placement.x + 120 <= 480 && placement.x > 240);
   assert.ok(placement.y + 120 <= 720 && placement.y > 360);
 });
+
+test("끌어 놓은 스티커는 놓은 점이 가운데가 되고 다른 스티커가 있어도 비켜 가지 않는다", async () => {
+  const secondSlot = fourCut.slots[1];
+  const dropCenter = { x: secondSlot.x + 60, y: secondSlot.y + 80 };
+  const already = toSticker(await place({ dropCenter }));
+  const placement = await place({ dropCenter, stickers: [already], selectedSlotId: "slot-3" });
+  const edge = placement.scale * 1000;
+
+  assert.ok(Math.abs(placement.x + edge / 2 - dropCenter.x) < 1e-9);
+  assert.ok(Math.abs(placement.y + edge / 2 - dropCenter.y) < 1e-9);
+});
+
+test("끌어 놓은 스티커의 크기는 놓은 칸을 기준으로 정한다", async () => {
+  const layout = {
+    canvasWidth: 480,
+    canvasHeight: 720,
+    slots: [{ id: "slot-1", x: 0, y: 0, width: 480, height: 400 }, { id: "slot-2", x: 0, y: 420, width: 200, height: 200 }],
+  };
+  const placement = await place({ layout, selectedSlotId: "slot-1", dropCenter: { x: 100, y: 500 } });
+  assert.ok(Math.abs(placement.scale * 1000 - 90) < 1e-9); // 200 × 0.45
+});
+
+test("캔버스 바깥에 놓아도 스티커 가운데는 캔버스 안에 남는다", async () => {
+  const placement = await place({ dropCenter: { x: -30, y: 900 } });
+  const edge = placement.scale * 1000;
+  assert.equal(placement.x + edge / 2, 0);
+  assert.equal(placement.y + edge / 2, 720);
+});

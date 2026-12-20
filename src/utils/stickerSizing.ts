@@ -29,6 +29,7 @@ type StickerPlacementOptions = {
   stickers: PlacedSticker[]; // 이미 붙어 있는 스티커(붙인 순서)
   selectedSlotId: string | null;
   photoSlotIds: string[];
+  dropCenter?: Point | null; // 끌어 놓은 점. 있으면 구석을 찾지 않고 이 점을 가운데로 붙입니다
 };
 
 export type StickerPlacement = { x: number; y: number; scale: number };
@@ -144,11 +145,12 @@ const getSlotBox = (slot: { x: number; y: number; width: number; height: number 
   bottom: slot.y + slot.height,
 });
 
-// 기준 칸: 고른 칸 → 마지막 스티커가 있는 칸 → 사진이 있는 첫 칸 → 첫 칸. 틀이 없으면 캔버스 전체입니다.
-const getTargetSlotBox = ({ layout, stickers, selectedSlotId, photoSlotIds }: StickerPlacementOptions): Box => {
+// 기준 칸: (끌어 놓은 칸 →) 고른 칸 → 마지막 스티커가 있는 칸 → 사진이 있는 첫 칸 → 첫 칸. 틀이 없으면 캔버스 전체입니다.
+const getTargetSlotBox = ({ layout, stickers, selectedSlotId, photoSlotIds, dropCenter }: StickerPlacementOptions): Box => {
   const { slots, canvasWidth, canvasHeight } = layout;
   const lastCenter = stickers.length > 0 ? getStickerCenter(stickers[stickers.length - 1]) : null;
-  const targetSlot = slots.find((slot) => slot.id === selectedSlotId)
+  const targetSlot = (dropCenter ? slots.find((slot) => isInsideBox(dropCenter, getSlotBox(slot))) : undefined)
+    ?? slots.find((slot) => slot.id === selectedSlotId)
     ?? (lastCenter ? slots.find((slot) => isInsideBox(lastCenter, getSlotBox(slot))) : undefined)
     ?? slots.find((slot) => photoSlotIds.includes(slot.id))
     ?? slots[0];
@@ -180,7 +182,7 @@ const findStaggeredPosition = ({ first, limit, size, takenCenters }: {
 
 // 새 스티커의 크기와 자리를 사진 칸 기준으로 정합니다. 얼굴은 보통 칸의 가운데와 위쪽에 있어 아래 구석부터 봅니다.
 export function getStickerPlacement(options: StickerPlacementOptions): StickerPlacement {
-  const { kind, dimensions, layout, stickers } = options;
+  const { kind, dimensions, layout, stickers, dropCenter } = options;
   const slot = getTargetSlotBox(options);
   const slotWidth = slot.right - slot.left;
   const slotHeight = slot.bottom - slot.top;
@@ -190,6 +192,14 @@ export function getStickerPlacement(options: StickerPlacementOptions): StickerPl
   const longestEdge = clamp((kind === "cutout" ? slotHeight : slotShortEdge) * slotRatio, min, max);
   const scale = Math.min(1, longestEdge / Math.max(dimensions.width, dimensions.height));
   const size = { width: dimensions.width * scale, height: dimensions.height * scale };
+
+  if (dropCenter) {
+    return {
+      x: clamp(dropCenter.x, 0, layout.canvasWidth) - size.width / 2,
+      y: clamp(dropCenter.y, 0, layout.canvasHeight) - size.height / 2,
+      scale,
+    };
+  }
 
   const keepInCanvas = ({ x, y }: Point): Point => ({
     x: clamp(x, 0, Math.max(0, layout.canvasWidth - size.width)),

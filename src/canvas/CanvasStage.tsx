@@ -40,6 +40,8 @@ import {
 import { getAutoFitZoomChange, getEraseZoomView, getZoomToFit } from "./zoomSizing";
 import { getReadableMarkColor } from "../utils/colorContrast";
 import { getStickerAssetCandidates } from "../utils/stickerAssetCandidates";
+import { STICKER_DRAG_TYPE, getCanvasDropPoint } from "../utils/stickerDrag";
+import type { CanvasPoint } from "../utils/stickerDrag";
 import type { BrushStroke, PhotoEdits } from "../photo/photoEdits";
 import { getCutoutImagesState } from "../photo/cutoutTypes";
 import type { CutoutChanges, CutoutImagesState, CutoutRect, CutoutSize, CutoutSource, CutoutStroke } from "../photo/cutoutTypes";
@@ -216,6 +218,7 @@ export type CanvasStageProps = {
   onImageDelete?: (imageId: string) => void;
   onTextDelete?: (textId: string) => void;
   onStickerDelete?: (stickerId: string) => void;
+  onStickerDrop?: (src: string, dropCenter: CanvasPoint) => void; // 목록의 스티커를 캔버스에 끌어 놓음
   onStickerUpdate?: (stickerId: string, updates: Partial<{
     x: number;
     y: number;
@@ -297,6 +300,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   onImageDelete,
   onTextDelete,
   onStickerDelete,
+  onStickerDrop,
   onStickerUpdate: onStickerUpdateProp
 }) => {
   // 모든 hook들을 먼저 호출 (조건부 렌더링 전에)
@@ -1327,8 +1331,18 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     e.preventDefault();
   };
 
-  const handleDrop = useCallback((e: React.DragEvent) => {
+  const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
+
+    // 스티커를 먼저 봅니다. 브라우저가 스티커 그림을 파일로도 넘기면 칸 사진이 바뀌기 때문입니다.
+    const stickerSrc = e.dataTransfer.getData(STICKER_DRAG_TYPE);
+    const stageRect = stageRef.current?.container().getBoundingClientRect();
+    if (stickerSrc && stageRect) {
+      onStickerDrop?.(stickerSrc, getCanvasDropPoint({ clientX: e.clientX, clientY: e.clientY, stageRect, stageView }));
+      setDraggedSlotId(null);
+      currentSlotIdRef.current = null;
+      return;
+    }
 
     if (!onImageUpload) return;
 
@@ -1342,7 +1356,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
     setDraggedSlotId(null);
     currentSlotIdRef.current = null;
-  }, [onImageUpload]);
+  };
 
   // 슬롯 클릭 핸들러 (선택 상태 변경 및 파일 선택)
   const handleSlotClick = (slotId: string) => {
