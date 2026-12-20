@@ -277,14 +277,19 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
 
   const handleCutoutPhotoRequest = () => {
     if (!cutoutSection?.photoAdd) return;
-    isCutoutPhotoFocusPendingRef.current = true;
-    if (cutoutSection.photoAdd.onPhotoRequest()) return;
+    if (cutoutSection.photoAdd.onPhotoRequest()) {
+      isCutoutPhotoFocusPendingRef.current = true;
+      return;
+    }
     cutoutPhotoInputRef.current?.click(); // Safari에서도 열리도록 누른 자리에서 바로 엽니다
   };
 
   const handleCutoutPhotoFile = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (file) cutoutSection?.photoAdd?.onPhotoAdd(file);
+    if (file) {
+      isCutoutPhotoFocusPendingRef.current = true; // 고르지 않고 닫으면 표시하지 않아 나중에 캔버스에서 넣은 사진에 포커스가 튀지 않습니다
+      cutoutSection?.photoAdd?.onPhotoAdd(file);
+    }
     event.target.value = '';
   };
 
