@@ -245,3 +245,11 @@ test("키보드로 붙이면 붙은 뒤 스티커 카드의 첫 편집 버튼으
   assert.match(source, /if \(!stickerEditFocusIdRef\.current \|\| stickerEditFocusIdRef\.current !== selectedStickerId\) return;/);
   assert.match(canvasSource, /data-focus-return="sticker-edit"[\s\S]{0,200}scaleSelectedStickerBy\(1 \/ STICKER_SCALE_FACTOR\)/);
 });
+
+test("스티커가 붙으면 고정된 줄이나 굴려 둔 편집 칸에 가린 크기 버튼이 보이게 굴린다", () => {
+  const source = readFileSync("src/App.tsx", "utf8");
+  // 목록·보류·내 사진 스티커가 모두 거치는 곳에서 한 번만 예약합니다. 캔버스의 스티커를 눌러 고를 때는 굴리지 않습니다.
+  assert.match(source, /const selectInsertedSticker = useCallback\(\(stickerId: string\) => \{\n\s+insertedStickerIdRef\.current = stickerId;/);
+  assert.equal(source.match(/insertedStickerIdRef\.current = stickerId/g)?.length, 1);
+  assert.match(source, /insertedStickerIdRef\.current !== selectedStickerId[\s\S]{0,300}scrollIntoView\(\{ block: 'nearest' \}\)/);
+});

@@ -975,6 +975,14 @@ function App() {
     if (opener && pickFocusReturnIndex([describeFocusCandidate(opener)]) === 0) focusWithoutScrollIfVisible(opener);
   }, [mobilePanel, isTutorialOpen]);
 
+  // 스티커가 붙으면 [작게]·[크게]가 고정된 되돌리기 줄이나 굴려 둔 편집 칸에 가리지 않게 보이는 자리로 굴립니다.
+  const insertedStickerIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!insertedStickerIdRef.current || insertedStickerIdRef.current !== selectedStickerId) return;
+    insertedStickerIdRef.current = null;
+    document.querySelector('[data-focus-return="sticker-edit"]')?.scrollIntoView({ block: 'nearest' });
+  }, [selectedStickerId]);
+
   // 키보드로 스티커를 붙이면 시트를 연 버튼이 아니라 붙은 스티커의 첫 편집 버튼([작게])으로 갑니다.
   // 잠금이나 포인터 때문에 미뤘다 붙여도, 그 스티커가 선택된 렌더에서 한 번 옮깁니다.
   const stickerEditFocusIdRef = useRef<string | null>(null);
@@ -1781,6 +1789,7 @@ function App() {
   }
 
   const selectInsertedSticker = useCallback((stickerId: string) => {
+    insertedStickerIdRef.current = stickerId;
     setSelectedStickerId(stickerId);
     setSelectedTextId(null); // Text 선택 해제
     setEditorState(prev => ({ ...prev, selection: stickerId, selectedSlot: null }));
