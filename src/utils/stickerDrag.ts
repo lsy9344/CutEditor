@@ -1,4 +1,4 @@
-// 스티커 목록에서 캔버스로 끌어 놓을 때 스티커 주소를 담는 전용 형식.
+// 스티커 목록에서 캔버스로 끌어 놓을 때 스티커 이름(목록의 key)을 담는 전용 형식.
 // 브라우저가 그림을 파일로도 넘길 수 있어, 캔버스는 파일보다 이 형식을 먼저 봅니다.
 export const STICKER_DRAG_TYPE = "application/x-cuteditor-sticker";
 

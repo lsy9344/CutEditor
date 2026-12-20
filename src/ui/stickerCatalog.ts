@@ -1,4 +1,4 @@
-import { buildStickerCandidatesForKey } from "../utils/stickerAssetCandidates";
+import { buildStickerCandidatesForKey } from "../utils/stickerAssetCandidates.ts";
 
 export const STICKER_EXTENSIONS = ["svg", "png", "webp", "jpg", "jpeg"] as const;
 
@@ -72,3 +72,8 @@ export const STICKER_CATEGORIES: StickerCategory[] = [
     stickers: buildStickerSlots("3s", 31),
   }
 ];
+
+// 목록에 있는 스티커 이름을 붙일 주소로 바꿉니다. 목록에 없으면 null
+export const findStickerSrc = (key: string): string | null => STICKER_CATEGORIES
+  .flatMap((category) => category.stickers)
+  .find((slot) => slot.key === key)?.candidates[0] ?? null;

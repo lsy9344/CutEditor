@@ -84,7 +84,7 @@ test("스티커 손잡이는 모서리 4개와 돌리기만 두고 비율을 지
   assert.doesNotMatch(transformer, /rotateEnabled=\{false\}/);
 });
 
-test("스티커 카드는 [자세히]를 열지 않아도 맨 위에 안내와 44px [작게]·[크게]를 보인다", () => {
+test("스티커 카드는 [자세히]를 열지 않아도 맨 위에 44px [작게]·[크게]를, 그 아래에 안내를 보인다", () => {
   const source = readFileSync("src/canvas/CanvasStage.tsx", "utf8");
   const card = source.slice(source.indexOf("{selectedSticker && ("));
   const guideIndex = card.indexOf("끌어서 옮기고, [작게]·[크게]로 크기를 바꿔요");
@@ -92,8 +92,9 @@ test("스티커 카드는 [자세히]를 열지 않아도 맨 위에 안내와 4
   const largerIndex = card.indexOf("scaleSelectedStickerBy(STICKER_SCALE_FACTOR)");
   const cutoutToolsIndex = card.indexOf("{selectedSticker.cutout && (() => {");
 
-  assert.ok(guideIndex > 0 && guideIndex < smallerIndex && smallerIndex < largerIndex && largerIndex < cutoutToolsIndex);
-  assert.match(card.slice(guideIndex, cutoutToolsIndex), /style=\{\{ \.\.\.PHOTO_PANEL_BUTTON_STYLE, flex: 1/); // 높이 44px
+  // 낮은 가로 화면에서도 고른 직후 버튼이 가려지지 않도록 버튼이 안내보다 먼저입니다(Codex 필수 3).
+  assert.ok(smallerIndex > 0 && smallerIndex < largerIndex && largerIndex < guideIndex && guideIndex < cutoutToolsIndex);
+  assert.match(card.slice(0, guideIndex), /style=\{\{ \.\.\.PHOTO_PANEL_BUTTON_STYLE, flex: 1/); // 높이 44px
   assert.match(source, /const STICKER_SCALE_FACTOR = 1\.2;/);
   assert.doesNotMatch(source, /작게 하기|크게 하기/); // '자세히' 안에 두 벌로 두지 않습니다.
 });

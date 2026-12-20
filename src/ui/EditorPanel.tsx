@@ -142,7 +142,7 @@ export type EditorPanelProps = {
   onTextDelete?: (textId: string) => void;
   isTextDeletedNoticeVisible?: boolean;
   onUndoTextDelete?: () => void;
-  onStickerInsert?: (src: string) => void;
+  onStickerInsert?: (src: string, isKeyboardFocused: boolean) => void;
   onStickerUpdate?: (stickerId: string, updates: Partial<{
     x: number;
     y: number;
@@ -1112,18 +1112,13 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                       return (
                         <button
                           key={slot.key}
-                          onClick={() => {
+                          onClick={(event) => {
                             if (isInsertable && previewSrc && onStickerInsert) {
-                              onStickerInsert(previewSrc);
+                              onStickerInsert(previewSrc, event.currentTarget.matches(':focus-visible'));
                             }
                           }}
-                          onDragStart={(event) => {
-                            if (!isInsertable || !previewSrc) {
-                              event.preventDefault();
-                              return;
-                            }
-                            event.dataTransfer.setData(STICKER_DRAG_TYPE, previewSrc); // 캔버스에 놓으면 이 주소로 붙입니다
-                          }}
+                          draggable={isInsertable}
+                          onDragStart={(event) => event.dataTransfer.setData(STICKER_DRAG_TYPE, slot.key)}
                           disabled={!isInsertable}
                           style={{
                             aspectRatio: '1',
@@ -1143,6 +1138,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                               src={previewSrc}
                               alt={getStickerAltText(STICKER_CATEGORIES.find(c => c.id === selectedStickerCategory)?.label ?? '', stickerIndex)}
                               loading="lazy"
+                              draggable={false} // 그림 파일이 아니라 버튼이 스티커 이름을 담아 끌립니다
                               onLoad={() => handleStickerPreviewLoad(slot.key)}
                               onError={() => handleStickerPreviewError(slot.key, slot.candidates.length)}
                               style={{

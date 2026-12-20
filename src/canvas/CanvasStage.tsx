@@ -40,6 +40,7 @@ import {
 import { getAutoFitZoomChange, getEraseZoomView, getZoomToFit } from "./zoomSizing";
 import { getReadableMarkColor } from "../utils/colorContrast";
 import { getStickerAssetCandidates } from "../utils/stickerAssetCandidates";
+import { findStickerSrc } from "../ui/stickerCatalog";
 import { STICKER_DRAG_TYPE, getCanvasDropPoint } from "../utils/stickerDrag";
 import type { CanvasPoint } from "../utils/stickerDrag";
 import type { BrushStroke, PhotoEdits } from "../photo/photoEdits";
@@ -1335,10 +1336,13 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     e.preventDefault();
 
     // 스티커를 먼저 봅니다. 브라우저가 스티커 그림을 파일로도 넘기면 칸 사진이 바뀌기 때문입니다.
-    const stickerSrc = e.dataTransfer.getData(STICKER_DRAG_TYPE);
-    const stageRect = stageRef.current?.container().getBoundingClientRect();
-    if (stickerSrc && stageRect) {
-      onStickerDrop?.(stickerSrc, getCanvasDropPoint({ clientX: e.clientX, clientY: e.clientY, stageRect, stageView }));
+    const stickerKey = e.dataTransfer.getData(STICKER_DRAG_TYPE);
+    if (stickerKey) {
+      const stickerSrc = findStickerSrc(stickerKey); // 목록에 없는 값이면 아무것도 붙이지 않습니다
+      const stageRect = stageRef.current?.container().getBoundingClientRect();
+      if (stickerSrc && stageRect) {
+        onStickerDrop?.(stickerSrc, getCanvasDropPoint({ clientX: e.clientX, clientY: e.clientY, stageRect, stageView }));
+      }
       setDraggedSlotId(null);
       currentSlotIdRef.current = null;
       return;
@@ -3468,14 +3472,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             }}>
               <h4 style={{ margin: '0', fontSize: '14px', color: 'var(--linear-neutral-50)' }}>{selectedSticker.cutout ? CUTOUT_COPY.sectionTitle : '스티커 편집'}</h4>
 
-              {/* 안내가 제어판을 넓히지 않게 제어판 너비 안에서 줄바꿈합니다 */}
-              <p style={{ margin: 0, fontSize: '14px', color: 'var(--linear-secondary-300)', width: 0, minWidth: '100%', boxSizing: 'border-box' }}>
-                끌어서 옮기고, [작게]·[크게]로 크기를 바꿔요
-              </p>
+              {/* 낮은 가로 화면에서도 고른 직후 버튼이 다 보이게 안내보다 위에 둡니다 */}
               <div role="group" aria-label="스티커 크기" style={{ display: 'flex', gap: '6px' }}>
                 <button
                   type="button"
                   className="linear-button linear-button--secondary"
+                  data-focus-return="sticker-edit"
                   onClick={() => scaleSelectedStickerBy(1 / STICKER_SCALE_FACTOR)}
                   style={{ ...PHOTO_PANEL_BUTTON_STYLE, flex: 1 }}
                 >
@@ -3490,6 +3492,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   크게
                 </button>
               </div>
+              {/* 안내가 제어판을 넓히지 않게 제어판 너비 안에서 줄바꿈합니다 */}
+              <p style={{ margin: 0, fontSize: '14px', color: 'var(--linear-secondary-300)', width: 0, minWidth: '100%', boxSizing: 'border-box' }}>
+                끌어서 옮기고, [작게]·[크게]로 크기를 바꿔요
+              </p>
 
               {selectedSticker.cutout && (() => {
                 const cutout = selectedSticker.cutout;

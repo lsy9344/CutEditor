@@ -975,6 +975,16 @@ function App() {
     if (opener && pickFocusReturnIndex([describeFocusCandidate(opener)]) === 0) focusWithoutScrollIfVisible(opener);
   }, [mobilePanel, isTutorialOpen]);
 
+  // 키보드로 스티커를 붙이면 시트를 연 버튼이 아니라 붙은 스티커의 첫 편집 버튼([작게])으로 갑니다.
+  // 잠금이나 포인터 때문에 미뤘다 붙여도, 그 스티커가 선택된 렌더에서 한 번 옮깁니다.
+  const stickerEditFocusIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!stickerEditFocusIdRef.current || stickerEditFocusIdRef.current !== selectedStickerId) return;
+    stickerEditFocusIdRef.current = null;
+    const editButton = document.querySelector<HTMLElement>('[data-focus-return="sticker-edit"]');
+    if (editButton) focusWithoutScrollIfVisible(editButton);
+  }, [selectedStickerId]);
+
   // 첫 고르기에 들어오면(잠금이 풀린 뒤) [취소]로 포커스를 옮깁니다. 잠금·시트 효과의 복귀보다 뒤에 선언해 마지막에 이깁니다(Codex 필수 6).
   useEffect(() => {
     if (!cutoutPick || cutoutPick.stickerId !== null || cutoutBusyId) return;
@@ -1817,7 +1827,10 @@ function App() {
   placeStickerRef.current = placeSticker;
 
   // 목록에서 누르기와 캔버스에 끌어 놓기가 함께 씁니다. 끌어 놓으면 dropCenter를 가운데로 붙입니다.
-  const handleStickerInsert = async (src: string, dropCenter: CanvasPoint | null = null) => {
+  const handleStickerInsert = async (
+    src: string,
+    { dropCenter = null, isKeyboardFocused = false }: { dropCenter?: CanvasPoint | null; isKeyboardFocused?: boolean } = {},
+  ) => {
     setMobilePanel(null); // 모바일 시트를 닫아 붙은 결과를 바로 보여 줌
     if (!selectedLayout) {
       rememberNoticeOpener(null, 'layout-change', mobileSheetOpenerRef.current);
@@ -1831,6 +1844,7 @@ function App() {
       fallbackHeight: DEFAULT_STICKER_HEIGHT,
     });
     const newSticker = createSticker(src, dimensions);
+    if (isKeyboardFocused) stickerEditFocusIdRef.current = newSticker.id;
 
     if (shouldHoldStickerInsert()) {
       heldStickerRef.current.push({ sticker: newSticker, dropCenter }); // 완료 순서대로 보관했다가 잠금·포인터가 풀린 뒤 하나씩 붙임
@@ -2883,7 +2897,7 @@ function App() {
     onTextDelete: handleTextDelete,
     isTextDeletedNoticeVisible,
     onUndoTextDelete: handleUndoTextDelete,
-    onStickerInsert: (src: string) => handleStickerInsert(src),
+    onStickerInsert: (src: string, isKeyboardFocused: boolean) => handleStickerInsert(src, { isKeyboardFocused }),
     onStickerUpdate: handleStickerUpdate,
     onStickerDelete: handleStickerDelete,
     onExport: handleSaveRequest,
@@ -2982,7 +2996,7 @@ function App() {
       onImageDelete={handleImageDelete}
       onTextDelete={handleTextDelete}
       onStickerDelete={handleStickerDelete}
-      onStickerDrop={handleStickerInsert}
+      onStickerDrop={(src, dropCenter) => handleStickerInsert(src, { dropCenter })}
       onStickerUpdate={handleStickerUpdate}
       tutorialAnchorRefs={tutorialAnchorRefs}
     />

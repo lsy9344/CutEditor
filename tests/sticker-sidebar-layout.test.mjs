@@ -26,7 +26,7 @@ test("스티커 카탈로그는 카테고리별 슬롯 수로 슬롯을 생성�
 test("스티커 카탈로그는 키별 후보 우선순위 유틸을 사용한다", () => {
   const source = readFileSync("src/ui/stickerCatalog.ts", "utf8");
 
-  assert.match(source, /import \{ buildStickerCandidatesForKey \} from "\.\.\/utils\/stickerAssetCandidates";/);
+  assert.match(source, /import \{ buildStickerCandidatesForKey \} from "\.\.\/utils\/stickerAssetCandidates\.ts";/);
   assert.match(source, /return buildStickerCandidatesForKey\(key\);/);
 });
 

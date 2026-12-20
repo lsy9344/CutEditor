@@ -233,3 +233,15 @@ test("틀이 있으면 갤러리에서 눌러도 편집 화면으로 돌아가 �
   assert.match(insertBody, /setCanvasMode\('editor'\);/);
   assert.match(cutoutBody, /setCanvasMode\('editor'\);/); // 내 사진 스티커도 같은 길
 });
+
+test("키보드로 붙이면 붙은 뒤 스티커 카드의 첫 편집 버튼으로 포커스를 옮긴다", () => {
+  const source = readFileSync("src/App.tsx", "utf8");
+  const panelSource = readFileSync("src/ui/EditorPanel.tsx", "utf8");
+  const canvasSource = readFileSync("src/canvas/CanvasStage.tsx", "utf8");
+
+  assert.match(panelSource, /onStickerInsert\(previewSrc, event\.currentTarget\.matches\(':focus-visible'\)\)/); // 마우스·터치는 그대로
+  assert.match(source, /if \(isKeyboardFocused\) stickerEditFocusIdRef\.current = newSticker\.id;/);
+  // 시트가 닫히며 돌아간 포커스보다 뒤에, 그 스티커가 선택된 다음에만 옮깁니다(보류했다 붙은 것도 같음).
+  assert.match(source, /if \(!stickerEditFocusIdRef\.current \|\| stickerEditFocusIdRef\.current !== selectedStickerId\) return;/);
+  assert.match(canvasSource, /data-focus-return="sticker-edit"[\s\S]{0,200}scaleSelectedStickerBy\(1 \/ STICKER_SCALE_FACTOR\)/);
+});
