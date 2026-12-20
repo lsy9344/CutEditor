@@ -67,10 +67,11 @@ export const FrameGallery: React.FC<FrameGalleryProps> = ({
                     className="linear-flex"
                     style={{ flexWrap: 'wrap', justifyContent: 'center', gap: '12px' }}
                 >
-                    {categories.map((category) => (
+                    {categories.map((category, categoryIndex) => (
                         <button
                             key={category}
                             type="button"
+                            data-focus-return={categoryIndex === 0 ? "first-frame-card" : undefined}
                             className="linear-button linear-button--secondary"
                             onClick={(event) => onSelectCategory(category, event.currentTarget.matches(':focus-visible'))}
                             style={{ minHeight: '48px', minWidth: '88px', fontSize: '16px' }}

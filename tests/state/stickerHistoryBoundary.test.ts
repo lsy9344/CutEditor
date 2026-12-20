@@ -210,3 +210,26 @@ test("App은 스티커를 누른 순간 휴대폰 시트를 닫아 붙은 결과
   assert.ok(insertStart >= 0);
   assert.match(insertBody, /setMobilePanel\(null\);/); // 치수를 읽기 전이라 보류된 스티커도 닫힘
 });
+
+test("틀이 없으면 스티커를 붙이지 않고 프레임·달력을 고르는 안내를 띄운다", () => {
+  const source = readFileSync("src/App.tsx", "utf8");
+  const insertStart = source.indexOf("const handleStickerInsert = async");
+  const insertBody = source.slice(insertStart, source.indexOf("await loadStickerDimensions(", insertStart));
+  const guardIndex = insertBody.indexOf("if (!selectedLayout) {");
+
+  // 틀 없이 붙이면 보이지 않고, 틀을 고를 때 기록의 첫 상태에 섞여 되돌릴 수 없다(Codex 필수 1).
+  assert.ok(guardIndex > 0);
+  assert.match(insertBody, /if \(!selectedLayout\) \{[^}]*setNotice\(\{ kind: 'sticker-needs-layout' \}\);\s*return;\s*\}/);
+  assert.ok(guardIndex < insertBody.indexOf("trackUsage('sticker_add'")); // 붙인 것만 센다
+});
+
+test("틀이 있으면 갤러리에서 눌러도 편집 화면으로 돌아가 붙는 것을 보여 준다", () => {
+  const source = readFileSync("src/App.tsx", "utf8");
+  const insertStart = source.indexOf("const handleStickerInsert = async");
+  const insertBody = source.slice(insertStart, source.indexOf("await loadStickerDimensions(", insertStart));
+  const cutoutStart = source.indexOf("const handleCutoutCreate = async");
+  const cutoutBody = source.slice(cutoutStart, source.indexOf("await waitForSegmenter(", cutoutStart));
+
+  assert.match(insertBody, /setCanvasMode\('editor'\);/);
+  assert.match(cutoutBody, /setCanvasMode\('editor'\);/); // 내 사진 스티커도 같은 길
+});

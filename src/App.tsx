@@ -1818,8 +1818,14 @@ function App() {
 
   // 목록에서 누르기와 캔버스에 끌어 놓기가 함께 씁니다. 끌어 놓으면 dropCenter를 가운데로 붙입니다.
   const handleStickerInsert = async (src: string, dropCenter: CanvasPoint | null = null) => {
-    trackUsage('sticker_add', getStickerAnalyticsId(src));
     setMobilePanel(null); // 모바일 시트를 닫아 붙은 결과를 바로 보여 줌
+    if (!selectedLayout) {
+      rememberNoticeOpener(null, 'layout-change', mobileSheetOpenerRef.current);
+      setNotice({ kind: 'sticker-needs-layout' });
+      return;
+    }
+    trackUsage('sticker_add', getStickerAnalyticsId(src));
+    setCanvasMode('editor'); // 프레임 고르기 화면에서 눌러도 붙는 것이 보이게 돌아감
     const dimensions = await loadStickerDimensions(src, {
       fallbackWidth: DEFAULT_STICKER_WIDTH,
       fallbackHeight: DEFAULT_STICKER_HEIGHT,
@@ -1980,6 +1986,7 @@ function App() {
     const image = editorState.userImages.find((userImage) => userImage.id === imageId);
     if (!image) return;
     endCutoutPickMode(); // 새 만들기는 열린 고르기를 끝냄
+    setCanvasMode('editor'); // 프레임 고르기 화면에서 오려도 붙는 것과 직접 고르기가 보이게 돌아감
     trackUsage('cutout_start', { subject_kind: subject });
     const cutoutStartedAt = performance.now();
     const target = getStartTarget(subject);
@@ -2635,6 +2642,23 @@ function App() {
     if (actionId === 'save-anyway' || actionId === 'retry-save') {
       // 확인창 버튼 클릭도 사용자 활성화를 주므로 저장 위치 창을 열 수 있습니다. retry-save는 retrySaveRef를 그대로 씁니다.
       void handleExport();
+      return;
+    }
+    // 처음 화면에서 고르러 가는 길(sticker-needs-layout). 안내가 닫힌 뒤 포커스도 고를 곳으로 갑니다.
+    if (actionId === 'pick-frame') {
+      setCanvasMode('gallery');
+      noticeOpenerRef.current = document.querySelector<HTMLElement>('[data-focus-return="first-frame-card"]');
+      return;
+    }
+    if (actionId === 'pick-calendar') {
+      const calendarButton = (isMobileEditor ? toolbarCalendarButtonRef : railCalendarButtonRef).current;
+      noticeOpenerRef.current = calendarButton;
+      if (!isMobileEditor) {
+        setDesktopPanel('calendar');
+        return;
+      }
+      mobileSheetOpenerRef.current = calendarButton;
+      setMobilePanel('calendar');
     }
     // 'close'는 닫기만 합니다. retrySaveRef는 비우지 않습니다(결정 F, 설계 4.5).
   };

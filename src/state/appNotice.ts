@@ -3,7 +3,7 @@ import type { LayoutKind, PhotoHandling } from "../utils/frameChangeFlow.ts";
 import { CUTOUT_COPY } from "../photo/cutoutCopy.ts";
 
 export type NoticeTone = "info" | "success" | "warning" | "error";
-export type NoticeActionId = "close" | "keep-frame" | "change-frame" | "add-photos" | "save-anyway" | "retry-save";
+export type NoticeActionId = "close" | "keep-frame" | "change-frame" | "add-photos" | "save-anyway" | "retry-save" | "pick-frame" | "pick-calendar";
 export type NoticeAction = { id: NoticeActionId; label: string; isPrimary: boolean };
 // 취소는 저장이 아니므로 장소에 없습니다(설계 D9).
 export type SaveLocation =
@@ -21,7 +21,9 @@ export type AppNotice =
   | { kind: "save-done"; location: SaveLocation; missingStickerCount: number }
   // isWaitingForPhotos: [다시 저장하기]를 눌렀을 때 사진이 아직 준비 중이었음(결정 F, 설계 4.5).
   // saveTarget: '이 스티커만 저장'의 실패(설계 7.5). 없으면 메인 저장입니다.
-  | { kind: "save-failed"; hasPickedFile: boolean; isWaitingForPhotos: boolean; saveTarget?: "sticker" };
+  | { kind: "save-failed"; hasPickedFile: boolean; isWaitingForPhotos: boolean; saveTarget?: "sticker" }
+  // 틀을 고르기 전에 스티커를 눌렀을 때. 보이지 않는 곳에 붙이지 않고 먼저 할 일을 알립니다.
+  | { kind: "sticker-needs-layout" };
 export type InlineStatus =
   | { kind: "save-cancelled" }
   | { kind: "save-blocked"; message: string }
@@ -156,6 +158,18 @@ export const getNoticeView = (notice: AppNotice, droppedPhotoCount = 0): NoticeV
         closeActionId: "close",
       };
     }
+    case "sticker-needs-layout":
+      return {
+        title: "먼저 프레임이나 달력을 골라 주세요",
+        lines: ["고른 다음 스티커를 누르면 바로 붙어요."],
+        tone: "info",
+        actions: [
+          { id: "pick-calendar", label: "달력 고르기", isPrimary: false },
+          { id: "pick-frame", label: "프레임 고르기", isPrimary: true },
+        ],
+        isBusy: false,
+        closeActionId: "pick-frame", // 닫으면 바로 뒤에 프레임 고르기 화면이 있습니다
+      };
   }
 };
 

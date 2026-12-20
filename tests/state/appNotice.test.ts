@@ -39,6 +39,7 @@ const RULE_NOTICES: AppNotice[] = [
   { kind: "save-failed", hasPickedFile: false, isWaitingForPhotos: false },
   { kind: "save-failed", hasPickedFile: true, isWaitingForPhotos: false },
   { kind: "save-failed", hasPickedFile: false, isWaitingForPhotos: true },
+  { kind: "sticker-needs-layout" },
 ];
 
 const RULE_STATUSES: InlineStatus[] = [
@@ -281,6 +282,19 @@ test("달력을 불러오지 못하면 지금 틀을 두고 다시 누르라는 
     tone: "warning",
     lines: ["달력을 불러오지 못했어요.", "다시 눌러 주세요.", "계속 안 되면 직원을 불러 주세요."],
   });
+});
+
+test("틀이 없을 때 스티커를 누르면 프레임과 달력을 고르는 버튼을 보이고, 닫으면 뒤의 프레임 고르기가 남는다", () => {
+  const view = getNoticeView({ kind: "sticker-needs-layout" });
+
+  assert.equal(view.title, "먼저 프레임이나 달력을 골라 주세요");
+  assert.deepEqual(view.lines, ["고른 다음 스티커를 누르면 바로 붙어요."]);
+  assert.deepEqual(view.actions, [
+    { id: "pick-calendar", label: "달력 고르기", isPrimary: false },
+    { id: "pick-frame", label: "프레임 고르기", isPrimary: true },
+  ]);
+  assert.equal(view.closeActionId, "pick-frame");
+  assert.equal(view.tone, "info");
 });
 
 test("모든 안내는 주 버튼 0~1개, 닫기 규칙, 금지 낱말 없음을 지킨다", () => {
