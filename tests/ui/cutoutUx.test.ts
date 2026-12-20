@@ -51,26 +51,35 @@ test("[사진 넣기]는 첫 빈 칸에 넣을 사진을 고르게 한다", () =
   assert.match(tab, /\{CUTOUT_COPY\.addPhoto\}/);
   assert.match(tab, /type="file"[\s\S]{0,60}accept="image\/\*"/);
   assert.match(appSource, /const firstEmptySlotId = selectedLayout\?\.slots\.find\(\(slot\) => !editorState\.userImages\.some\(\(image\) => image\.slotId === slot\.id\)\)\?\.id \?\? null;/);
-  assert.match(appSource, /onPhotoRequest: \(\) => handleBoothyImportRequest\(firstEmptySlotId\)/);
+  assert.match(appSource, /onPhotoRequest: \(\) => handleBoothyImportRequest\(firstEmptySlotId, 'photo-add'\)/);
   assert.match(appSource, /onPhotoAdd: \(file: File\) => handleImageUpload\(file, firstEmptySlotId\)/);
 });
 
-test("가져오기 실패는 시트에 가려지는 위쪽 줄 대신 [사진 넣기]가 있는 패널 안에 보인다", () => {
+test("[사진 넣기]로 시작한 가져오기 실패는 그 버튼 바로 위에 보이고, 칸에서 시작한 실패는 위쪽 줄이 시트에 가려지는 휴대폰에서만 패널 안에 보인다", () => {
   const tab = readCutoutTab();
   const appSource = readFileSync("src/App.tsx", "utf8");
   const alertIndex = tab.indexOf("cutoutSection.photoAdd.failedLines && (");
 
   assert.ok(alertIndex > 0 && alertIndex < tab.indexOf("{CUTOUT_COPY.addPhoto}")); // 다시 누를 버튼 바로 위
   assert.match(tab.slice(alertIndex, alertIndex + 160), /role="alert"/);
-  assert.match(appSource, /const isImportFailureInPanel = inlineStatus\?\.kind === 'import-failed'\s*&& \(isMobileEditor \? mobilePanel : desktopPanel\) === 'cutout'\s*&& firstEmptySlotId !== null && cutoutCandidateImages\.length === 0;/);
+  assert.match(appSource, /const isImportFailureInPanel = inlineStatus\?\.kind === 'import-failed'\s*&& \(isMobileEditor \|\| inlineStatus\.requestedFrom === 'photo-add'\)\s*&& \(isMobileEditor \? mobilePanel : desktopPanel\) === 'cutout'\s*&& firstEmptySlotId !== null && cutoutCandidateImages\.length === 0;/);
   assert.match(appSource, /\{inlineStatusView && !isImportFailureInPanel && \(/); // 같은 안내를 두 곳에 두지 않음
 });
 
-test("가져오기가 실패하거나 취소되면 새 사진 카드로 옮기려던 포커스 예약을 지운다", () => {
+test("가져오기 실패는 마지막으로 요청한 곳을 기억해 알리고, 캔버스의 칸은 칸에서 시작한 요청으로 남긴다", () => {
+  const appSource = readFileSync("src/App.tsx", "utf8");
+
+  assert.match(appSource, /handleBoothyImportRequest = useCallback\(\(slotId: string, requestedFrom: ImportRequestSource = 'slot'\)/);
+  assert.match(appSource, /onRequestImageImport=\{isBoothyImportBridgeAvailable \? handleBoothyImportRequest : undefined\}/);
+  assert.equal(appSource.match(/setPendingBoothyImport\(\{\s*correlationId: [\w.]+,\s*slotId,\s*requestedFrom,\s*\}\)/g)?.length, 2); // 처음 요청과 기다리는 중 다시 요청
+  assert.equal(appSource.match(/setInlineStatus\(\{ kind: 'import-failed', requestedFrom: pendingBoothyImport\.requestedFrom \}\)/g)?.length, 2); // 호스트 실패와 파일 변환 실패
+});
+
+test("가져오기가 실패하거나 취소되거나 캔버스의 칸에서 다시 요청하면 새 사진 카드로 옮기려던 포커스 예약을 지운다", () => {
   const source = readFileSync("src/ui/EditorPanel.tsx", "utf8");
   const focusIndex = source.indexOf("cutoutPhotoGridRef.current.querySelector('button')?.focus();");
   const clearIndex = source.indexOf("if (!isPhotoRequestPending) isCutoutPhotoFocusPendingRef.current = false;");
 
   assert.ok(focusIndex > 0 && clearIndex > focusIndex); // 사진이 들어온 렌더에서는 포커스를 먼저 옮깁니다
-  assert.match(readFileSync("src/App.tsx", "utf8"), /isRequestPending: pendingBoothyImport !== null,/);
+  assert.match(readFileSync("src/App.tsx", "utf8"), /isRequestPending: pendingBoothyImport\?\.requestedFrom === 'photo-add',/);
 });

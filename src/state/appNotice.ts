@@ -24,10 +24,12 @@ export type AppNotice =
   | { kind: "save-failed"; hasPickedFile: boolean; isWaitingForPhotos: boolean; saveTarget?: "sticker" }
   // 틀을 고르기 전에 스티커를 눌렀을 때. 보이지 않는 곳에 붙이지 않고 먼저 할 일을 알립니다.
   | { kind: "sticker-needs-layout" };
+// 사진 가져오기를 시작한 곳: 캔버스의 칸 또는 내 사진 스티커 패널의 [사진 넣기](늘 첫 빈 칸에 넣음)
+export type ImportRequestSource = "slot" | "photo-add";
 export type InlineStatus =
   | { kind: "save-cancelled" }
   | { kind: "save-blocked"; message: string }
-  | { kind: "import-failed" }
+  | { kind: "import-failed"; requestedFrom: ImportRequestSource }
   | { kind: "calendar-load-failed" };
 export type NoticeView = {
   title: string;
@@ -173,6 +175,12 @@ export const getNoticeView = (notice: AppNotice, droppedPhotoCount = 0): NoticeV
   }
 };
 
+// 칸에서 시작했으면 [사진 넣기]가 보여도 그 버튼을 누르라고 하지 않습니다. 버튼은 첫 빈 칸에 넣어 누른 칸과 다를 수 있습니다.
+const getImportRetryLine = (requestedFrom: ImportRequestSource, hasPhotoAddButton: boolean): string => {
+  if (requestedFrom === "slot") return "눌렀던 칸을 다시 눌러 주세요.";
+  return hasPhotoAddButton ? `[${CUTOUT_COPY.addPhoto}]를 다시 눌러 주세요.` : "사진을 넣을 칸을 눌러 주세요.";
+};
+
 // hasPhotoAddButton: 내 사진 스티커 패널 안 [사진 넣기] 바로 위에 보일 때
 export const getInlineStatusView = (status: InlineStatus, hasPhotoAddButton = false): InlineStatusView => {
   switch (status.kind) {
@@ -184,7 +192,7 @@ export const getInlineStatusView = (status: InlineStatus, hasPhotoAddButton = fa
       // 호스트가 보낸 상세 문구는 손님에게 보이지 않고 콘솔에만 남깁니다(설계 4.4).
       return {
         tone: "error",
-        lines: ["오늘 찍은 사진을 불러오지 못했어요.", `${hasPhotoAddButton ? `[${CUTOUT_COPY.addPhoto}]를` : "칸을"} 다시 눌러 주세요.`, CALL_STAFF_LINE],
+        lines: ["오늘 찍은 사진을 불러오지 못했어요.", getImportRetryLine(status.requestedFrom, hasPhotoAddButton), CALL_STAFF_LINE],
       };
     case "calendar-load-failed":
       // 지금 틀은 그대로 두므로 부드럽게 알립니다(스펙 '편집기의 고른 틀').

@@ -95,7 +95,7 @@ import { getCurrentScreenId, setAnalyticsUserProperties, trackScreen, type Analy
 import type { TutorialCardTarget, TutorialMenuTarget, TutorialScreen, TutorialTarget } from './ui/tutorialSteps'
 import { getNextTutorialStep, getTutorialSteps, isTutorialCardTarget } from './ui/tutorialSteps'
 import { getInlineStatusView, getNoticeView, splitPhotosByLayout } from './state/appNotice'
-import type { AppNotice, InlineStatus, NoticeActionId, NoticeTone } from './state/appNotice'
+import type { AppNotice, ImportRequestSource, InlineStatus, NoticeActionId, NoticeTone } from './state/appNotice'
 import type { FocusReturnOrigin, PickFocusTarget } from './state/modalFocus'
 import { getFocusReturnCandidates, getPickFocusTarget, getWrappedFocusIndex, isRectInViewport, pickFocusReturnIndex, setInertOutside, shouldCloseMobileSheet, shouldRefocusAfterLayoutChange } from './state/modalFocus'
 import { countEmptySlots, countMissingStickers, fetchStickerPng, getCanvasPreparation, getSaveRequestStep, getSaveRoute, isBoothySessionSave, makeSaveFilename, makeStickerSaveFilename, resolveMobileEditor, runSaveFlow } from './state/saveFlow'
@@ -230,6 +230,7 @@ type BoothyImportResponseMessage =
 type PendingBoothyImportState = {
   correlationId: string;
   slotId: string;
+  requestedFrom: ImportRequestSource;
 };
 
 type HeldSticker = { sticker: CanvasSticker; dropCenter: CanvasPoint | null }; // 붙이기를 미룬 스티커와 끌어 놓은 점
@@ -1375,7 +1376,7 @@ function App() {
     setSelectedStickerId(null);
   }, []);
 
-  const handleBoothyImportRequest = useCallback((slotId: string) => {
+  const handleBoothyImportRequest = useCallback((slotId: string, requestedFrom: ImportRequestSource = 'slot') => {
     if (!isBoothyImportBridgeAvailable) {
       return false;
     }
@@ -1394,6 +1395,7 @@ function App() {
       setPendingBoothyImport({
         correlationId: pendingBoothyImport.correlationId,
         slotId,
+        requestedFrom,
       });
       targetWindow.postMessage(
         {
@@ -1415,6 +1417,7 @@ function App() {
     setPendingBoothyImport({
       correlationId: request.correlationId,
       slotId,
+      requestedFrom,
     });
     targetWindow.postMessage(request, '*');
 
@@ -1451,7 +1454,7 @@ function App() {
       if (event.data.type === 'editor.import_failed') {
         setPendingBoothyImport(null);
         console.warn('오늘 찍은 사진을 불러오지 못했어요', event.data);
-        setInlineStatus({ kind: 'import-failed' });
+        setInlineStatus({ kind: 'import-failed', requestedFrom: pendingBoothyImport.requestedFrom });
         return;
       }
 
@@ -1485,7 +1488,7 @@ function App() {
 
           setPendingBoothyImport(null);
           console.warn('오늘 찍은 사진을 불러오지 못했어요', error);
-          setInlineStatus({ kind: 'import-failed' });
+          setInlineStatus({ kind: 'import-failed', requestedFrom: pendingBoothyImport.requestedFrom });
         });
     };
 
@@ -2892,8 +2895,9 @@ function App() {
 
   const firstEmptySlotId = selectedLayout?.slots.find((slot) => !editorState.userImages.some((image) => image.slotId === slot.id))?.id ?? null;
 
-  // 휴대폰에서는 위쪽 상태 줄이 열린 시트에 가려지므로, [사진 넣기]가 보이는 동안에는 그 버튼 위에 실패를 알립니다.
+  // [사진 넣기]로 시작한 실패는 그 버튼 위에 알립니다. 칸에서 시작한 실패는 위쪽 상태 줄에 알리되, 휴대폰에서는 열린 시트가 그 줄을 가려 패널 안에 알립니다.
   const isImportFailureInPanel = inlineStatus?.kind === 'import-failed'
+    && (isMobileEditor || inlineStatus.requestedFrom === 'photo-add')
     && (isMobileEditor ? mobilePanel : desktopPanel) === 'cutout'
     && firstEmptySlotId !== null && cutoutCandidateImages.length === 0;
 
@@ -2914,9 +2918,9 @@ function App() {
     cutoutSection: {
       images: cutoutCandidateImages,
       photoAdd: firstEmptySlotId === null ? null : {
-        onPhotoRequest: () => handleBoothyImportRequest(firstEmptySlotId),
+        onPhotoRequest: () => handleBoothyImportRequest(firstEmptySlotId, 'photo-add'),
         onPhotoAdd: (file: File) => handleImageUpload(file, firstEmptySlotId),
-        isRequestPending: pendingBoothyImport !== null,
+        isRequestPending: pendingBoothyImport?.requestedFrom === 'photo-add',
         failedLines: isImportFailureInPanel ? getInlineStatusView(inlineStatus, true).lines : null,
       },
       errorMessage: cutoutError && cutoutCandidateImages.some((image) => image.id === cutoutError.targetId) ? cutoutError.message : null,

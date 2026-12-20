@@ -47,7 +47,8 @@ const RULE_STATUSES: InlineStatus[] = [
   { kind: "save-blocked", message: PHOTO_LOADING_SAVE_MESSAGE },
   { kind: "save-blocked", message: PHOTO_FAILED_SAVE_MESSAGE },
   { kind: "save-blocked", message: CUTOUT_COPY.exportBlocked },
-  { kind: "import-failed" },
+  { kind: "import-failed", requestedFrom: "slot" },
+  { kind: "import-failed", requestedFrom: "photo-add" },
   { kind: "calendar-load-failed" },
 ];
 
@@ -270,19 +271,29 @@ test("저장 막힘은 받은 문구를 그대로 경고 문장으로 보인다"
   });
 });
 
-test("가져오기 실패는 호스트 문구 없이 늘 같은 일반 문장 셋을 보인다", () => {
-  assert.deepEqual(getInlineStatusView({ kind: "import-failed" }), {
+const IMPORT_FAILED_LINE = "오늘 찍은 사진을 불러오지 못했어요.";
+const CALL_STAFF_LINE = "계속 안 되면 직원을 불러 주세요.";
+
+test("칸을 눌러 시작한 가져오기 실패는 호스트 문구 없이 눌렀던 칸을 다시 누르라고 한다", () => {
+  assert.deepEqual(getInlineStatusView({ kind: "import-failed", requestedFrom: "slot" }), {
     tone: "error",
-    lines: ["오늘 찍은 사진을 불러오지 못했어요.", "칸을 다시 눌러 주세요.", "계속 안 되면 직원을 불러 주세요."],
+    lines: [IMPORT_FAILED_LINE, "눌렀던 칸을 다시 눌러 주세요.", CALL_STAFF_LINE],
   });
 });
 
-test("내 사진 스티커 패널이 열려 있으면 가져오기 실패 문장이 [사진 넣기]를 다시 누르라고 한다", () => {
-  assert.deepEqual(getInlineStatusView({ kind: "import-failed" }, true).lines, [
-    "오늘 찍은 사진을 불러오지 못했어요.",
-    "[사진 넣기]를 다시 눌러 주세요.",
-    "계속 안 되면 직원을 불러 주세요.",
+test("칸을 눌러 시작했으면 [사진 넣기]가 보이는 패널에서도 다른 칸에 넣는 그 버튼을 누르라고 하지 않는다", () => {
+  assert.deepEqual(getInlineStatusView({ kind: "import-failed", requestedFrom: "slot" }, true).lines, [
+    IMPORT_FAILED_LINE,
+    "눌렀던 칸을 다시 눌러 주세요.",
+    CALL_STAFF_LINE,
   ]);
+});
+
+test("[사진 넣기]로 시작한 가져오기 실패는 그 버튼이 보이면 버튼을, 안 보이면 사진을 넣을 칸을 누르라고 한다", () => {
+  const status: InlineStatus = { kind: "import-failed", requestedFrom: "photo-add" };
+
+  assert.deepEqual(getInlineStatusView(status, true).lines, [IMPORT_FAILED_LINE, "[사진 넣기]를 다시 눌러 주세요.", CALL_STAFF_LINE]);
+  assert.deepEqual(getInlineStatusView(status).lines, [IMPORT_FAILED_LINE, "사진을 넣을 칸을 눌러 주세요.", CALL_STAFF_LINE]);
 });
 
 test("달력을 불러오지 못하면 지금 틀을 두고 다시 누르라는 부드러운 문장을 보인다", () => {
@@ -328,9 +339,9 @@ test("모든 안내는 주 버튼 0~1개, 닫기 규칙, 금지 낱말 없음을
   }
 
   for (const status of RULE_STATUSES) {
-    const view = getInlineStatusView(status);
+    const lines = [...getInlineStatusView(status).lines, ...getInlineStatusView(status, true).lines];
 
-    for (const line of view.lines) {
+    for (const line of lines) {
       for (const word of FORBIDDEN_WORDS) {
         assert.ok(!line.includes(word), `${JSON.stringify(status)}: '${line}'에 '${word}'`);
       }
