@@ -22,8 +22,8 @@ export const getTutorialSteps = ({ hasCutoutMenu, photoEditSections, frameColorL
     { target: "frames", name: "프레임 고르기", description: "사진 몇 장으로 만들지 골라요.\n빈 칸을 누르면 사진을 넣을 수 있어요." },
     { target: "calendar", name: "달력 만들기", description: "몇 개월짜리를 고르고 디자인을 골라요.\n빈 칸을 누르면 사진을 넣을 수 있어요." },
     { target: "text", name: "글씨 넣기", description: "사진 위에 글씨를 쓸 수 있어요." },
-    { target: "sticker", name: "스티커 붙이기", description: "스티커를 누르면 사진에 붙어요." },
-    ...(hasCutoutMenu ? [{ target: "cutout" as const, name: "내 사진 스티커 만들기", description: "넣은 사진을 오려서 스티커로 붙일 수 있어요." }] : []),
+    { target: "sticker", name: "스티커 붙이기", description: "스티커를 누르면 사진에 붙어요.\n끌어서 옮기고 [작게]·[크게]로 크기를 바꿔요." },
+    ...(hasCutoutMenu ? [{ target: "cutout" as const, name: "내 사진 스티커 만들기", description: "사진을 누르면 오려서 스티커로 붙여요.\n끌어서 옮기고 크기를 바꿔요." }] : []),
     ...(photoEditSections.showErase ? [{
       target: "erase" as const,
       name: "바닥 얼룩 지우기",

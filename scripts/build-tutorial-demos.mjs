@@ -27,7 +27,7 @@
 //      tests/ui/tutorialSteps.test.ts가 커밋 전에 확인). 열여섯 개가 다 만들어지고 한도 안일 때만 폴더를 바꿉니다.
 //
 // 그림 속 글자: ③의 DEMO_TEXT와, ② 왼쪽 판의 앱 메뉴·버튼 이름(프레임, 달력, 3개월, 6개월, 12개월, 크레용, 숲속 수채화),
-// ⑥~⑧ 왼쪽 판의 앱 버튼 이름(얼룩/지우기, 따뜻하게, 자세히, 밝기, 선명하게, 색감, 따뜻함, 숫자 0·5·10·15·30, 프레임 색/바꾸기)입니다.
+// ⑤ 사진 카드의 '오리기', ⑥~⑧ 왼쪽 판의 앱 버튼 이름(얼룩/지우기, 따뜻하게, 자세히, 밝기, 선명하게, 색감, 따뜻함, 숫자 0·5·10·15·30, 프레임 색/바꾸기)입니다.
 // ②의 달력 장·디자인 썸네일은 앱의 달력 그림(public/templates/calendar) 그대로입니다.
 // 글꼴은 public/font/NotoSansKR-Light.ttf입니다. 파일의 이름 표(name ID 13)에 'SIL Open Font License, Version 1.1'이 적혀 있어 상업 이용과 그림으로 넣기가 됩니다. ♥(U+2665)도 이 글꼴에 있습니다.
 //
@@ -426,12 +426,10 @@ const createStage = () => createImage(WIDTH, HEIGHT, COLORS.tooltip);
 const drawPanel = (image) => drawCard(image, PANEL_CARD.x, PANEL_CARD.y, PANEL_INNER.width, PANEL_INNER.height, COLORS.panel);
 
 // 인화지 카드(테두리·그림자 포함)를 따로 그려 '톡'에 맞춰 키웠다 줄일 수 있게 합니다.
-// photoAlpha가 1보다 작으면 사진 뒤 체크무늬(투명)가 드러납니다.
-const createPrintCard = (assets, { photoAlpha = 1 } = {}) => {
+const createPrintCard = (assets) => {
   const card = createImage(PRINT.width + BORDER * 2 + SHADOW, PRINT.height + BORDER * 2 + SHADOW);
   drawCard(card, 0, 0, PRINT.width, PRINT.height, COLORS.white);
-  if (photoAlpha < 1) fillChecker(card, BORDER, BORDER, PRINT.width, PRINT.height);
-  drawImage(card, assets.photo, BORDER, BORDER, { alpha: photoAlpha });
+  drawImage(card, assets.photo, BORDER, BORDER);
   return card;
 };
 
@@ -441,8 +439,6 @@ const drawPrintCard = (image, card, scale = 1) => {
   const cy = PRINT_CARD.y + (PRINT.height + BORDER * 2) / 2;
   drawScaled(image, card, cx + SHADOW / 2, cy + SHADOW / 2, scale);
 };
-
-const PRINT_CLIP = { x: PRINT_INNER.x, y: PRINT_INNER.y, width: PRINT.width, height: PRINT.height };
 
 // ---- ① 프레임(칸 배치 고르기 + 빈 칸에 사진 넣기) ----
 
@@ -747,13 +743,81 @@ const buildTextDemo = (assets) => {
   return { total, render, cursorRestFrame: keys[keys.length - 1][0], still: render(total - LOOP_FADE_FRAMES - 1, { cursor: false }) };
 };
 
+// ---- ④·⑤ 사진에 붙은 스티커(구석에 바로 나타남 → 끌어 옮김 → 모서리를 끌어 키움) ----
+
+const HANDLE = 12; // 손잡이 한 변. 앱처럼 테두리를 손잡이 절반만큼 띄워 손잡이가 그림을 덮지 않습니다.
+const ROTATE_HANDLE_GAP = 20; // 테두리 윗변에서 돌리기 손잡이 가운데까지
+const APPEAR_INSET = 14; // 나타나는 구석의 여백(손잡이까지 인화지 안에 들어감)
+
+// 고른 스티커의 테두리와 손잡이: 바깥 모서리 4개와 위쪽 돌리기
+const drawHandles = (image, topLeft, size) => {
+  const left = Math.round(topLeft.x) - HANDLE / 2;
+  const top = Math.round(topLeft.y) - HANDLE / 2;
+  const right = Math.round(topLeft.x + size.width) + HANDLE / 2;
+  const bottom = Math.round(topLeft.y + size.height) + HANDLE / 2;
+  const middle = Math.round((left + right) / 2);
+  const line = 2;
+  fillRect(image, left, top, right - left, line, COLORS.ink);
+  fillRect(image, left, bottom - line, right - left, line, COLORS.ink);
+  fillRect(image, left, top, line, bottom - top, COLORS.ink);
+  fillRect(image, right - line, top, line, bottom - top, COLORS.ink);
+  fillRect(image, middle - line / 2, top - ROTATE_HANDLE_GAP, line, ROTATE_HANDLE_GAP, COLORS.ink);
+  for (const [x, y] of [[left, top], [right, top], [left, bottom], [right, bottom], [middle, top - ROTATE_HANDLE_GAP]]) {
+    fillRect(image, x - HANDLE / 2, y - HANDLE / 2, HANDLE, HANDLE, COLORS.ink);
+    fillRect(image, x - HANDLE / 2 + 3, y - HANDLE / 2 + 3, HANDLE - 6, HANDLE - 6, COLORS.white);
+  }
+};
+
+// appear 장에 사진 오른쪽 아래 구석에 고른 상태로 나타나고, endTopLeft로 끌려간 뒤 오른쪽 아래 모서리를 끌어 endHeight로 커집니다.
+// pressPoint는 나타나기 전에 화살표가 누른 자리입니다. 화살표 경로의 뒷부분(keys)과 전체 장 수(total)도 여기서 정합니다.
+const createPlacedSticker = ({ sprite, appear, pressPoint, startHeight, endHeight, endTopLeft }) => {
+  const sizeOf = (height) => ({ width: (sprite.width * height) / sprite.height, height });
+  const startSize = sizeOf(startHeight);
+  const corner = onPrint(PRINT.width - APPEAR_INSET - startSize.width, PRINT.height - APPEAR_INSET - startSize.height);
+  const grab = appear + 14;
+  const drop = grab + 9;
+  const pull = drop + 8;
+  const release = pull + 7;
+  const boxAt = (frame) => ({
+    topLeft: lerpPoint(corner, endTopLeft, ease(progress(frame, grab, drop - grab))),
+    size: sizeOf(lerp(startHeight, endHeight, ease(progress(frame, pull, release - pull)))),
+  });
+  const centerAt = (frame) => {
+    const { topLeft, size } = boxAt(frame);
+    return { x: topLeft.x + size.width / 2, y: topLeft.y + size.height / 2 };
+  };
+  const cornerHandleAt = (frame) => {
+    const { topLeft, size } = boxAt(frame);
+    return { x: topLeft.x + size.width + HANDLE / 2, y: topLeft.y + size.height + HANDLE / 2 };
+  };
+  const restFrame = release + 20;
+  const keys = [
+    [appear + 4, pressPoint], [grab - 1, centerAt(grab)], [grab, centerAt(grab)], [drop, centerAt(drop)], [drop + 2, centerAt(drop)],
+    [pull - 1, cornerHandleAt(pull)], [pull, cornerHandleAt(pull)], [release, cornerHandleAt(release)], [release + 8, cornerHandleAt(release)],
+    [restFrame, CURSOR_REST],
+  ];
+  const draw = (image, frame) => {
+    if (frame < appear) return;
+    const { topLeft, size } = boxAt(frame);
+    const center = centerAt(frame);
+    drawScaled(image, sprite, center.x, center.y, (size.height / sprite.height) * tocScale(frame, appear));
+    drawHandles(image, topLeft, size);
+  };
+  const drawRipples = (image, frame) => {
+    drawRipple(image, centerAt(grab), frame, grab);
+    drawRipple(image, cornerHandleAt(pull), frame, pull);
+  };
+  return { keys, restFrame, total: restFrame + 2 + LOOP_FADE_FRAMES, draw, drawRipples };
+};
+
 // ---- ④ 스티커 ----
 
-// 목록에 보일 스티커(public/stickers). 첫째(주황 별)를 끌어다 붙입니다. 하늘색 바탕에서 잘 보이는 색입니다.
+// 목록에 보일 스티커(public/stickers). 첫째(주황 별)를 눌러 붙입니다. 하늘색 바탕에서 잘 보이는 색입니다.
 const STICKER_FILES = ['1s_11ss', '1s_1ss', '1s_18ss', '1s_22ss', '1s_7ss', '1s_41ss', '1s', '1s_5ss'];
 const STICKER_CELL = 44;
 const STICKER_ICON = 44;
-const STICKER_DROP = 84; // 인화지에 붙인 별 크기
+const STICKER_START = 50; // 나타날 때 별 크기
+const STICKER_END = 84; // 키운 뒤 별 크기
 const stickerCellBox = (index) => {
   const columns = 2;
   const outer = STICKER_CELL + ITEM_BORDER * 2;
@@ -766,12 +830,13 @@ const stickerCellBox = (index) => {
 };
 
 const buildStickerDemo = (assets) => {
-  const total = 75;
-  const grab = 14;
-  const drop = grab + 18;
+  const press = 13;
   const from = stickerCellBox(0).center;
-  const to = onPrint(146, 58); // 위쪽 여백 오른쪽
-  const keys = [[0, CURSOR_REST], [3, CURSOR_REST], [grab - 1, from], [grab + 1, from], [drop, to], [drop + 12, to], [drop + 28, CURSOR_REST]];
+  const placed = createPlacedSticker({
+    sprite: assets.stickerLarge, appear: press + 1, pressPoint: from, startHeight: STICKER_START, endHeight: STICKER_END,
+    endTopLeft: onPrint((PRINT.width - STICKER_END) / 2, 34), // 위쪽 여백
+  });
+  const keys = [[0, CURSOR_REST], [3, CURSOR_REST], [press - 1, from], ...placed.keys];
   const render = (frame, { cursor = true } = {}) => {
     const image = createStage();
     drawPanel(image);
@@ -781,33 +846,30 @@ const buildStickerDemo = (assets) => {
       drawScaled(image, assets.stickers[index], box.center.x, box.center.y, 1);
     });
     drawPrintCard(image, assets.plainCard);
-    if (frame >= grab) {
-      // 집으면 목록 칸에서 떨어져 화살표를 따라오고, 오는 동안 붙일 크기로 커집니다.
-      const t = ease(progress(frame, grab, drop - grab));
-      const at = lerpPoint(from, to, t);
-      const size = lerp(STICKER_ICON, STICKER_DROP, t);
-      drawScaled(image, assets.stickerLarge, at.x, at.y, (size / STICKER_DROP) * tocScale(frame, drop));
-    }
+    placed.draw(image, frame);
     if (cursor) {
-      drawRipple(image, from, frame, grab);
+      drawRipple(image, from, frame, press);
+      placed.drawRipples(image, frame);
       drawCursor(image, assets, pathAt(keys, frame));
     }
     return image;
   };
-  return { total, render, cursorRestFrame: keys[keys.length - 1][0], still: render(total - LOOP_FADE_FRAMES - 1, { cursor: false }) };
+  return { total: placed.total, render, cursorRestFrame: placed.restFrame, still: render(placed.total - LOOP_FADE_FRAMES - 1, { cursor: false }) };
 };
 
 // ---- ⑤ 내 사진 스티커 ----
 
-const SLOT = { width: 92, height: 190 };
-const slotBox = () => ({
-  x: Math.round(PANEL_CENTER_X - (SLOT.width + ITEM_BORDER * 2) / 2),
-  y: Math.round(PANEL_INNER.y + (PANEL_INNER.height - SLOT.height - ITEM_BORDER * 2) / 2),
-});
-const KID_SLOT_HEIGHT = 170;
-const KID_DROP_HEIGHT = 132;
-// 사진 전체가 바뀌는 장은 용량이 커서 가족사진으로 돌아오는 겹침은 짧게 둡니다.
-const FADE_BACK_FRAMES = 3;
+// 앱의 사진 카드: 위에는 칸 사진, 아래에는 '오리기'가 있는 버튼 하나(안쪽 크기)
+const PHOTO_CARD = { width: 92, photoHeight: 164, labelHeight: 36 };
+const PHOTO_CARD_HEIGHT = PHOTO_CARD.photoHeight + ITEM_BORDER + PHOTO_CARD.labelHeight;
+const PHOTO_CARD_BOX = {
+  x: Math.round(PANEL_CENTER_X - (PHOTO_CARD.width + ITEM_BORDER * 2) / 2),
+  y: Math.round(PANEL_INNER.y + (PANEL_INNER.height - PHOTO_CARD_HEIGHT - ITEM_BORDER * 2) / 2),
+  width: PHOTO_CARD.width,
+  height: PHOTO_CARD_HEIGHT,
+};
+const KID_START_HEIGHT = 78; // 나타날 때 오린 아이의 키
+const KID_END_HEIGHT = 112; // 키운 뒤. 위쪽 여백에 들어가는 크기입니다.
 
 // 오리는 선: 아이 모양을 3px 넓힌 띠
 const createOutlineSprite = (kid) => {
@@ -827,82 +889,59 @@ const createOutlineSprite = (kid) => {
   return line;
 };
 
-const drawHandles = (image, center, sprite) => {
-  const box = { x: Math.round(center.x - sprite.width / 2) - 4, y: Math.round(center.y - sprite.height / 2) - 4, width: sprite.width + 8, height: sprite.height + 8 };
-  const line = 2;
-  fillRect(image, box.x, box.y, box.width, line, COLORS.ink);
-  fillRect(image, box.x, box.y + box.height - line, box.width, line, COLORS.ink);
-  fillRect(image, box.x, box.y, line, box.height, COLORS.ink);
-  fillRect(image, box.x + box.width - line, box.y, line, box.height, COLORS.ink);
-  const handle = 12;
-  for (const [x, y] of [[box.x, box.y], [box.x + box.width, box.y], [box.x, box.y + box.height], [box.x + box.width, box.y + box.height]]) {
-    fillRect(image, x - handle / 2, y - handle / 2, handle, handle, COLORS.ink);
-    fillRect(image, x - handle / 2 + 3, y - handle / 2 + 3, handle - 6, handle - 6, COLORS.white);
-  }
-};
-
 const buildCutoutDemo = (assets) => {
-  const total = 78;
-  const tap = 9; // 아이를 눌러 고름
-  const wipeStart = tap + 1;
+  const { cardPhoto, kidOnCard, kidOutline, kidPosition, kidLarge, label } = assets.cutout;
+  const press = 13; // '오리기'를 누름
+  const wipeStart = press + 2;
   const wipeFrames = 7;
   const fadeStart = wipeStart + wipeFrames;
   const fadeFrames = 3;
-  const flyStart = fadeStart + fadeFrames + 4; // 오린 아이가 결과 자리로
-  const flyFrames = 7;
-  const grab = flyStart + flyFrames + 8;
-  const drop = grab + 14;
-  const { kidPrint, kidOutline, kidPosition, kidLarge } = assets.cutout;
-  const kidCenterOnPrint = { x: PRINT_INNER.x + kidPosition.x + kidPrint.width / 2, y: PRINT_INNER.y + kidPosition.y + kidPrint.height / 2 };
-  const face = { x: kidCenterOnPrint.x, y: PRINT_INNER.y + kidPosition.y + kidPrint.height * 0.17 };
-  const slot = slotBox();
-  const slotCenter = { x: slot.x + ITEM_BORDER + SLOT.width / 2, y: slot.y + ITEM_BORDER + SLOT.height / 2 };
-  const dropCenter = onPrint(PRINT.width / 2, 12 + KID_DROP_HEIGHT / 2); // 위쪽 여백
-  const slotScale = KID_SLOT_HEIGHT / kidLarge.height;
-  const dropScale = KID_DROP_HEIGHT / kidLarge.height;
-  const printScale = kidPrint.height / kidLarge.height;
-  const keys = [[0, CURSOR_REST], [1, CURSOR_REST], [tap - 1, face], [flyStart + 2, face], [grab - 1, slotCenter], [drop, dropCenter], [drop + 8, dropCenter], [drop + 18, CURSOR_REST]];
+  const appear = fadeStart + fadeFrames + 4; // 오린 아이가 사진에 나타남
+  const labelCenter = {
+    x: PHOTO_CARD_BOX.x + ITEM_BORDER + PHOTO_CARD.width / 2,
+    y: PHOTO_CARD_BOX.y + ITEM_BORDER * 2 + PHOTO_CARD.photoHeight + PHOTO_CARD.labelHeight / 2,
+  };
+  const placed = createPlacedSticker({
+    sprite: kidLarge, appear, pressPoint: labelCenter, startHeight: KID_START_HEIGHT, endHeight: KID_END_HEIGHT,
+    endTopLeft: onPrint((PRINT.width - kidLarge.width) / 2, 34), // 위쪽 여백
+  });
+  const keys = [[0, CURSOR_REST], [3, CURSOR_REST], [press - 1, labelCenter], ...placed.keys];
+
+  // 카드 사진에서 테두리가 위에서 아래로 그어지고 배경이 빠졌다가(체크무늬), 아이가 사진에 나타나면 원래 사진으로 돌아옵니다.
+  const drawPhotoCard = (image, frame) => {
+    const pressed = frame >= press && frame < press + 3;
+    const center = drawButton(image, PHOTO_CARD_BOX, COLORS.primary, pressed);
+    const photoAt = { x: center.x - PHOTO_CARD.width / 2, y: center.y - PHOTO_CARD_HEIGHT / 2 };
+    const clip = { ...photoAt, width: PHOTO_CARD.width, height: PHOTO_CARD.photoHeight };
+    const photoAlpha = clamp01(1 - progress(frame, fadeStart, fadeFrames) + progress(frame, appear, fadeFrames));
+    if (photoAlpha < 1) fillChecker(image, clip.x, clip.y, clip.width, clip.height);
+    drawImage(image, cardPhoto, photoAt.x, photoAt.y, { alpha: photoAlpha });
+    if (frame >= wipeStart && frame < appear + fadeFrames) {
+      const rowLimit = Math.ceil(kidOnCard.height * progress(frame + 1, wipeStart, wipeFrames));
+      const lineAlpha = 1 - progress(frame, fadeStart, fadeFrames);
+      const x = photoAt.x + kidPosition.x;
+      const y = photoAt.y + kidPosition.y;
+      drawImage(image, kidOutline, x, y, { clip, rowLimit, alpha: lineAlpha });
+      drawImage(image, kidOnCard, x, y, { clip, rowLimit });
+    }
+    fillRect(image, photoAt.x, photoAt.y + PHOTO_CARD.photoHeight, PHOTO_CARD.width, ITEM_BORDER, COLORS.ink);
+    drawCentered(image, label, center.x, photoAt.y + PHOTO_CARD.photoHeight + ITEM_BORDER + PHOTO_CARD.labelHeight / 2);
+  };
+
   const render = (frame, { cursor = true } = {}) => {
     const image = createStage();
     drawPanel(image);
-    drawCard(image, slot.x, slot.y, SLOT.width, SLOT.height, COLORS.slot, { border: ITEM_BORDER, shadow: ITEM_SHADOW });
-    // 배경이 빠졌다가(체크무늬) 아이가 결과 자리로 간 뒤 다시 가족사진으로 돌아옵니다.
-    const fadeOut = progress(frame, fadeStart, fadeFrames);
-    const fadeBack = progress(frame, flyStart, FADE_BACK_FRAMES);
-    const photoAlpha = 1 - fadeOut + fadeBack;
-    drawPrintCard(image, photoAlpha >= 1 ? assets.plainCard : createPrintCard(assets, { photoAlpha: clamp01(photoAlpha) }));
-    // 테두리가 위에서 아래로 그어지며 아이가 오려집니다.
-    if (frame >= wipeStart && frame < flyStart) {
-      const rows = Math.ceil(kidPrint.height * progress(frame + 1, wipeStart, wipeFrames));
-      const lineAlpha = 1 - progress(frame, fadeStart, fadeFrames);
-      const x = PRINT_INNER.x + kidPosition.x;
-      const y = PRINT_INNER.y + kidPosition.y;
-      if (lineAlpha > 0) drawImage(image, kidOutline, x, y, { clip: PRINT_CLIP, rowLimit: rows, alpha: lineAlpha });
-      drawImage(image, kidPrint, x, y, { clip: PRINT_CLIP, rowLimit: rows });
-    }
-    if (frame >= flyStart) {
-      let center;
-      let scale;
-      if (frame < grab) {
-        const t = ease(progress(frame, flyStart, flyFrames));
-        center = lerpPoint(kidCenterOnPrint, slotCenter, t);
-        scale = lerp(printScale, slotScale, t);
-      } else {
-        const t = ease(progress(frame, grab, drop - grab));
-        center = lerpPoint(slotCenter, dropCenter, t);
-        scale = lerp(slotScale, dropScale, t) * tocScale(frame, drop);
-      }
-      drawScaled(image, kidLarge, center.x, center.y, scale);
-      if (frame >= drop + 1) drawHandles(image, dropCenter, { width: kidLarge.width * dropScale, height: KID_DROP_HEIGHT });
-    }
+    drawPhotoCard(image, frame);
+    drawPrintCard(image, assets.plainCard);
+    placed.draw(image, frame);
     if (cursor) {
-      drawRipple(image, face, frame, tap);
-      drawRipple(image, slotCenter, frame, grab);
+      drawRipple(image, labelCenter, frame, press);
+      placed.drawRipples(image, frame);
       drawCursor(image, assets, pathAt(keys, frame));
     }
     return image;
   };
-  return { total, render, cursorRestFrame: keys[keys.length - 1][0], still: render(total - LOOP_FADE_FRAMES - 1, { cursor: false }) };
+  return { total: placed.total, render, cursorRestFrame: placed.restFrame, still: render(placed.total - LOOP_FADE_FRAMES - 1, { cursor: false }) };
 };
 
 // ---- 오른쪽 편집 카드: ⑥ 바닥 얼룩 지우기 ⑦ 사진 색 ⑧ 프레임 색 ----
@@ -1365,7 +1404,7 @@ const readSticker = (name, size) => readRgba(join(STICKER_DIR, `${name}.png`), s
 // 크기는 넣을 칸 크기입니다(기본은 ①의 칸).
 const createSlotFills = (photoPath, working, sticker, at, { width, height } = SLOT_FILL_SIZE) => {
   const toWorking = `scale=${working.width}:${working.height}:flags=area`;
-  const faceY = at.y + sticker.height * 0.17; // 오린 사람의 얼굴 높이(⑤의 화살표 자리와 같은 비율)
+  const faceY = at.y + sticker.height * 0.17; // 오린 사람의 얼굴 높이
   const clampCrop = (start, size, limit) => Math.round(Math.max(0, Math.min(limit - size, start)));
   // 가족사진: 칸을 꽉 채우게 키우고, 얼굴들이 칸 가운데쯤 오게 위아래를 자릅니다.
   const scale = Math.max(width / working.width, height / working.height);
@@ -1485,18 +1524,20 @@ const loadAssets = (photoPath, cutoutPath, fullbodyPath, workDir) => {
   const at = locateSticker(photoPath, cutoutPath, working, sticker);
   console.log(`오린 PNG 위치: 작업 사진(${working.width}×${working.height})의 (${at.x}, ${at.y}), 평균 차이 ${at.difference.toFixed(1)}`);
 
-  // 사진을 인화지(9:16)에 꽉 차게 맞추고 가운데를 자릅니다.
-  const scale = Math.max(PRINT.width / working.width, PRINT.height / working.height);
-  const scaledWidth = Math.round(working.width * scale);
-  const scaledHeight = Math.round(working.height * scale);
-  const cropX = Math.round((scaledWidth - PRINT.width) / 2);
-  const cropY = Math.round((scaledHeight - PRINT.height) / 2);
-  const photo = readRgba(photoPath, PRINT.width, PRINT.height, `scale=${scaledWidth}:${scaledHeight}:flags=lanczos,crop=${PRINT.width}:${PRINT.height}:${cropX}:${cropY}`);
-  const kidPrint = readRgba(cutoutPath, Math.round(sticker.width * scale), Math.round(sticker.height * scale));
-  const kidPosition = { x: Math.round(at.x * scale) - cropX, y: Math.round(at.y * scale) - cropY };
-  // 결과 자리와 붙일 때 쓰는 큰 그림(가장 큰 쓰임인 결과 자리 높이에 맞춤)
-  const largeHeight = KID_SLOT_HEIGHT;
-  const kidLarge = readRgba(cutoutPath, Math.round((sticker.width * largeHeight) / sticker.height), largeHeight);
+  // 사진을 상자에 꽉 차게 맞추고 가운데를 자릅니다(①~⑤ 인화지와 ⑤ 사진 카드).
+  const readCover = (width, height) => {
+    const scale = Math.max(width / working.width, height / working.height);
+    const scaledWidth = Math.round(working.width * scale);
+    const scaledHeight = Math.round(working.height * scale);
+    const cropX = Math.round((scaledWidth - width) / 2);
+    const cropY = Math.round((scaledHeight - height) / 2);
+    return { scale, cropX, cropY, photo: readRgba(photoPath, width, height, `scale=${scaledWidth}:${scaledHeight}:flags=lanczos,crop=${width}:${height}:${cropX}:${cropY}`) };
+  };
+  const { photo } = readCover(PRINT.width, PRINT.height);
+  const photoCard = readCover(PHOTO_CARD.width, PHOTO_CARD.photoHeight);
+  const kidOnCard = readRgba(cutoutPath, Math.round(sticker.width * photoCard.scale), Math.round(sticker.height * photoCard.scale));
+  const kidPosition = { x: Math.round(at.x * photoCard.scale) - photoCard.cropX, y: Math.round(at.y * photoCard.scale) - photoCard.cropY };
+  const kidLarge = readRgba(cutoutPath, Math.round((sticker.width * KID_END_HEIGHT) / sticker.height), KID_END_HEIGHT);
   const frames = createSlotFills(photoPath, working, sticker, at);
   const renderLabel = createLabelRenderer(workDir);
 
@@ -1505,8 +1546,8 @@ const loadAssets = (photoPath, cutoutPath, fullbodyPath, workDir) => {
     cursor: createCursorSprite(),
     text: { prefixes: renderTextPrefixes(workDir) },
     stickers: STICKER_FILES.map((name) => readSticker(name, STICKER_ICON)),
-    stickerLarge: readSticker(STICKER_FILES[0], STICKER_DROP),
-    cutout: { kidPrint, kidOutline: createOutlineSprite(kidPrint), kidPosition, kidLarge },
+    stickerLarge: readSticker(STICKER_FILES[0], STICKER_END),
+    cutout: { cardPhoto: photoCard.photo, kidOnCard, kidOutline: createOutlineSprite(kidOnCard), kidPosition, kidLarge, label: renderLabel('오리기', LABEL_SIZE) },
     frames,
     calendar: loadCalendarAssets({ photoPath, working, sticker, at, renderLabel }),
     card: loadCardAssets(fullbodyPath, renderLabel),

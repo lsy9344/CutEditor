@@ -24,7 +24,8 @@ test("누끼 메뉴가 있으면 튜토리얼은 아홉 단계이고 ① 프레�
     "⑥ 바닥 얼룩 지우기", "⑦ 사진 색", "⑧ 프레임 색", "⑨ 저장",
   ]);
   assert.equal(steps[1].description, "몇 개월짜리를 고르고 디자인을 골라요.\n빈 칸을 누르면 사진을 넣을 수 있어요.");
-  assert.equal(steps[4].description, "넣은 사진을 오려서 스티커로 붙일 수 있어요.");
+  assert.equal(steps[3].description, "스티커를 누르면 사진에 붙어요.\n끌어서 옮기고 [작게]·[크게]로 크기를 바꿔요.");
+  assert.equal(steps[4].description, "사진을 누르면 오려서 스티커로 붙여요.\n끌어서 옮기고 크기를 바꿔요.");
   assert.equal(steps[8].description, "다 꾸몄으면 [저장]을 눌러요.");
   assert.equal(steps[0].description.includes("\n"), true);
   // 카드 단계 글은 기기와 무관하게 '사진 칸을 고르면 나오는 편집 카드'로 어디서 찾는지 알려 줍니다.
