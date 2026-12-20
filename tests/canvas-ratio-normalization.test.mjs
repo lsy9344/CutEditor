@@ -40,12 +40,9 @@ test("4컷 세로 1 레이아웃은 새 캔버스 안에서 좌우 균형을 유
   );
 });
 
-test("앱 기본 캔버스와 갤러리 카드도 정확한 2:3 기준을 사용한다", () => {
-  const appSource = readFileSync("src/App.tsx", "utf8");
+test("갤러리 카드도 정확한 2:3 기준을 사용한다", () => {
   const cssSource = readFileSync("src/components/components.css", "utf8");
 
-  assert.match(appSource, /const DEFAULT_CANVAS_WIDTH = EXACT_VERTICAL_CANVAS\.width;/);
-  assert.match(appSource, /const DEFAULT_CANVAS_HEIGHT = EXACT_VERTICAL_CANVAS\.height;/);
   assert.match(cssSource, /aspect-ratio:\s*2\/3;/);
   assert.match(cssSource, /aspect-ratio:\s*3\/2;/);
 });

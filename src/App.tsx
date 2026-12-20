@@ -32,7 +32,6 @@ import {
   resetPointers,
 } from './state/pointerPresence'
 import {
-  EXACT_VERTICAL_CANVAS,
   type UserImage,
 } from './types/frame'
 import { getFrameEditorLayout, getLayoutTargetLayout, type CalendarPageChoice, type EditorLayout, type LayoutTarget } from './types/editorLayout'
@@ -234,8 +233,6 @@ type PendingBoothyImportState = {
 };
 
 type HeldSticker = { sticker: CanvasSticker; dropCenter: CanvasPoint | null }; // 붙이기를 미룬 스티커와 끌어 놓은 점
-const DEFAULT_CANVAS_WIDTH = EXACT_VERTICAL_CANVAS.width;
-const DEFAULT_CANVAS_HEIGHT = EXACT_VERTICAL_CANVAS.height;
 const BOOTHY_HOST_SAVE_TIMEOUT_MS = 30_000;
 const TUTORIAL_STEP_OPTIONS = { hasCutoutMenu: PHOTO_EDIT_FEATURES.cutout, photoEditSections: getPhotoEditSections(PHOTO_EDIT_FEATURES) }
 const TUTORIAL_STEPS = getTutorialSteps(TUTORIAL_STEP_OPTIONS)
@@ -1802,14 +1799,17 @@ function App() {
   });
 
   const placeSticker = (sticker: CanvasSticker, existingStickers: CanvasSticker[], dropCenter: CanvasPoint | null = null): CanvasSticker => {
+    if (!selectedLayout) return sticker; // 틀이 없으면 붙이기를 시작하지 않습니다
+    const stageDisplay = stageDisplayRef.current; // 화면 배율에 맞춰 손잡이까지 보일 여백을 둡니다
     const { x, y, scale } = getStickerPlacement({
       kind: sticker.cutout ? "cutout" : "decor",
       dimensions: sticker,
-      layout: selectedLayout ?? { canvasWidth: DEFAULT_CANVAS_WIDTH, canvasHeight: DEFAULT_CANVAS_HEIGHT, slots: [] },
+      layout: selectedLayout,
       stickers: existingStickers,
       selectedSlotId: editorState.selectedSlot,
       photoSlotIds: editorState.userImages.map((image) => image.slotId),
       dropCenter,
+      displayScale: stageDisplay ? stageDisplay.size.width / selectedLayout.canvasWidth : null,
     });
     return { ...sticker, x, y, scaleX: scale, scaleY: scale };
   };

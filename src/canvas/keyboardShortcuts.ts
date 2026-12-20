@@ -1,6 +1,7 @@
 import type { SlotPosition, UserImage } from "../types/frame";
 import type { PhotoToolMode } from "../photo/photoTool";
 import type { PhotoFit } from "../types/editorLayout";
+import { getStickerBox } from "../utils/stickerSizing.ts";
 
 type SelectableImage = Pick<UserImage, "id" | "slotId" | "x" | "y" | "scaleX" | "scaleY" | "rotation">;
 
@@ -231,6 +232,7 @@ type CenterScaledTransformArgs = {
   item: TransformItem;
   size: DisplaySize;
   scaleFactor: number;
+  canvasSize: DisplaySize; // 키울 때 이 안에 남깁니다
 };
 
 const finiteOr = (value: number, fallback: number): number => (Number.isFinite(value) ? value : fallback);
@@ -266,10 +268,13 @@ export const getCenterRotatedTransform = ({
 const MIN_SCALED_LONGEST_EDGE = 20;
 
 // 가운데와 가로세로 비율을 지키며 크기를 바꿉니다. 이미 최소보다 작으면 더 줄이지 않습니다.
+// 키워서 캔버스를 벗어나면 안으로 옮기고, 옮겨도 다 들어오지 않는 크기로는 키우지 않습니다.
+// 손님이 이미 밖으로 걸쳐 놓은 쪽은 걸친 만큼을 그대로 둡니다.
 export const getCenterScaledTransform = ({
   item,
   size,
   scaleFactor,
+  canvasSize,
 }: CenterScaledTransformArgs): { x: number; y: number; scaleX: number; scaleY: number } => {
   const x = finiteOr(item.x, 0);
   const y = finiteOr(item.y, 0);
@@ -277,13 +282,34 @@ export const getCenterScaledTransform = ({
   const scaleY = finiteOr(item.scaleY, 1);
   const rotation = finiteOr(item.rotation, 0);
   const longestEdge = Math.max(scaleX * size.width, scaleY * size.height);
-  const appliedFactor = Math.max(scaleFactor, Math.min(1, MIN_SCALED_LONGEST_EDGE / longestEdge));
+  const box = getStickerBox({ ...size, x, y, scaleX, scaleY, rotation });
+  const bounds = {
+    left: Math.min(0, box.left),
+    top: Math.min(0, box.top),
+    right: Math.max(canvasSize.width, box.right),
+    bottom: Math.max(canvasSize.height, box.bottom),
+  };
+  const largestFactor = Math.min(
+    (bounds.right - bounds.left) / (box.right - box.left),
+    (bounds.bottom - bounds.top) / (box.bottom - box.top),
+  );
+  const smallestFactor = Math.min(1, MIN_SCALED_LONGEST_EDGE / longestEdge);
+  const appliedFactor = Math.max(smallestFactor, Math.min(scaleFactor, largestFactor));
+  if (Math.abs(appliedFactor - 1) < 1e-6) return { x, y, scaleX, scaleY }; // 더 바꿀 수 없으면 값이 그대로라 기록도 늘지 않습니다
+
   const nextScaleX = scaleX * appliedFactor;
   const nextScaleY = scaleY * appliedFactor;
   const before = rotateVector({ x: (scaleX * size.width) / 2, y: (scaleY * size.height) / 2 }, rotation);
   const after = rotateVector({ x: (nextScaleX * size.width) / 2, y: (nextScaleY * size.height) / 2 }, rotation);
+  const centered = { x: x + before.x - after.x, y: y + before.y - after.y };
+  const nextBox = getStickerBox({ ...size, ...centered, scaleX: nextScaleX, scaleY: nextScaleY, rotation });
 
-  return { x: x + before.x - after.x, y: y + before.y - after.y, scaleX: nextScaleX, scaleY: nextScaleY };
+  return {
+    x: centered.x + Math.max(0, bounds.left - nextBox.left) - Math.max(0, nextBox.right - bounds.right),
+    y: centered.y + Math.max(0, bounds.top - nextBox.top) - Math.max(0, nextBox.bottom - bounds.bottom),
+    scaleX: nextScaleX,
+    scaleY: nextScaleY,
+  };
 };
 
 export const isActivationKey = (key: string): boolean => key === "Enter" || key === " ";

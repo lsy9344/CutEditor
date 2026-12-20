@@ -2205,11 +2205,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
   // 스티커는 왼쪽 위 기준으로 그려지므로 가운데를 지키는 계산을 씁니다(설계 7.1).
   const scaleSelectedStickerBy = (scaleFactor: number) => {
-    if (!selectedSticker) return;
+    if (!selectedSticker || !selectedLayout) return;
     onStickerUpdate?.(selectedSticker.id, getCenterScaledTransform({
       item: selectedSticker,
       size: { width: selectedSticker.width, height: selectedSticker.height },
       scaleFactor,
+      canvasSize: { width: selectedLayout.canvasWidth, height: selectedLayout.canvasHeight },
     }));
   };
 

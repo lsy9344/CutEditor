@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
+import { getCalendarPicker, toCalendarEditorLayout } from "../src/templates/calendarCatalog.ts";
 import { FRAME_LAYOUTS } from "../src/types/frame.ts";
 
 const loadModule = async () =>
@@ -200,9 +202,94 @@ test("끌어 놓은 스티커의 크기는 놓은 칸을 기준으로 정한다"
   assert.ok(Math.abs(placement.scale * 1000 - 90) < 1e-9); // 200 × 0.45
 });
 
-test("캔버스 바깥에 놓아도 스티커 가운데는 캔버스 안에 남는다", async () => {
-  const placement = await place({ dropCenter: { x: -30, y: 900 } });
-  const edge = placement.scale * 1000;
-  assert.equal(placement.x + edge / 2, 0);
-  assert.equal(placement.y + edge / 2, 720);
+// 스티커가 캔버스 안에 다 들어오는지(계산 오차 0.001px)
+const assertInsideCanvas = (sticker, layout) => {
+  assert.ok(sticker.x >= -0.001 && sticker.x + sticker.width * sticker.scaleX <= layout.canvasWidth + 0.001, `가로 ${sticker.x}`);
+  assert.ok(sticker.y >= -0.001 && sticker.y + sticker.height * sticker.scaleY <= layout.canvasHeight + 0.001, `세로 ${sticker.y}`);
+};
+
+for (const [label, dropCenter, corner] of [
+  ["왼쪽 위 모서리 안쪽 2px", { x: 2, y: 2 }, { x: 0, y: 0 }],
+  ["오른쪽 아래 모서리 안쪽 2px", { x: 478, y: 718 }, { x: 480, y: 720 }],
+  ["캔버스 바깥", { x: -30, y: 900 }, { x: 0, y: 720 }],
+]) {
+  test(`${label}에 놓아도 스티커 전체가 캔버스 안에 들어와 그 모서리에 닿는다`, async () => {
+    const sticker = toSticker(await place({ dropCenter }));
+    const edge = sticker.scaleX * 1000;
+
+    assertInsideCanvas(sticker, fourCut);
+    assert.ok(Math.abs((corner.x === 0 ? sticker.x : sticker.x + edge) - corner.x) < 1e-9);
+    assert.ok(Math.abs((corner.y === 0 ? sticker.y : sticker.y + edge) - corner.y) < 1e-9);
+  });
+}
+
+// 바깥 손잡이는 스티커 가장자리에서 화면 25.5px(간격 12 + 손잡이 절반 12 + 테두리 절반 1.5)까지 나온다.
+const HANDLE_REACH = 25.5;
+for (const [label, displayScale] of [["390×844", 0.5], ["844×390", 1 / 3]]) {
+  test(`${label}에서 바로 붙은 스티커는 어느 칸이든 바깥 손잡이가 화면 안에 다 보인다`, async () => {
+    for (const layout of [fourCut, nineCut]) {
+      for (const slot of layout.slots) {
+        const { x, y, scale } = await place({ layout, displayScale, selectedSlotId: slot.id });
+        const edge = scale * 1000;
+        const reach = HANDLE_REACH / displayScale;
+
+        assert.ok(x - reach >= 0 && x + edge + reach <= layout.canvasWidth, `${slot.id} 가로 ${x}`);
+        assert.ok(y + edge + reach <= layout.canvasHeight, `${slot.id} 세로 ${y}`);
+        assert.equal(getSlotAt(layout, { x, y, scale }), slot.id);
+      }
+    }
+  });
+
+  test(`${label}에서도 같은 칸에 네 번 붙이면 네 구석으로 나뉘고, 다섯 번 붙여도 같은 자리가 없다`, async () => {
+    for (const { id: selectedSlotId } of fourCut.slots) {
+      const stickers = await placeRepeatedly(5, { displayScale, selectedSlotId });
+      const [bottomRight, bottomLeft, topRight, topLeft] = stickers;
+
+      assert.ok(bottomLeft.x < bottomRight.x && bottomLeft.y === bottomRight.y, "둘째는 왼쪽 아래");
+      assert.ok(topRight.x === bottomRight.x && topRight.y < bottomRight.y, "셋째는 오른쪽 위");
+      assert.ok(topLeft.x === bottomLeft.x && topLeft.y === topRight.y, "넷째는 왼쪽 위");
+      assert.equal(new Set(stickers.map(({ x, y }) => `${Math.round(x)},${Math.round(y)}`)).size, 5);
+      stickers.forEach((sticker) => assertInsideCanvas(sticker, fourCut));
+    }
+  });
+}
+
+// 12개월 크레용 달력: 사진 칸이 약 53×79px로 가장 작다.
+const getCrayonYearLayout = () => {
+  const root = "public/templates/calendar/2027/4x6";
+  const picker = getCalendarPicker(JSON.parse(readFileSync(`${root}/catalog.json`, "utf8")));
+  const page = picker.flatMap(({ designs }) => designs).flatMap(({ pages }) => pages)
+    .find(({ monthsPerPage, templatePath }) => monthsPerPage === 12 && templatePath.endsWith("/01-Crayon.json"));
+  return toCalendarEditorLayout(JSON.parse(readFileSync(`${root}/01-Crayon.json`, "utf8")), page);
+};
+
+test("가장 작은 달력 칸에서는 장식도 내 사진도 칸보다 크게 붙지 않고 칸 안에 들어간다", async () => {
+  const layout = getCrayonYearLayout();
+  const smallSlots = layout.slots.filter(({ width }) => width < 64);
+  assert.ok(smallSlots.length > 0);
+
+  for (const slot of smallSlots) {
+    for (const kind of ["decor", "cutout"]) {
+      for (const displayScale of [undefined, 0.5]) {
+        const { x, y, scale } = await place({ layout, kind, displayScale, selectedSlotId: slot.id });
+        const edge = scale * 1000;
+        assert.ok(x >= slot.x && x + edge <= slot.x + slot.width, `${slot.id} ${kind} 가로`);
+        assert.ok(y >= slot.y && y + edge <= slot.y + slot.height, `${slot.id} ${kind} 세로`);
+        assert.ok(edge >= slot.width * 0.9, `${slot.id} ${kind} 크기 ${edge}`); // 칸보다 훨씬 작아지지도 않음
+      }
+    }
+  }
+});
+
+test("작은 칸이라도 끌어 놓으면 처음 크기를 줄이지 않는다", async () => {
+  const layout = getCrayonYearLayout();
+  const slot = layout.slots.find(({ width }) => width < 64);
+  const placement = await place({ layout, kind: "cutout", dropCenter: { x: slot.x + 20, y: slot.y + 20 } });
+  assert.ok(Math.abs(placement.scale * 1000 - 96) < 1e-9);
+});
+
+test("App은 화면 배율을 넘겨 붙는 자리에 바깥 손잡이 여백을 둔다", () => {
+  const source = readFileSync("src/App.tsx", "utf8");
+
+  assert.match(source, /displayScale: stageDisplay \? stageDisplay\.size\.width \/ selectedLayout\.canvasWidth : null,/);
 });

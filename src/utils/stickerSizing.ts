@@ -29,6 +29,7 @@ type StickerPlacementOptions = {
   stickers: PlacedSticker[]; // 이미 붙어 있는 스티커(붙인 순서)
   selectedSlotId: string | null;
   photoSlotIds: string[];
+  displayScale?: number | null; // 캔버스 1px이 화면에서 차지하는 px. 있으면 바깥 손잡이가 화면에 보이게 여백을 둡니다
   dropCenter?: Point | null; // 끌어 놓은 점. 있으면 구석을 찾지 않고 이 점을 가운데로 붙입니다
 };
 
@@ -44,6 +45,7 @@ const DECOR_SIZE = { slotRatio: 0.45, min: 64, max: 120 };
 const CUTOUT_SIZE = { slotRatio: 0.6, min: 96, max: 300 };
 const SLOT_INSET_RATIO = 0.03; // 칸 가장자리에서 띄우는 여백(칸의 짧은 변 기준). 작은 칸에도 장식 두 개가 나란히 들어갑니다.
 const STAGGER_STEP = 16; // 네 구석이 모두 찼을 때 비켜 놓는 간격
+const HANDLE_REACH = 25.5; // 바깥 손잡이가 스티커 밖으로 나오는 길이(화면 px): 간격 12 + 손잡이 절반 12 + 테두리 절반 1.5
 
 const isValidDimension = (value: number) => Number.isFinite(value) && value > 0;
 
@@ -121,7 +123,7 @@ const getStickerCenter = ({ x, y, width, height, scaleX, scaleY, rotation }: Pla
 };
 
 // 기울어진 스티커는 감싸는 사각형으로 봅니다.
-const getStickerBox = (sticker: PlacedSticker): Box => {
+export const getStickerBox = (sticker: PlacedSticker): Box => {
   const center = getStickerCenter(sticker);
   const radians = (sticker.rotation * Math.PI) / 180;
   const cos = Math.abs(Math.cos(radians));
@@ -133,7 +135,11 @@ const getStickerBox = (sticker: PlacedSticker): Box => {
   return { left: center.x - halfWidth, top: center.y - halfHeight, right: center.x + halfWidth, bottom: center.y + halfHeight };
 };
 
-const isOverlapping = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+// allowance만큼은 겹쳐도 겹치지 않은 것으로 봅니다.
+const isOverlapping = (a: Box, b: Box, allowance: Point) => (
+  a.left + allowance.x < b.right && b.left + allowance.x < a.right
+  && a.top + allowance.y < b.bottom && b.top + allowance.y < a.bottom
+);
 
 const isInsideBox = (point: Point, box: Box) =>
   point.x >= box.left && point.x <= box.right && point.y >= box.top && point.y <= box.bottom;
@@ -180,48 +186,70 @@ const findStaggeredPosition = ({ first, limit, size, takenCenters }: {
   return null;
 };
 
+// 칸의 처음 자리와 끝 자리를 바깥 손잡이가 화면에 보일 만큼 안으로 밉니다. 칸 안에 머무는 것이 먼저라 좁은 칸에서는 덜 밉니다.
+const pushInsideForHandles = ({ start, end, canvasEnd, handleMargin }: {
+  start: number;
+  end: number;
+  canvasEnd: number; // 스티커가 캔버스 끝에 닿는 자리
+  handleMargin: number;
+}) => ({
+  start: Math.max(start, Math.min(handleMargin, end)),
+  end: Math.min(end, Math.max(canvasEnd - handleMargin, start)),
+});
+
 // 새 스티커의 크기와 자리를 사진 칸 기준으로 정합니다. 얼굴은 보통 칸의 가운데와 위쪽에 있어 아래 구석부터 봅니다.
 export function getStickerPlacement(options: StickerPlacementOptions): StickerPlacement {
-  const { kind, dimensions, layout, stickers, dropCenter } = options;
+  const { kind, dimensions, layout, stickers, displayScale, dropCenter } = options;
   const slot = getTargetSlotBox(options);
   const slotWidth = slot.right - slot.left;
   const slotHeight = slot.bottom - slot.top;
   const slotShortEdge = Math.min(slotWidth, slotHeight);
+  const inset = slotShortEdge * SLOT_INSET_RATIO;
 
   const { slotRatio, min, max } = kind === "cutout" ? CUTOUT_SIZE : DECOR_SIZE;
-  const longestEdge = clamp((kind === "cutout" ? slotHeight : slotShortEdge) * slotRatio, min, max);
-  const scale = Math.min(1, longestEdge / Math.max(dimensions.width, dimensions.height));
+  const slotSize = (kind === "cutout" ? slotHeight : slotShortEdge) * slotRatio;
+  const longestEdge = clamp(slotSize, min, max);
+  // 최소 크기가 작은 칸(달력)보다 커지면 옆 칸과 날짜를 덮으므로, 바로 붙일 때는 칸에 들어가는 만큼만 키웁니다.
+  const slotFitScale = slotSize < min && !dropCenter
+    ? Math.min((slotWidth - inset * 2) / dimensions.width, (slotHeight - inset * 2) / dimensions.height)
+    : Infinity;
+  const scale = Math.min(1, longestEdge / Math.max(dimensions.width, dimensions.height), slotFitScale);
   const size = { width: dimensions.width * scale, height: dimensions.height * scale };
-
-  if (dropCenter) {
-    return {
-      x: clamp(dropCenter.x, 0, layout.canvasWidth) - size.width / 2,
-      y: clamp(dropCenter.y, 0, layout.canvasHeight) - size.height / 2,
-      scale,
-    };
-  }
-
   const keepInCanvas = ({ x, y }: Point): Point => ({
     x: clamp(x, 0, Math.max(0, layout.canvasWidth - size.width)),
     y: clamp(y, 0, Math.max(0, layout.canvasHeight - size.height)),
   });
-  const inset = slotShortEdge * SLOT_INSET_RATIO;
+
+  if (dropCenter) {
+    return { ...keepInCanvas({ x: dropCenter.x - size.width / 2, y: dropCenter.y - size.height / 2 }), scale };
+  }
+
   const left = slot.left + inset;
   const top = slot.top + inset;
   const right = slot.right - inset - size.width;
   const bottom = slot.bottom - inset - size.height;
-  const corners = [{ x: right, y: bottom }, { x: left, y: bottom }, { x: right, y: top }, { x: left, y: top }].map(keepInCanvas);
+  const handleMargin = displayScale ? HANDLE_REACH / displayScale : 0;
+  const columns = pushInsideForHandles({ start: left, end: right, canvasEnd: layout.canvasWidth - size.width, handleMargin });
+  const rows = pushInsideForHandles({ start: top, end: bottom, canvasEnd: layout.canvasHeight - size.height, handleMargin });
+  const corners = [
+    { x: columns.end, y: rows.end }, { x: columns.start, y: rows.end }, { x: columns.end, y: rows.start }, { x: columns.start, y: rows.start },
+  ].map(keepInCanvas);
 
+  // 손잡이 자리를 내느라 안으로 민 만큼은 옆 구석의 스티커와 겹쳐도 빈 구석으로 봅니다.
+  const allowance = {
+    x: Math.max(columns.start - left, right - columns.end),
+    y: Math.max(rows.start - top, bottom - rows.end),
+  };
   const stickerBoxes = stickers.map(getStickerBox);
   const freeCorner = corners.find((corner) => {
     const cornerBox = getSlotBox({ ...corner, ...size });
-    return !stickerBoxes.some((box) => isOverlapping(cornerBox, box));
+    return !stickerBoxes.some((box) => isOverlapping(cornerBox, box, allowance));
   });
   if (freeCorner) return { ...freeCorner, scale };
 
   const [first] = corners;
   const takenCenters = stickers.map(getStickerCenter);
-  const staggered = findStaggeredPosition({ first, limit: { x: left, y: top }, size, takenCenters }) // 칸 안에서 먼저 찾고
+  const staggered = findStaggeredPosition({ first, limit: { x: columns.start, y: rows.start }, size, takenCenters }) // 칸 안에서 먼저 찾고
     ?? findStaggeredPosition({ first, limit: { x: 0, y: 0 }, size, takenCenters }); // 칸이 좁거나 다 찼으면 캔버스까지 넓힘
   return { ...(staggered ?? first), scale };
 }
