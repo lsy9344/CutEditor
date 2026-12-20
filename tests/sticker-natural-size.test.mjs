@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
+import { FRAME_LAYOUTS } from "../src/types/frame.ts";
+
 const loadModule = async () =>
   import(`../src/utils/stickerSizing.ts?ts=${Date.now()}`);
 
@@ -30,47 +32,149 @@ test("이미지 크기를 읽지 못하면 기본 크기로 되돌아간다", as
   assert.deepEqual(result, { width: 100, height: 100 });
 });
 
-test("원본 크기를 사용하더라도 캔버스 중앙에 배치할 수 있다", async () => {
-  const { getCenteredStickerPosition } = await loadModule();
+// 사진 칸을 기준으로 스티커의 크기와 자리를 정한다(스티커 쉽게 설계 D2·D3).
+const fourCut = FRAME_LAYOUTS["4v_1"];
+const oneCut = FRAME_LAYOUTS["1l"];
+const nineCut = FRAME_LAYOUTS["9v_1"];
+const SQUARE = { width: 1000, height: 1000 };
 
-  const result = getCenteredStickerPosition({
-    canvasWidth: 483,
-    canvasHeight: 719,
-    stickerWidth: 378,
-    stickerHeight: 567,
+const place = async (options) => {
+  const { getStickerPlacement } = await loadModule();
+  return getStickerPlacement({
+    kind: "decor",
+    dimensions: SQUARE,
+    layout: fourCut,
+    stickers: [],
+    selectedSlotId: null,
+    photoSlotIds: [],
+    ...options,
   });
+};
 
-  assert.deepEqual(result, { x: 52.5, y: 76 });
+const toSticker = (placement, dimensions = SQUARE) => ({
+  ...dimensions,
+  x: placement.x,
+  y: placement.y,
+  scaleX: placement.scale,
+  scaleY: placement.scale,
+  rotation: 0,
 });
 
-test("100mm 원본 스티커는 약 18mm 표시 크기로 시작한다", async () => {
-  const { getInitialStickerScale } = await loadModule();
+const getSlotAt = (layout, placement, dimensions = SQUARE) => {
+  const centerX = placement.x + (dimensions.width * placement.scale) / 2;
+  const centerY = placement.y + (dimensions.height * placement.scale) / 2;
+  return layout.slots.find((slot) => (
+    centerX >= slot.x && centerX <= slot.x + slot.width && centerY >= slot.y && centerY <= slot.y + slot.height
+  ))?.id;
+};
 
-  const result = getInitialStickerScale({
-    width: 378,
-    height: 378,
+for (const [label, layout, decorEdge, cutoutEdge] of [
+  ["4컷", fourCut, 92, 183],
+  ["1컷", oneCut, 120, 300],
+  ["9컷", nineCut, 64, 108],
+]) {
+  test(`${label}에서 장식은 긴 변 약 ${decorEdge}px, 내 사진은 약 ${cutoutEdge}px로 붙는다`, async () => {
+    const decor = await place({ layout });
+    const cutout = await place({ layout, kind: "cutout", dimensions: { width: 800, height: 2000 } });
+
+    assert.ok(Math.abs(decor.scale * 1000 - decorEdge) <= 1, `장식 ${decor.scale * 1000}px`);
+    assert.ok(Math.abs(cutout.scale * 2000 - cutoutEdge) <= 1, `내 사진 ${cutout.scale * 2000}px`);
   });
+}
 
-  assert.ok(Math.abs(result - 0.18) < 0.005);
+test("원본보다 크게 붙이지 않는다", async () => {
+  const placement = await place({ dimensions: { width: 40, height: 30 } });
+  assert.equal(placement.scale, 1);
 });
 
-test("축소된 표시 크기를 기준으로 캔버스 중앙에 배치할 수 있다", async () => {
-  const { getCenteredStickerPosition, getScaledStickerDimensions } = await loadModule();
+test("아무것도 고르지 않은 첫 스티커는 첫 칸의 오른쪽 아래에 붙는다", async () => {
+  const [firstSlot] = fourCut.slots;
+  const placement = await place({});
+  const edge = placement.scale * 1000;
 
-  const scale = 18 / 150;
-  const display = getScaledStickerDimensions({
-    width: 378,
-    height: 567,
-    scale,
-  });
+  assert.equal(getSlotAt(fourCut, placement), "slot-1");
+  const rightGap = firstSlot.x + firstSlot.width - (placement.x + edge);
+  const bottomGap = firstSlot.y + firstSlot.height - (placement.y + edge);
+  assert.ok(rightGap >= 0 && rightGap < 16, `오른쪽 여백 ${rightGap}`);
+  assert.ok(bottomGap >= 0 && bottomGap < 16, `아래 여백 ${bottomGap}`);
+});
 
-  const result = getCenteredStickerPosition({
-    canvasWidth: 483,
-    canvasHeight: 719,
-    stickerWidth: display.width,
-    stickerHeight: display.height,
-  });
+test("기준 칸은 고른 칸, 마지막 스티커가 있는 칸, 사진이 있는 첫 칸 순서로 정한다", async () => {
+  const photoSlotIds = ["slot-4", "slot-3"];
+  const inPhotoSlot = await place({ photoSlotIds });
+  assert.equal(getSlotAt(fourCut, inPhotoSlot), "slot-3");
 
-  assert.ok(Math.abs(result.x - 218.82) < 0.1);
-  assert.ok(Math.abs(result.y - 325.48) < 0.1);
+  const [, secondSlot] = fourCut.slots;
+  const lastSticker = toSticker({ x: secondSlot.x + 10, y: secondSlot.y + 10, scale: 0.05 });
+  const inLastStickerSlot = await place({ photoSlotIds, stickers: [toSticker(inPhotoSlot), lastSticker] });
+  assert.equal(getSlotAt(fourCut, inLastStickerSlot), "slot-2");
+
+  const inSelectedSlot = await place({ photoSlotIds, stickers: [lastSticker], selectedSlotId: "slot-4" });
+  assert.equal(getSlotAt(fourCut, inSelectedSlot), "slot-4");
+});
+
+test("마지막 스티커가 칸 밖에 있으면 사진이 있는 첫 칸에 붙는다", async () => {
+  const outside = toSticker({ x: 200, y: 680, scale: 0.03 });
+  const placement = await place({ stickers: [outside], photoSlotIds: ["slot-2"] });
+  assert.equal(getSlotAt(fourCut, placement), "slot-2");
+});
+
+const placeRepeatedly = async (count, options) => {
+  const stickers = [];
+  for (let index = 0; index < count; index += 1) {
+    stickers.push(toSticker(await place({ ...options, stickers }), options.dimensions));
+  }
+  return stickers;
+};
+
+test("같은 칸에 이어서 붙이면 오른쪽 아래, 왼쪽 아래, 오른쪽 위, 왼쪽 위 순서로 겹치지 않는다", async () => {
+  const [bottomRight, bottomLeft, topRight, topLeft] = await placeRepeatedly(4, {});
+
+  assert.ok(bottomLeft.x < bottomRight.x && bottomLeft.y === bottomRight.y, "둘째는 왼쪽 아래");
+  assert.ok(topRight.x === bottomRight.x && topRight.y < bottomRight.y, "셋째는 오른쪽 위");
+  assert.ok(topLeft.x === bottomLeft.x && topLeft.y === topRight.y, "넷째는 왼쪽 위");
+});
+
+test("돌려 놓은 스티커와도 겹치지 않는 구석을 고른다", async () => {
+  const [firstSlot] = fourCut.slots;
+  // 오른쪽 위에서 시작해 90도로 누운 긴 스티커. 실제로는 오른쪽 아래 구석까지 내려와 있다.
+  const rotated = {
+    width: 250, height: 40, scaleX: 1, scaleY: 1, rotation: 90,
+    x: firstSlot.x + firstSlot.width - 5, y: firstSlot.y + 50,
+  };
+  const placement = await place({ stickers: [rotated], selectedSlotId: "slot-1" });
+  assert.ok(placement.x < firstSlot.x + firstSlot.width / 2, "왼쪽 아래로 간다");
+});
+
+for (const [label, layout] of [["4컷", fourCut], ["1컷", oneCut], ["9컷", nineCut]]) {
+  for (const [kind, dimensions] of [["decor", SQUARE], ["cutout", { width: 800, height: 2000 }]]) {
+    test(`${label}에 같은 ${kind === "decor" ? "장식" : "내 사진"}을 12번 붙여도 같은 자리가 없고 모두 캔버스 안에 있다`, async () => {
+      const stickers = await placeRepeatedly(12, { layout, kind, dimensions });
+
+      const spots = new Set(stickers.map((sticker) => `${Math.round(sticker.x)},${Math.round(sticker.y)}`));
+      assert.equal(spots.size, 12);
+      for (const sticker of stickers) {
+        assert.ok(sticker.x >= 0 && sticker.y >= 0);
+        assert.ok(sticker.x + sticker.width * sticker.scaleX <= layout.canvasWidth);
+        assert.ok(sticker.y + sticker.height * sticker.scaleY <= layout.canvasHeight);
+      }
+    });
+  }
+}
+
+test("캔버스 끝에 붙은 작은 칸에서도 스티커가 캔버스 밖으로 나가지 않는다", async () => {
+  const layout = { canvasWidth: 480, canvasHeight: 720, slots: [{ id: "slot-1", x: 440, y: 0, width: 40, height: 30 }] };
+  const stickers = await placeRepeatedly(3, { layout, kind: "cutout", dimensions: SQUARE });
+
+  for (const sticker of stickers) {
+    assert.ok(sticker.x >= 0 && sticker.x + sticker.width * sticker.scaleX <= 480);
+    assert.ok(sticker.y >= 0 && sticker.y + sticker.height * sticker.scaleY <= 720);
+  }
+  assert.equal(new Set(stickers.map((sticker) => `${sticker.x},${sticker.y}`)).size, 3);
+});
+
+test("틀을 고르기 전이면 캔버스 전체를 한 칸으로 본다", async () => {
+  const placement = await place({ layout: { canvasWidth: 480, canvasHeight: 720, slots: [] } });
+  assert.ok(placement.x + 120 <= 480 && placement.x > 240);
+  assert.ok(placement.y + 120 <= 720 && placement.y > 360);
 });

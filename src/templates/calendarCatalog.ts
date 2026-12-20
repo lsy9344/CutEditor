@@ -117,7 +117,7 @@ const CANVAS_WIDTH_MM = 101.6;
 const CANVAS_HEIGHT_MM = 152.4;
 const LOGICAL_CANVAS_WIDTH = 480;
 const LOGICAL_CANVAS_HEIGHT = 720;
-// 장 JSON의 mm를 논리 캔버스 px로 바꿉니다(저장 dpi와 무관). src/utils/units.ts의 mmToPx(mm, dpi)와 다릅니다.
+// 장 JSON의 mm를 논리 캔버스 px로 바꿉니다(저장 dpi와 무관).
 const mmToLogicalPx = (mm: number): number => (mm * LOGICAL_CANVAS_WIDTH) / CANVAS_WIDTH_MM;
 
 // 편집기 틀로 바꾸기. dpi·bleed·safe·texts·칸 rotation은 쓰지 않습니다.

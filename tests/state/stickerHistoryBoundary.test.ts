@@ -34,12 +34,12 @@ test("삽입 직전 경계가 없으면 한 번의 되돌리기에 색 변경까
   assert.equal(history.present, "base");
 });
 
-test("App은 스티커 삽입 직전에 flushHistory를 호출하고 함수형 갱신으로 붙인다", () => {
+test("App은 스티커 삽입 직전에 flushHistory를 호출하고 함수형 갱신으로 앞 스티커를 보며 자리를 정한다", () => {
   const source = readFileSync("src/App.tsx", "utf8");
 
   assert.match(
     source,
-    /flushHistory\(\);\s*setStickers\(\(previous\) => \[\.\.\.previous, newSticker\]\);/,
+    /flushHistory\(\);\s*setStickers\(\(previous\) => \[\.\.\.previous, placeSticker\(newSticker, previous\)\]\);/,
   );
   assert.doesNotMatch(source, /pushSeparateStep/);
 });
@@ -103,7 +103,9 @@ test("App은 앞서 꺼낸 보류 스티커가 문서에 반영된 뒤에만 다
   );
   const shiftIndex = effectBody.indexOf("heldStickerRef.current.shift();");
   const flushIndex = effectBody.indexOf("flushHistory();");
-  const insertIndex = effectBody.indexOf("setStickers((previous) => [...previous, nextHeldSticker]);");
+  const insertIndex = effectBody.indexOf(
+    "setStickers((previous) => [...previous, placeHeldSticker(nextHeldSticker, previous)]);", // 자리는 붙일 때 정함
+  );
 
   assert.ok(previousCheckIndex >= 0, "직전 보류 id가 문서에 있는지 확인해야 합니다.");
   assert.ok(
@@ -198,4 +200,13 @@ test("App은 기록 경계를 호출 시점 문서로 고정해 같은 배치의
     source,
     /const documentToRecord = currentDocumentRef\.current;\s*setHistory\(\(previous\) => pushHistory\(previous, documentToRecord, isSameEditorDocument\)\);/,
   );
+});
+
+test("App은 스티커를 누른 순간 휴대폰 시트를 닫아 붙은 결과를 보여 준다", () => {
+  const source = readFileSync("src/App.tsx", "utf8");
+  const insertStart = source.indexOf("const handleStickerInsert = async");
+  const insertBody = source.slice(insertStart, source.indexOf("await loadStickerDimensions(", insertStart));
+
+  assert.ok(insertStart >= 0);
+  assert.match(insertBody, /setMobilePanel\(null\);/); // 치수를 읽기 전이라 보류된 스티커도 닫힘
 });

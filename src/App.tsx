@@ -41,9 +41,7 @@ import { FRAME_OPTIONS_BY_CATEGORY } from './ui/SidebarLeft'
 import {
   DEFAULT_STICKER_HEIGHT,
   DEFAULT_STICKER_WIDTH,
-  getCenteredStickerPosition,
-  getInitialStickerScale,
-  getScaledStickerDimensions,
+  getStickerPlacement,
   loadStickerDimensions,
 } from './utils/stickerSizing'
 import {
@@ -1785,48 +1783,44 @@ function App() {
     [],
   );
 
-  const buildCenteredSticker = (
-    src: string,
-    dimensions: { width: number; height: number },
-  ): CanvasSticker => {
-    const { width, height } = dimensions;
-    const initialScale = getInitialStickerScale({ width, height });
-    const displayDimensions = getScaledStickerDimensions({
-      width,
-      height,
-      scale: initialScale,
-    });
+  // 크기와 자리는 붙이는 순간 placeSticker가 정합니다.
+  const createSticker = (src: string, { width, height }: { width: number; height: number }): CanvasSticker => ({
+    id: `sticker-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+    src,
+    x: 0,
+    y: 0,
+    width,
+    height,
+    scaleX: 1,
+    scaleY: 1,
+    rotation: 0,
+    flipX: false,
+    flipY: false,
+    tintColor: null,
+  });
 
-    const { x, y } = getCenteredStickerPosition({
-      canvasWidth: selectedLayout?.canvasWidth ?? DEFAULT_CANVAS_WIDTH,
-      canvasHeight: selectedLayout?.canvasHeight ?? DEFAULT_CANVAS_HEIGHT,
-      stickerWidth: displayDimensions.width,
-      stickerHeight: displayDimensions.height,
+  const placeSticker = (sticker: CanvasSticker, existingStickers: CanvasSticker[]): CanvasSticker => {
+    const { x, y, scale } = getStickerPlacement({
+      kind: sticker.cutout ? "cutout" : "decor",
+      dimensions: sticker,
+      layout: selectedLayout ?? { canvasWidth: DEFAULT_CANVAS_WIDTH, canvasHeight: DEFAULT_CANVAS_HEIGHT, slots: [] },
+      stickers: existingStickers,
+      selectedSlotId: editorState.selectedSlot,
+      photoSlotIds: editorState.userImages.map((image) => image.slotId),
     });
-
-    return {
-      id: `sticker-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-      src,
-      x,
-      y,
-      width,
-      height,
-      scaleX: initialScale,
-      scaleY: initialScale,
-      rotation: 0,
-      flipX: false,
-      flipY: false,
-      tintColor: null,
-    };
-  }
+    return { ...sticker, x, y, scaleX: scale, scaleY: scale };
+  };
+  const placeStickerRef = useRef(placeSticker); // 보류 스티커를 붙이는 effect가 지금 틀과 칸으로 자리를 정하려고 둡니다
+  placeStickerRef.current = placeSticker;
 
   const handleStickerInsert = async (src: string) => {
     trackUsage('sticker_add', getStickerAnalyticsId(src));
+    setMobilePanel(null); // 모바일 시트를 닫아 붙은 결과를 바로 보여 줌
     const dimensions = await loadStickerDimensions(src, {
       fallbackWidth: DEFAULT_STICKER_WIDTH,
       fallbackHeight: DEFAULT_STICKER_HEIGHT,
     });
-    const newSticker = buildCenteredSticker(src, dimensions);
+    const newSticker = createSticker(src, dimensions);
 
     if (shouldHoldStickerInsert()) {
       heldStickerRef.current.push(newSticker); // 완료 순서대로 보관했다가 잠금·포인터가 풀린 뒤 하나씩 붙임
@@ -1835,7 +1829,7 @@ function App() {
 
     // 치수를 읽는 동안 끝난 앞선 편집과 섞이지 않도록 삽입 직전에 기록 경계를 닫는다.
     flushHistory();
-    setStickers((previous) => [...previous, newSticker]);
+    setStickers((previous) => [...previous, placeSticker(newSticker, previous)]); // 연달아 눌러도 앞 스티커를 보고 자리를 정함
     selectInsertedSticker(newSticker.id);
   }
 
@@ -1861,7 +1855,8 @@ function App() {
     heldStickerRef.current.shift(); // 완료 순서대로 하나씩
     lastHeldStickerIdRef.current = nextHeldSticker.id;
     flushHistory(); // 바로 앞 단계(끌기 종료·앞서 붙인 보류 스티커·Boothy 사진)를 닫아 보류 스티커를 별도 단계로 남김
-    setStickers((previous) => [...previous, nextHeldSticker]);
+    const placeHeldSticker = placeStickerRef.current; // 함께 기다린 앞 스티커까지 보고 자리를 정함
+    setStickers((previous) => [...previous, placeHeldSticker(nextHeldSticker, previous)]);
     selectInsertedSticker(nextHeldSticker.id);
   }, [cutoutBusyId, currentDocument, flushHistory, isPointerActive, shouldHoldStickerInsert, selectInsertedSticker, stickers]);
 
@@ -1953,10 +1948,10 @@ function App() {
       await loadImageElement(result.url); // 붙이기 전에 PNG를 디코드
       if (await isCancelledAfterPendingInput(isCancelled)) return;
       // 여기부터 finally까지 await가 없습니다. 기록 경계·붙이기·캐시 등록·잠금 해제·모드 끄기가 한 배치입니다.
-      const newSticker: CanvasSticker = {
-        ...buildCenteredSticker(result.url, { width: result.width, height: result.height }),
+      const newSticker = placeSticker({
+        ...createSticker(result.url, { width: result.width, height: result.height }),
         cutout: { sourceImageId, subject, target, outline: true, eraseStrokes: [], crop: result.crop, workingSize: result.workingSize },
-      };
+      }, currentDocumentRef.current.stickers);
       flushHistory(); // 붙이기 직전에 기록 경계를 닫음
       setStickers((previous) => [...previous, newSticker]);
       trackUsage('cutout_done', { attempt: 'first-pick', subject_kind: subject, duration_ms: performance.now() - cutoutStartedAt });
@@ -2013,10 +2008,10 @@ function App() {
       await loadImageElement(result.url); // 붙이기 전에 PNG를 디코드
       if (await isCancelledAfterPendingInput(isCancelled)) return;
       // 여기부터 finally까지 await가 없습니다. 기록 경계·붙이기·캐시 등록·잠금 해제가 한 배치입니다.
-      const newSticker: CanvasSticker = {
-        ...buildCenteredSticker(result.url, { width: result.width, height: result.height }),
+      const newSticker = placeSticker({
+        ...createSticker(result.url, { width: result.width, height: result.height }),
         cutout: { sourceImageId: imageId, subject, target, outline: true, eraseStrokes: [], crop: result.crop, workingSize: result.workingSize },
-      };
+      }, currentDocumentRef.current.stickers);
       // 붙이기 직전에 기록 경계를 닫음. 앞의 변경과 묶이지 않고 누끼만 한 단계가 됨
       flushHistory();
       setStickers((previous) => [...previous, newSticker]);
