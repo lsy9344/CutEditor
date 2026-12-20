@@ -2843,6 +2843,8 @@ function App() {
         .map((image) => ({ id: image.id, url: image.url }))
     : [];
 
+  const firstEmptySlotId = selectedLayout?.slots.find((slot) => !editorState.userImages.some((image) => image.slotId === slot.id))?.id ?? null;
+
   const sharedEditorPanelProps = {
     selectedLayout,
     selectedText,
@@ -2859,6 +2861,10 @@ function App() {
     isSaving: isExportInFlight,
     cutoutSection: {
       images: cutoutCandidateImages,
+      photoAdd: firstEmptySlotId === null ? null : {
+        onPhotoRequest: () => handleBoothyImportRequest(firstEmptySlotId),
+        onPhotoAdd: (file: File) => handleImageUpload(file, firstEmptySlotId),
+      },
       errorMessage: cutoutError && cutoutCandidateImages.some((image) => image.id === cutoutError.targetId) ? cutoutError.message : null,
       onCreate: (imageId: string) => { void handleCutoutCreate(imageId, PHOTO_EDIT_FEATURES.cutoutSubjectChoice ? cutoutSubject : "person"); },
       onPreload: () => { void preloadSegmentation().catch(() => undefined); },
@@ -3277,6 +3283,7 @@ function App() {
                 <EditorPanel
                   {...sharedEditorPanelProps}
                   forcedTab={mobilePanel}
+                  isShortLandscape={layoutMedia.isShortLandscape}
                   showActionRail={false}
                   showExportButton={false}
                 />

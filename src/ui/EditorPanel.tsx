@@ -159,6 +159,10 @@ export type EditorPanelProps = {
   onExport?: () => void;
   cutoutSection?: {
     images: Array<{ id: string; url: string }>;
+    photoAdd: { // 첫 빈 칸에 사진 넣기. 빈 칸이 없거나 틀을 고르기 전이면 null
+      onPhotoRequest: () => boolean; // 다른 곳(Boothy)에서 사진을 받아 오면 true
+      onPhotoAdd: (file: File) => void;
+    } | null;
     errorMessage: string | null;
     onCreate: (imageId: string) => void;
     onPreload: () => void;
@@ -167,6 +171,7 @@ export type EditorPanelProps = {
     onSubjectChange: (subject: CutoutSubject) => void;
   };
   forcedTab?: EditorPanelTab | null;
+  isShortLandscape?: boolean; // 낮은 가로 화면의 시트: 세로로 쌓지 않고 나란히 놓습니다
   showActionRail?: boolean;
   showExportButton?: boolean;
   isSaving?: boolean;
@@ -186,6 +191,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   onExport,
   cutoutSection,
   forcedTab,
+  isShortLandscape = false,
   showActionRail = true,
   showExportButton = true,
   isSaving = false,
@@ -258,6 +264,29 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
     if (activeTab !== 'cutout' || !cutoutSection || !PHOTO_EDIT_FEATURES.cutout) return;
     cutoutSection.onPreload();
   }, [activeTab]);
+
+  // [사진 넣기]로 사진이 들어오면 사라진 버튼 대신 새 사진 카드에 포커스를 둡니다.
+  const cutoutPhotoInputRef = useRef<HTMLInputElement>(null);
+  const cutoutPhotoGridRef = useRef<HTMLDivElement>(null);
+  const isCutoutPhotoFocusPendingRef = useRef(false);
+  useEffect(() => {
+    if (!isCutoutPhotoFocusPendingRef.current || !cutoutPhotoGridRef.current) return;
+    isCutoutPhotoFocusPendingRef.current = false;
+    cutoutPhotoGridRef.current.querySelector('button')?.focus();
+  }, [cutoutSection?.images.length]);
+
+  const handleCutoutPhotoRequest = () => {
+    if (!cutoutSection?.photoAdd) return;
+    isCutoutPhotoFocusPendingRef.current = true;
+    if (cutoutSection.photoAdd.onPhotoRequest()) return;
+    cutoutPhotoInputRef.current?.click(); // Safari에서도 열리도록 누른 자리에서 바로 엽니다
+  };
+
+  const handleCutoutPhotoFile = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) cutoutSection?.photoAdd?.onPhotoAdd(file);
+    event.target.value = '';
+  };
 
   // 고정 미리보기 문구
   const fontPreviewText = '내 세상은 네가 있어 더 아름다워♥, 2025.09.13';
@@ -503,6 +532,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   };
 
   // '이 스티커 지우기'(설계 5.4). '스티커' 탭과 '내 사진 스티커' 탭이 함께 씁니다. 각 탭은 그 종류의 스티커만 넘깁니다(계획 1.4 #1).
+  const deletableCutoutSticker = getDeletableSticker({ panelTab: 'cutout', selectedSticker });
   const renderStickerDeleteButton = (targetSticker: { id: string } | undefined) => (
     <div
       className="linear-mt-4"
@@ -1123,59 +1153,93 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
 
           {activeTab === 'cutout' && cutoutSection && PHOTO_EDIT_FEATURES.cutout && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--linear-space-2)', flex: 1, minHeight: 0, overflowY: 'auto', paddingRight: 'var(--linear-space-3)' }}>
-              <h3>{CUTOUT_COPY.sectionTitle}</h3>
-              <p style={{ fontSize: 'var(--linear-text-sm)' }}>{CUTOUT_COPY.sectionDescription}</p>
+              {/* 낮은 가로에서는 시트 제목과 겹치는 제목을 빼서 사진을 스크롤 없이 보입니다 */}
+              {!isShortLandscape && <h3>{CUTOUT_COPY.sectionTitle}</h3>}
               {cutoutSection.images.length === 0 ? (
-                <p>{CUTOUT_COPY.noPhoto}</p>
-              ) : (
                 <>
+                  <p style={{ fontSize: 'var(--linear-text-sm)' }}>{cutoutSection.photoAdd ? CUTOUT_COPY.noPhoto : CUTOUT_COPY.needsLayout}</p>
+                  {cutoutSection.photoAdd && (
+                    <>
+                      <button
+                        type="button"
+                        className="linear-button linear-button--primary"
+                        onClick={handleCutoutPhotoRequest}
+                        style={{ minHeight: '44px', flexShrink: 0 }}
+                      >
+                        {CUTOUT_COPY.addPhoto}
+                      </button>
+                      <input
+                        ref={cutoutPhotoInputRef}
+                        type="file"
+                        accept="image/*"
+                        style={{ display: 'none' }}
+                        onChange={handleCutoutPhotoFile}
+                      />
+                    </>
+                  )}
+                </>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: isShortLandscape ? 'row' : 'column', gap: isShortLandscape ? 'var(--linear-space-4)' : 'var(--linear-space-3)' }}>
                   {cutoutSection.showSubjectChoice && (
-                    <div role="group" aria-label={CUTOUT_COPY.subjectGroup} style={{ display: 'flex', gap: 'var(--linear-space-2)' }}>
-                      {([
-                        { subject: 'person', label: CUTOUT_COPY.subjectPerson },
-                        { subject: 'thing', label: CUTOUT_COPY.subjectThing },
-                      ] as const).map((option) => (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--linear-space-2)', flexShrink: 0 }}>
+                      <h4>① {CUTOUT_COPY.stepSubject}</h4>
+                      <div role="group" aria-label={CUTOUT_COPY.subjectGroup} style={{ display: 'flex', gap: 'var(--linear-space-2)' }}>
+                        {([
+                          { subject: 'person', label: CUTOUT_COPY.subjectPerson },
+                          { subject: 'thing', label: CUTOUT_COPY.subjectThing },
+                        ] as const).map((option) => (
+                          <button
+                            key={option.subject}
+                            type="button"
+                            className={`linear-button ${cutoutSection.subject === option.subject ? 'linear-button--primary' : 'linear-button--secondary'}`}
+                            aria-pressed={cutoutSection.subject === option.subject}
+                            onClick={() => cutoutSection.onSubjectChange(option.subject)}
+                            style={{ flex: 1, minHeight: '44px', fontSize: '14px' }}
+                          >
+                            {option.label}
+                          </button>
+                        ))}
+                      </div>
+                      <p style={{ fontSize: 'var(--linear-text-sm)' }}>
+                        {cutoutSection.subject === 'thing' ? CUTOUT_COPY.tipThing : CUTOUT_COPY.tipPerson}
+                      </p>
+                    </div>
+                  )}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--linear-space-2)', flex: isShortLandscape ? 1 : undefined, minWidth: 0 }}>
+                    <h4>{cutoutSection.showSubjectChoice ? '② ' : ''}{CUTOUT_COPY.stepPhoto}</h4>
+                    {cutoutSection.errorMessage && (
+                      <p className="linear-status--warning">{cutoutSection.errorMessage}</p>
+                    )}
+                    <div ref={cutoutPhotoGridRef} style={{ display: 'grid', gridTemplateColumns: `repeat(${isShortLandscape ? 4 : 2}, minmax(0, 1fr))`, gap: 'var(--linear-space-2)' }}>
+                      {cutoutSection.images.map((image, index) => (
                         <button
-                          key={option.subject}
+                          key={image.id}
                           type="button"
-                          className={`linear-button ${cutoutSection.subject === option.subject ? 'linear-button--primary' : 'linear-button--secondary'}`}
-                          aria-pressed={cutoutSection.subject === option.subject}
-                          onClick={() => cutoutSection.onSubjectChange(option.subject)}
-                          style={{ flex: 1, minHeight: '44px', fontSize: '14px' }}
+                          className="linear-button linear-button--secondary"
+                          aria-label={`${index + 1}번째 사진으로 내 사진 스티커 만들기`}
+                          data-cutout-image-id={image.id}
+                          onClick={() => cutoutSection.onCreate(image.id)}
+                          style={{ flexDirection: 'column', alignItems: 'stretch', padding: 0, minWidth: 0 }}
                         >
-                          {option.label}
+                          <img
+                            src={image.url}
+                            alt=""
+                            draggable={false} // 끌다가 캔버스에 놓으면 칸 사진이 바뀌는 일을 막습니다
+                            style={{ display: 'block', width: '100%', aspectRatio: '1', objectFit: 'cover' }}
+                          />
+                          <span
+                            className="linear-button linear-button--primary"
+                            style={{ minHeight: '32px', border: 'none', borderTop: 'var(--border-width) solid #000', boxShadow: 'none', transform: 'none' }}
+                          >
+                            {CUTOUT_COPY.cut}
+                          </span>
                         </button>
                       ))}
                     </div>
-                  )}
-                  <p style={{ fontSize: 'var(--linear-text-sm)', color: 'var(--linear-secondary-400)' }}>
-                    {cutoutSection.showSubjectChoice && cutoutSection.subject === 'thing' ? CUTOUT_COPY.tipThing : CUTOUT_COPY.tipPerson}
-                  </p>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                    {cutoutSection.images.map((image, index) => (
-                      <button
-                        key={image.id}
-                        type="button"
-                        className="linear-button linear-button--secondary"
-                        aria-label={`${index + 1}번째 사진으로 내 사진 스티커 만들기`}
-                        data-cutout-image-id={image.id}
-                        onClick={() => cutoutSection.onCreate(image.id)}
-                        style={{ width: 72, height: 72, padding: 0, overflow: 'hidden' }}
-                      >
-                        <img
-                          src={image.url}
-                          alt=""
-                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                        />
-                      </button>
-                    ))}
                   </div>
-                  {cutoutSection.errorMessage && (
-                    <p className="linear-status--warning">{cutoutSection.errorMessage}</p>
-                  )}
-                </>
+                </div>
               )}
-              {renderStickerDeleteButton(getDeletableSticker({ panelTab: 'cutout', selectedSticker }))}
+              {deletableCutoutSticker && renderStickerDeleteButton(deletableCutoutSticker)}
             </div>
           )}
 

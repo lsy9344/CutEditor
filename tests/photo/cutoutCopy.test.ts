@@ -19,3 +19,11 @@ test("손님 문구에 누끼·사물과 옛 사람 전용 안내가 없고 두 
   assert.equal(CUTOUT_COPY.subjectPerson, "사람");
   assert.equal(CUTOUT_COPY.subjectThing, "반려동물·물건");
 });
+
+test("내 사진 스티커 패널은 무엇을 오릴지, 그다음 사진을 누르라고 안내한다", () => {
+  assert.equal(CUTOUT_COPY.stepSubject, "무엇을 오릴까요?");
+  assert.equal(CUTOUT_COPY.stepPhoto, "사진을 누르면 스티커가 돼요");
+  assert.equal(CUTOUT_COPY.cut, "오리기");
+  assert.equal(CUTOUT_COPY.noPhoto, "사진을 넣으면 스티커로 만들 수 있어요");
+  assert.equal(CUTOUT_COPY.addPhoto, "사진 넣기");
+});
