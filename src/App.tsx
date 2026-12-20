@@ -2869,6 +2869,11 @@ function App() {
 
   const firstEmptySlotId = selectedLayout?.slots.find((slot) => !editorState.userImages.some((image) => image.slotId === slot.id))?.id ?? null;
 
+  // 휴대폰에서는 위쪽 상태 줄이 열린 시트에 가려지므로, [사진 넣기]가 보이는 동안에는 그 버튼 위에 실패를 알립니다.
+  const isImportFailureInPanel = inlineStatus?.kind === 'import-failed'
+    && (isMobileEditor ? mobilePanel : desktopPanel) === 'cutout'
+    && firstEmptySlotId !== null && cutoutCandidateImages.length === 0;
+
   const sharedEditorPanelProps = {
     selectedLayout,
     selectedText,
@@ -2888,6 +2893,8 @@ function App() {
       photoAdd: firstEmptySlotId === null ? null : {
         onPhotoRequest: () => handleBoothyImportRequest(firstEmptySlotId),
         onPhotoAdd: (file: File) => handleImageUpload(file, firstEmptySlotId),
+        isRequestPending: pendingBoothyImport !== null,
+        failedLines: isImportFailureInPanel ? getInlineStatusView(inlineStatus, true).lines : null,
       },
       errorMessage: cutoutError && cutoutCandidateImages.some((image) => image.id === cutoutError.targetId) ? cutoutError.message : null,
       onCreate: (imageId: string) => { void handleCutoutCreate(imageId, PHOTO_EDIT_FEATURES.cutoutSubjectChoice ? cutoutSubject : "person"); },
@@ -3329,7 +3336,7 @@ function App() {
           zIndex: 9990,
         }}
       >
-        {inlineStatusView && (
+        {inlineStatusView && !isImportFailureInPanel && (
           <div className={`linear-card ${NOTICE_TONE_CLASS[inlineStatusView.tone]}`} style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
             <div style={{ flex: 1 }}>
               {inlineStatusView.lines.map((line) => (

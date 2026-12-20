@@ -162,6 +162,8 @@ export type EditorPanelProps = {
     photoAdd: { // 첫 빈 칸에 사진 넣기. 빈 칸이 없거나 틀을 고르기 전이면 null
       onPhotoRequest: () => boolean; // 다른 곳(Boothy)에서 사진을 받아 오면 true
       onPhotoAdd: (file: File) => void;
+      isRequestPending: boolean; // 다른 곳에서 받아 올 사진을 기다리는 중
+      failedLines: string[] | null; // 받아 오지 못했을 때의 안내
     } | null;
     errorMessage: string | null;
     onCreate: (imageId: string) => void;
@@ -274,6 +276,11 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
     isCutoutPhotoFocusPendingRef.current = false;
     cutoutPhotoGridRef.current.querySelector('button')?.focus();
   }, [cutoutSection?.images.length]);
+  // 사진 없이 요청이 끝나면(실패·취소) 예약을 지워, 나중에 캔버스에서 넣은 사진에 포커스가 튀지 않습니다.
+  const isPhotoRequestPending = cutoutSection?.photoAdd?.isRequestPending ?? false;
+  useEffect(() => {
+    if (!isPhotoRequestPending) isCutoutPhotoFocusPendingRef.current = false;
+  }, [isPhotoRequestPending]);
 
   const handleCutoutPhotoRequest = () => {
     if (!cutoutSection?.photoAdd) return;
@@ -1165,6 +1172,11 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                   <p style={{ fontSize: 'var(--linear-text-sm)' }}>{cutoutSection.photoAdd ? CUTOUT_COPY.noPhoto : CUTOUT_COPY.needsLayout}</p>
                   {cutoutSection.photoAdd && (
                     <>
+                      {cutoutSection.photoAdd.failedLines && (
+                        <div role="alert" className="linear-status--error" style={{ padding: 'var(--linear-space-2)', flexShrink: 0 }}>
+                          {cutoutSection.photoAdd.failedLines.map((line) => <p key={line} style={{ margin: 0, fontSize: '14px' }}>{line}</p>)}
+                        </div>
+                      )}
                       <button
                         type="button"
                         className="linear-button linear-button--primary"

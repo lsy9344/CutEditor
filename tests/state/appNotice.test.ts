@@ -277,6 +277,14 @@ test("가져오기 실패는 호스트 문구 없이 늘 같은 일반 문장 �
   });
 });
 
+test("내 사진 스티커 패널이 열려 있으면 가져오기 실패 문장이 [사진 넣기]를 다시 누르라고 한다", () => {
+  assert.deepEqual(getInlineStatusView({ kind: "import-failed" }, true).lines, [
+    "오늘 찍은 사진을 불러오지 못했어요.",
+    "[사진 넣기]를 다시 눌러 주세요.",
+    "계속 안 되면 직원을 불러 주세요.",
+  ]);
+});
+
 test("달력을 불러오지 못하면 지금 틀을 두고 다시 누르라는 부드러운 문장을 보인다", () => {
   assert.deepEqual(getInlineStatusView({ kind: "calendar-load-failed" }), {
     tone: "warning",

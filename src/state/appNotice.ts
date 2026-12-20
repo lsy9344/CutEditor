@@ -173,7 +173,8 @@ export const getNoticeView = (notice: AppNotice, droppedPhotoCount = 0): NoticeV
   }
 };
 
-export const getInlineStatusView = (status: InlineStatus): InlineStatusView => {
+// hasPhotoAddButton: 내 사진 스티커 패널 안 [사진 넣기] 바로 위에 보일 때
+export const getInlineStatusView = (status: InlineStatus, hasPhotoAddButton = false): InlineStatusView => {
   switch (status.kind) {
     case "save-cancelled":
       return { tone: "info", lines: ["저장을 취소했어요."] };
@@ -181,7 +182,10 @@ export const getInlineStatusView = (status: InlineStatus): InlineStatusView => {
       return { tone: "warning", lines: [status.message] };
     case "import-failed":
       // 호스트가 보낸 상세 문구는 손님에게 보이지 않고 콘솔에만 남깁니다(설계 4.4).
-      return { tone: "error", lines: ["오늘 찍은 사진을 불러오지 못했어요.", "칸을 다시 눌러 주세요.", CALL_STAFF_LINE] };
+      return {
+        tone: "error",
+        lines: ["오늘 찍은 사진을 불러오지 못했어요.", `${hasPhotoAddButton ? `[${CUTOUT_COPY.addPhoto}]를` : "칸을"} 다시 눌러 주세요.`, CALL_STAFF_LINE],
+      };
     case "calendar-load-failed":
       // 지금 틀은 그대로 두므로 부드럽게 알립니다(스펙 '편집기의 고른 틀').
       return { tone: "warning", lines: ["달력을 불러오지 못했어요.", "다시 눌러 주세요.", CALL_STAFF_LINE] };
