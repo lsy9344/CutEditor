@@ -2,7 +2,7 @@
 // 단계의 시연 그림을 만듭니다(사람이 필요할 때 직접 돌리는 스크립트, 빌드에 연결하지 않음).
 //
 // 사용법
-//   node scripts/build-tutorial-demos.mjs <가족사진> <오린 아이 PNG> <전신 가족사진> [출력 폴더]
+//   node scripts/build-tutorial-demos.mjs <가족사진> <오린 아이 PNG> <오린 가족 PNG> <전신 가족사진> [출력 폴더]
 //   출력 폴더를 빼면 public/tutorial/에 단계마다 <단계>-demo.webp(반복 애니메이션)와 <단계>-demo-still.png(정지 한 장)를
 //   씁니다. 단계는 frames, calendar, text, sticker, cutout, erase, color, frameColor입니다(16개 파일).
 //   ffmpeg(libwebp_anim, drawtext 포함)와 ffprobe가 PATH에 있어야 합니다. 예: sudo apt install ffmpeg / brew install ffmpeg
@@ -10,14 +10,17 @@
 // 지금 들어 있는 시연 사진(원본은 저장소에 넣지 않음)
 //   가족사진(①~⑤): AI로 만든 실사풍 가족사진입니다(Codex image_gen, 2026-11-24 생성). 실존 인물이 아닙니다. 세로 9:16, 941×1672.
 //   오린 아이 PNG는 이 앱의 '내 사진 스티커'에서 사람을 '눌러서 고르기'로 아이 얼굴을 눌러 만들고(흰 테두리 켬)
-//   '이 스티커만 저장'으로 받은 그대로입니다.
+//   '이 스티커만 저장'으로 받은 그대로입니다. ①·②에 크게 넣는 얼굴 자리를 찾는 데만 씁니다.
+//   오린 가족 PNG(⑤)는 같은 사진을 처음 그대로 '사람'으로 오려(사진 속 사람을 모두 오림) 받은 그대로입니다. 손님이 [오리기]를
+//   눌렀을 때 실제로 나오는 결과와 같아야 하므로, 한 사람만 오린 PNG를 ⑤에 쓰지 않습니다.
 //   전신 가족사진(⑥~⑧): AI로 만든 실사풍 전신 가족사진입니다(Codex image_gen, 2026-11-24 생성). 실존 인물이 아닙니다.
 //   세로 9:16, 941×1672, 바닥이 깨끗한 사진입니다. ⑥의 얼룩은 이 스크립트가 그려 넣습니다(STAINS).
 //
 // 매장 사진으로 바꾸는 방법
 //   1. 세로 9:16 사진을 고릅니다. 위쪽 1/3쯤은 글씨·스티커가 들어갈 단순한 여백이면 좋습니다.
-//   2. 앱에 사진을 넣고 '내 사진 스티커'로 한 사람을 오린 뒤, 뒤집거나 지우지 않은 채 '이 스티커만 저장'으로 PNG를 받습니다.
-//   3. 앱에 넣은 원본 사진과 받은 PNG를 이 스크립트에 넣습니다. 스크립트가 PNG가 사진의 어디에서 오렸는지 스스로 찾습니다.
+//   2. 앱에 사진을 넣고 '내 사진 스티커'에서 '사람'으로 오린 뒤, 뒤집거나 지우지 않은 채 '이 스티커만 저장'으로 PNG를 받습니다
+//      (오린 가족 PNG). 이어서 '눌러서 고르기'로 한 사람만 오려 같은 방법으로 PNG를 받습니다(오린 아이 PNG).
+//   3. 앱에 넣은 원본 사진과 받은 PNG 둘을 이 스크립트에 넣습니다. 스크립트가 PNG가 사진의 어디에서 오렸는지 스스로 찾습니다.
 //      ①의 아래 칸과 ②의 동그라미 칸에 크게 넣는 얼굴도 그 자리(오린 사람의 얼굴 둘레)에서 잘라 냅니다.
 //      ③의 글씨를 바꾸려면 아래 DEMO_TEXT를 고칩니다.
 //   4. 전신 사진은 발 아래 바닥이 깨끗한 세로 9:16 사진을 씁니다. 발 앞 빈 바닥에 얼룩이 오도록 STAINS와 붓길
@@ -27,7 +30,7 @@
 //      tests/ui/tutorialSteps.test.ts가 커밋 전에 확인). 열여섯 개가 다 만들어지고 한도 안일 때만 폴더를 바꿉니다.
 //
 // 그림 속 글자: ③의 DEMO_TEXT와, ② 왼쪽 판의 앱 메뉴·버튼 이름(프레임, 달력, 3개월, 6개월, 12개월, 크레용, 숲속 수채화),
-// ⑤ 사진 카드의 '오리기', ⑥~⑧ 왼쪽 판의 앱 버튼 이름(얼룩/지우기, 따뜻하게, 자세히, 밝기, 선명하게, 색감, 따뜻함, 숫자 0·5·10·15·30, 프레임 색/바꾸기)입니다.
+// ⑤ 사진 카드의 '오리기'와 앱의 작업 중 안내 '만드는 중…', ⑥~⑧ 왼쪽 판의 앱 버튼 이름(얼룩/지우기, 따뜻하게, 자세히, 밝기, 선명하게, 색감, 따뜻함, 숫자 0·5·10·15·30, 프레임 색/바꾸기)입니다.
 // ②의 달력 장·디자인 썸네일은 앱의 달력 그림(public/templates/calendar) 그대로입니다.
 // 글꼴은 public/font/NotoSansKR-Light.ttf입니다. 파일의 이름 표(name ID 13)에 'SIL Open Font License, Version 1.1'이 적혀 있어 상업 이용과 그림으로 넣기가 됩니다. ♥(U+2665)도 이 글꼴에 있습니다.
 //
@@ -70,9 +73,6 @@ const COLORS = {
   thumbPhoto: [217, 217, 217], // 칸 배치의 빈 사진 칸
   white: [255, 255, 255],
 };
-const CHECKER_LIGHT = 255;
-const CHECKER_DARK = 221;
-const CHECKER_SIZE = 10;
 const WORKING_MAX_SIDE = 2048; // src/photo/cutoutRender.ts CUTOUT_WORKING_MAX_SIDE: 오린 PNG는 이 크기의 작업 사진에서 잘립니다
 // 파일 용량 한도(tests/ui/tutorialSteps.test.ts의 ANIMATION_MAX_BYTES·STILL_MAX_BYTES와 같음)
 const ANIMATION_MAX_BYTES = 150 * 1024;
@@ -242,28 +242,15 @@ const drawCard = (image, x, y, innerWidth, innerHeight, fill, { border = BORDER,
   fillRect(image, x + border, y + border, innerWidth, innerHeight, fill);
 };
 
-const fillChecker = (image, x, y, width, height, originX = x, originY = y) => {
-  for (let py = y; py < y + height; py += 1) {
-    for (let px = x; px < x + width; px += 1) {
-      const value = (Math.floor((px - originX) / CHECKER_SIZE) + Math.floor((py - originY) / CHECKER_SIZE)) % 2 ? CHECKER_DARK : CHECKER_LIGHT;
-      blendPixel(image, px, py, value, value, value, 1);
-    }
-  }
-};
-
-// 스프라이트를 (x, y)에 그대로 그립니다. clip은 그릴 수 있는 무대 영역, rowLimit는 위에서부터 보일 줄 수입니다.
-const drawImage = (target, sprite, x, y, { alpha = 1, clip = null, rowLimit = sprite.height } = {}) => {
+// 스프라이트를 (x, y)에 그대로 그립니다.
+const drawImage = (target, sprite, x, y) => {
   const left = Math.round(x);
   const top = Math.round(y);
-  for (let sy = 0; sy < Math.min(sprite.height, rowLimit); sy += 1) {
-    const ty = top + sy;
-    if (clip && (ty < clip.y || ty >= clip.y + clip.height)) continue;
+  for (let sy = 0; sy < sprite.height; sy += 1) {
     for (let sx = 0; sx < sprite.width; sx += 1) {
-      const tx = left + sx;
-      if (clip && (tx < clip.x || tx >= clip.x + clip.width)) continue;
       const offset = (sy * sprite.width + sx) * 4;
-      const a = (sprite.data[offset + 3] / 255) * alpha;
-      if (a > 0) blendPixel(target, tx, ty, sprite.data[offset], sprite.data[offset + 1], sprite.data[offset + 2], a);
+      const a = sprite.data[offset + 3] / 255;
+      if (a > 0) blendPixel(target, left + sx, top + sy, sprite.data[offset], sprite.data[offset + 1], sprite.data[offset + 2], a);
     }
   }
 };
@@ -868,62 +855,40 @@ const PHOTO_CARD_BOX = {
   width: PHOTO_CARD.width,
   height: PHOTO_CARD_HEIGHT,
 };
-const KID_START_HEIGHT = 78; // 나타날 때 오린 아이의 키
-const KID_END_HEIGHT = 112; // 키운 뒤. 위쪽 여백에 들어가는 크기입니다.
+const FAMILY_START_HEIGHT = 62; // 나타날 때 오린 가족의 높이
+const FAMILY_END_HEIGHT = 88; // 키운 뒤. 위쪽 여백에 들어가는 크기입니다.
+// 앱이 오리는 동안 화면을 덮는 어두운 막과 흰 안내 상자(src/App.tsx의 cutoutBusyId 덮개)
+const BUSY_SHADE = { color: [15, 23, 42], alpha: 0.32 };
+const BUSY_CARD = { width: 168, height: 64 };
 
-// 오리는 선: 아이 모양을 3px 넓힌 띠
-const createOutlineSprite = (kid) => {
-  const line = createImage(kid.width, kid.height);
-  const radius = 3;
-  const solid = (x, y) => x >= 0 && y >= 0 && x < kid.width && y < kid.height && kid.data[(y * kid.width + x) * 4 + 3] > 128;
-  for (let y = 0; y < kid.height; y += 1) {
-    for (let x = 0; x < kid.width; x += 1) {
-      if (solid(x, y)) continue;
-      let near = false;
-      for (let dy = -radius; dy <= radius && !near; dy += 1) {
-        for (let dx = -radius; dx <= radius && !near; dx += 1) near = dx * dx + dy * dy <= radius * radius && solid(x + dx, y + dy);
-      }
-      if (near) line.data.set([0, 0, 0, 255], (y * kid.width + x) * 4);
-    }
+const drawBusyCover = (image, label) => {
+  for (let y = 0; y < HEIGHT; y += 1) {
+    for (let x = 0; x < WIDTH; x += 1) blendPixel(image, x, y, ...BUSY_SHADE.color, BUSY_SHADE.alpha);
   }
-  return line;
+  drawCard(image, (WIDTH - BUSY_CARD.width) / 2 - BORDER, (HEIGHT - BUSY_CARD.height) / 2 - BORDER, BUSY_CARD.width, BUSY_CARD.height, COLORS.white);
+  drawCentered(image, label, WIDTH / 2, HEIGHT / 2);
 };
 
+// '오리기'를 누르면 앱처럼 '만드는 중…'이 잠깐 화면을 덮었다가, 사진 속 사람을 모두 오린 스티커가 사진에 붙습니다.
 const buildCutoutDemo = (assets) => {
-  const { cardPhoto, kidOnCard, kidOutline, kidPosition, kidLarge, label } = assets.cutout;
+  const { cardPhoto, familyLarge, label, busyLabel } = assets.cutout;
   const press = 13; // '오리기'를 누름
-  const wipeStart = press + 2;
-  const wipeFrames = 7;
-  const fadeStart = wipeStart + wipeFrames;
-  const fadeFrames = 3;
-  const appear = fadeStart + fadeFrames + 4; // 오린 아이가 사진에 나타남
+  const busyStart = press + 4;
+  const appear = busyStart + 12; // 안내가 사라지면서 오린 가족이 사진에 나타남
   const labelCenter = {
     x: PHOTO_CARD_BOX.x + ITEM_BORDER + PHOTO_CARD.width / 2,
     y: PHOTO_CARD_BOX.y + ITEM_BORDER * 2 + PHOTO_CARD.photoHeight + PHOTO_CARD.labelHeight / 2,
   };
   const placed = createPlacedSticker({
-    sprite: kidLarge, appear, pressPoint: labelCenter, startHeight: KID_START_HEIGHT, endHeight: KID_END_HEIGHT,
-    endTopLeft: onPrint((PRINT.width - kidLarge.width) / 2, 34), // 위쪽 여백
+    sprite: familyLarge, appear, pressPoint: labelCenter, startHeight: FAMILY_START_HEIGHT, endHeight: FAMILY_END_HEIGHT,
+    endTopLeft: onPrint((PRINT.width - familyLarge.width) / 2, 34), // 위쪽 여백
   });
   const keys = [[0, CURSOR_REST], [3, CURSOR_REST], [press - 1, labelCenter], ...placed.keys];
 
-  // 카드 사진에서 테두리가 위에서 아래로 그어지고 배경이 빠졌다가(체크무늬), 아이가 사진에 나타나면 원래 사진으로 돌아옵니다.
-  const drawPhotoCard = (image, frame) => {
-    const pressed = frame >= press && frame < press + 3;
+  const drawPhotoCard = (image, pressed) => {
     const center = drawButton(image, PHOTO_CARD_BOX, COLORS.primary, pressed);
     const photoAt = { x: center.x - PHOTO_CARD.width / 2, y: center.y - PHOTO_CARD_HEIGHT / 2 };
-    const clip = { ...photoAt, width: PHOTO_CARD.width, height: PHOTO_CARD.photoHeight };
-    const photoAlpha = clamp01(1 - progress(frame, fadeStart, fadeFrames) + progress(frame, appear, fadeFrames));
-    if (photoAlpha < 1) fillChecker(image, clip.x, clip.y, clip.width, clip.height);
-    drawImage(image, cardPhoto, photoAt.x, photoAt.y, { alpha: photoAlpha });
-    if (frame >= wipeStart && frame < appear + fadeFrames) {
-      const rowLimit = Math.ceil(kidOnCard.height * progress(frame + 1, wipeStart, wipeFrames));
-      const lineAlpha = 1 - progress(frame, fadeStart, fadeFrames);
-      const x = photoAt.x + kidPosition.x;
-      const y = photoAt.y + kidPosition.y;
-      drawImage(image, kidOutline, x, y, { clip, rowLimit, alpha: lineAlpha });
-      drawImage(image, kidOnCard, x, y, { clip, rowLimit });
-    }
+    drawImage(image, cardPhoto, photoAt.x, photoAt.y);
     fillRect(image, photoAt.x, photoAt.y + PHOTO_CARD.photoHeight, PHOTO_CARD.width, ITEM_BORDER, COLORS.ink);
     drawCentered(image, label, center.x, photoAt.y + PHOTO_CARD.photoHeight + ITEM_BORDER + PHOTO_CARD.labelHeight / 2);
   };
@@ -931,9 +896,10 @@ const buildCutoutDemo = (assets) => {
   const render = (frame, { cursor = true } = {}) => {
     const image = createStage();
     drawPanel(image);
-    drawPhotoCard(image, frame);
+    drawPhotoCard(image, frame >= press && frame < press + 3);
     drawPrintCard(image, assets.plainCard);
     placed.draw(image, frame);
+    if (frame >= busyStart && frame < appear) drawBusyCover(image, busyLabel);
     if (cursor) {
       drawRipple(image, labelCenter, frame, press);
       placed.drawRipples(image, frame);
@@ -1516,13 +1482,19 @@ const loadCalendarAssets = ({ photoPath, working, sticker, at, renderLabel }) =>
   };
 };
 
-const loadAssets = (photoPath, cutoutPath, fullbodyPath, workDir) => {
+const loadAssets = ({ photoPath, kidPath, familyPath, fullbodyPath, workDir }) => {
   const natural = readSize(photoPath);
   const working = getWorkingSize(natural);
-  const sticker = readSize(cutoutPath);
-  if (sticker.width > working.width || sticker.height > working.height) fail('오린 PNG가 사진보다 큽니다. 같은 사진에서 오린 PNG인지 확인해 주세요.');
-  const at = locateSticker(photoPath, cutoutPath, working, sticker);
-  console.log(`오린 PNG 위치: 작업 사진(${working.width}×${working.height})의 (${at.x}, ${at.y}), 평균 차이 ${at.difference.toFixed(1)}`);
+  // 두 PNG가 이 사진에서 오린 것인지도 여기서 확인됩니다.
+  const locateCutout = (name, cutoutPath) => {
+    const size = readSize(cutoutPath);
+    if (size.width > working.width || size.height > working.height) fail(`${name} PNG가 사진보다 큽니다. 같은 사진에서 오린 PNG인지 확인해 주세요.`);
+    const at = locateSticker(photoPath, cutoutPath, working, size);
+    console.log(`${name} PNG 위치: 작업 사진(${working.width}×${working.height})의 (${at.x}, ${at.y}), 평균 차이 ${at.difference.toFixed(1)}`);
+    return { size, at };
+  };
+  const { size: sticker, at } = locateCutout('오린 아이', kidPath);
+  const { size: family } = locateCutout('오린 가족', familyPath);
 
   // 사진을 상자에 꽉 차게 맞추고 가운데를 자릅니다(①~⑤ 인화지와 ⑤ 사진 카드).
   const readCover = (width, height) => {
@@ -1531,23 +1503,23 @@ const loadAssets = (photoPath, cutoutPath, fullbodyPath, workDir) => {
     const scaledHeight = Math.round(working.height * scale);
     const cropX = Math.round((scaledWidth - width) / 2);
     const cropY = Math.round((scaledHeight - height) / 2);
-    return { scale, cropX, cropY, photo: readRgba(photoPath, width, height, `scale=${scaledWidth}:${scaledHeight}:flags=lanczos,crop=${width}:${height}:${cropX}:${cropY}`) };
+    return readRgba(photoPath, width, height, `scale=${scaledWidth}:${scaledHeight}:flags=lanczos,crop=${width}:${height}:${cropX}:${cropY}`);
   };
-  const { photo } = readCover(PRINT.width, PRINT.height);
-  const photoCard = readCover(PHOTO_CARD.width, PHOTO_CARD.photoHeight);
-  const kidOnCard = readRgba(cutoutPath, Math.round(sticker.width * photoCard.scale), Math.round(sticker.height * photoCard.scale));
-  const kidPosition = { x: Math.round(at.x * photoCard.scale) - photoCard.cropX, y: Math.round(at.y * photoCard.scale) - photoCard.cropY };
-  const kidLarge = readRgba(cutoutPath, Math.round((sticker.width * KID_END_HEIGHT) / sticker.height), KID_END_HEIGHT);
   const frames = createSlotFills(photoPath, working, sticker, at);
   const renderLabel = createLabelRenderer(workDir);
 
   const assets = {
-    photo,
+    photo: readCover(PRINT.width, PRINT.height),
     cursor: createCursorSprite(),
     text: { prefixes: renderTextPrefixes(workDir) },
     stickers: STICKER_FILES.map((name) => readSticker(name, STICKER_ICON)),
     stickerLarge: readSticker(STICKER_FILES[0], STICKER_END),
-    cutout: { cardPhoto: photoCard.photo, kidOnCard, kidOutline: createOutlineSprite(kidOnCard), kidPosition, kidLarge, label: renderLabel('오리기', LABEL_SIZE) },
+    cutout: {
+      cardPhoto: readCover(PHOTO_CARD.width, PHOTO_CARD.photoHeight),
+      familyLarge: readRgba(familyPath, Math.round((family.width * FAMILY_END_HEIGHT) / family.height), FAMILY_END_HEIGHT),
+      label: renderLabel('오리기', LABEL_SIZE),
+      busyLabel: renderLabel('만드는 중…', LABEL_SIZE),
+    },
     frames,
     calendar: loadCalendarAssets({ photoPath, working, sticker, at, renderLabel }),
     card: loadCardAssets(fullbodyPath, renderLabel),
@@ -1601,16 +1573,15 @@ const publishDemos = (files, outDir) => {
 };
 
 const main = () => {
-  const [photoArg, cutoutArg, fullbodyArg, outArg] = process.argv.slice(2);
-  if (!photoArg || !cutoutArg || !fullbodyArg) fail('사용법: node scripts/build-tutorial-demos.mjs <가족사진> <오린 아이 PNG> <전신 가족사진> [출력 폴더]');
-  const photoPath = resolve(photoArg);
-  const cutoutPath = resolve(cutoutArg);
-  const fullbodyPath = resolve(fullbodyArg);
+  const [photoArg, kidArg, familyArg, fullbodyArg, outArg] = process.argv.slice(2);
+  if (!photoArg || !kidArg || !familyArg || !fullbodyArg) fail('사용법: node scripts/build-tutorial-demos.mjs <가족사진> <오린 아이 PNG> <오린 가족 PNG> <전신 가족사진> [출력 폴더]');
   const outDir = resolve(outArg ?? join(REPO, 'public', 'tutorial'));
   checkFfmpeg();
   const workDir = mkdtempSync(join(tmpdir(), 'tutorial-demos-'));
   try {
-    const assets = loadAssets(photoPath, cutoutPath, fullbodyPath, workDir);
+    const assets = loadAssets({
+      photoPath: resolve(photoArg), kidPath: resolve(kidArg), familyPath: resolve(familyArg), fullbodyPath: resolve(fullbodyArg), workDir,
+    });
     // 먼저 임시 폴더에 열여섯 개를 모두 만들고, 다 되면 출력 폴더에 넣습니다.
     const stagingDir = join(workDir, 'demos');
     mkdirSync(stagingDir);

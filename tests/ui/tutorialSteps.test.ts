@@ -13,6 +13,7 @@ import {
   isTutorialCardTargetShown,
   isTutorialDemoTarget,
 } from "../../src/ui/tutorialSteps.ts";
+import { CUTOUT_COPY } from "../../src/photo/cutoutCopy.ts";
 
 const ALL_SECTIONS = { showErase: true, showAdjust: true };
 
@@ -252,6 +253,16 @@ test("①~⑧ 시연 그림 파일(② 달력 포함)이 public/tutorial에 있�
     assert.deepEqual([anim.readUIntLE(24, 3) + 1, anim.readUIntLE(27, 3) + 1], [image.width * 2, image.height * 2], target);
     assert.ok(anim.length <= ANIMATION_MAX_BYTES, `${target} WebP ${anim.length} B`);
   }
+});
+
+test("⑤ 시연은 앱의 '사람' 결과(사진 속 사람 모두)와 앱의 작업 중 안내로 만든다", () => {
+  assert.equal(CUTOUT_COPY.tipPerson, "사진 속 사람을 모두 오려요");
+  const builder = readFileSync("scripts/build-tutorial-demos.mjs", "utf8");
+  const busyText = builder.match(/busyLabel: renderLabel\('([^']+)'/)?.[1];
+  assert.ok(busyText && CUTOUT_COPY.creating.endsWith(busyText), `그림 속 안내 '${busyText}'가 앱의 '${CUTOUT_COPY.creating}'와 다름`);
+  const cutoutAssets = builder.match(/\n {4}cutout: \{[\s\S]*?\n {4}\},/)?.[0] ?? "";
+  assert.match(cutoutAssets, /familyPath/);
+  assert.doesNotMatch(cutoutAssets, /kidPath/); // 한 사람만 오린 PNG를 붙이지 않음
 });
 
 test("①~⑧ 말풍선이 그림을 넣고도 화면 안(위아래 16px 여백)에 다 들어갈 때만 그림을 그린다", () => {
