@@ -254,14 +254,65 @@ for (const [label, displayScale] of [["390×844", 0.5], ["844×390", 1 / 3]]) {
   });
 }
 
+const CALENDAR_ROOT = "public/templates/calendar/2027/4x6";
+const CALENDAR_PAGES = getCalendarPicker(JSON.parse(readFileSync(`${CALENDAR_ROOT}/catalog.json`, "utf8")))
+  .flatMap(({ designs }) => designs).flatMap(({ pages }) => pages);
+const getCalendarLayout = (page) => toCalendarEditorLayout(JSON.parse(readFileSync(`public${page.templatePath}`, "utf8")), page);
+
 // 12개월 크레용 달력: 사진 칸이 약 53×79px로 가장 작다.
-const getCrayonYearLayout = () => {
-  const root = "public/templates/calendar/2027/4x6";
-  const picker = getCalendarPicker(JSON.parse(readFileSync(`${root}/catalog.json`, "utf8")));
-  const page = picker.flatMap(({ designs }) => designs).flatMap(({ pages }) => pages)
-    .find(({ monthsPerPage, templatePath }) => monthsPerPage === 12 && templatePath.endsWith("/01-Crayon.json"));
-  return toCalendarEditorLayout(JSON.parse(readFileSync(`${root}/01-Crayon.json`, "utf8")), page);
-};
+const getCrayonYearLayout = () => getCalendarLayout(CALENDAR_PAGES
+  .find(({ monthsPerPage, templatePath }) => monthsPerPage === 12 && templatePath.endsWith("/01-Crayon.json")));
+
+const getCenter = ({ x, y, width, height, scaleX, scaleY }) => ({ x: x + (width * scaleX) / 2, y: y + (height * scaleY) / 2 });
+const getLongerGap = (a, b) => Math.max(Math.abs(getCenter(a).x - getCenter(b).x), Math.abs(getCenter(a).y - getCenter(b).y));
+
+test("844×390의 9컷에서 세로로 긴 장식을 이어서 누르면 자리가 모두 다르다", async () => {
+  // 첫 칸의 왼쪽 자리를 손잡이 때문에 크게 밀면서, 똑같이 겹친 자리도 빈 구석으로 보던 문제
+  const stickers = await placeRepeatedly(5, { layout: nineCut, dimensions: { width: 378, height: 567 }, displayScale: 1 / 3 });
+  assert.equal(new Set(stickers.map(({ x, y }) => `${Math.round(x)},${Math.round(y)}`)).size, 5);
+});
+
+test("모든 프레임과 달력 장의 어느 칸에서 시작해도, 어떤 화면 배율에서든 12번 이어서 붙인 스티커가 서로 16px 이상 비켜 있다", async () => {
+  const { getStickerPlacement } = await loadModule();
+  const layouts = [...Object.entries(FRAME_LAYOUTS), ...CALENDAR_PAGES.map((page) => [page.templatePath, getCalendarLayout(page)])];
+  assert.ok(layouts.length > 100, `훑은 틀 ${layouts.length}개`);
+  const shapes = [SQUARE, { width: 378, height: 567 }, { width: 800, height: 2000 }, { width: 1500, height: 500 }];
+  const problems = [];
+
+  for (const [name, layout] of layouts) {
+    for (const displayScale of [null, 1.3, 0.5, 1 / 3, 0.2]) {
+      for (const kind of ["decor", "cutout"]) {
+        for (const dimensions of shapes) {
+          for (const startSlotId of [null, ...layout.slots.map(({ id }) => id)]) {
+            const stickers = [];
+            for (let index = 0; index < 12; index += 1) {
+              // 앱처럼 첫 스티커만 고른 칸에 붙고, 그다음은 마지막 스티커가 있는 칸을 따라갑니다.
+              const selectedSlotId = index === 0 ? startSlotId : null;
+              const sticker = toSticker(getStickerPlacement({ kind, dimensions, layout, displayScale, stickers, selectedSlotId, photoSlotIds: [] }), dimensions);
+              const isTooClose = stickers.some((other) => getLongerGap(sticker, other) < 16 - 0.001);
+              const isOutside = sticker.x < -0.001 || sticker.y < -0.001
+                || sticker.x + dimensions.width * sticker.scaleX > layout.canvasWidth + 0.001
+                || sticker.y + dimensions.height * sticker.scaleY > layout.canvasHeight + 0.001;
+              if (isTooClose || isOutside) {
+                problems.push(`${name} 배율 ${displayScale} ${kind} ${dimensions.width}×${dimensions.height} ${startSlotId}: ${index + 1}번째 ${isOutside ? "캔버스 밖" : "겹침"}`);
+                break;
+              }
+              stickers.push(sticker);
+            }
+          }
+        }
+      }
+    }
+  }
+  assert.equal(problems.length, 0, `${problems.length}가지\n${problems.slice(0, 10).join("\n")}`);
+});
+
+test("칸이 캔버스 왼쪽 위 끝에 붙어 있어 비켜 갈 곳이 없어도 이어서 붙인 자리가 모두 다르다", async () => {
+  const layout = { canvasWidth: 480, canvasHeight: 720, slots: [{ id: "slot-1", x: 0, y: 0, width: 40, height: 40 }] };
+  const stickers = await placeRepeatedly(30, { layout, displayScale: 1 / 3 });
+  assert.equal(new Set(stickers.map(({ x, y }) => `${Math.round(x)},${Math.round(y)}`)).size, 30);
+  stickers.forEach((sticker) => assertInsideCanvas(sticker, layout));
+});
 
 test("가장 작은 달력 칸에서는 장식도 내 사진도 칸보다 크게 붙지 않고 칸 안에 들어간다", async () => {
   const layout = getCrayonYearLayout();

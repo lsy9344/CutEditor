@@ -135,10 +135,15 @@ export const getStickerBox = (sticker: PlacedSticker): Box => {
   return { left: center.x - halfWidth, top: center.y - halfHeight, right: center.x + halfWidth, bottom: center.y + halfHeight };
 };
 
-// allowance만큼은 겹쳐도 겹치지 않은 것으로 봅니다.
+// allowance만큼은 겹쳐도 겹치지 않은 것으로 봅니다. 다만 작은 쪽이 STAGGER_STEP만큼은 드러나야 해서, 한 장처럼 포개진 자리는 늘 겹친 것입니다.
+const isOverlappingOnAxis = (aStart: number, aEnd: number, bStart: number, bEnd: number, allowance: number) => {
+  const maxAllowance = Math.max(0, Math.min(aEnd - aStart, bEnd - bStart) - STAGGER_STEP);
+  return Math.min(aEnd - bStart, bEnd - aStart) > Math.min(allowance, maxAllowance);
+};
+
 const isOverlapping = (a: Box, b: Box, allowance: Point) => (
-  a.left + allowance.x < b.right && b.left + allowance.x < a.right
-  && a.top + allowance.y < b.bottom && b.top + allowance.y < a.bottom
+  isOverlappingOnAxis(a.left, a.right, b.left, b.right, allowance.x)
+  && isOverlappingOnAxis(a.top, a.bottom, b.top, b.bottom, allowance.y)
 );
 
 const isInsideBox = (point: Point, box: Box) =>
@@ -250,6 +255,9 @@ export function getStickerPlacement(options: StickerPlacementOptions): StickerPl
   const [first] = corners;
   const takenCenters = stickers.map(getStickerCenter);
   const staggered = findStaggeredPosition({ first, limit: { x: columns.start, y: rows.start }, size, takenCenters }) // 칸 안에서 먼저 찾고
-    ?? findStaggeredPosition({ first, limit: { x: 0, y: 0 }, size, takenCenters }); // 칸이 좁거나 다 찼으면 캔버스까지 넓힘
+    ?? findStaggeredPosition({ first, limit: { x: 0, y: 0 }, size, takenCenters }) // 칸이 좁거나 다 찼으면 캔버스 왼쪽 위까지 넓힘
+    ?? findStaggeredPosition({ // 왼쪽 위로도 갈 곳이 없으면 캔버스 전체에서 찾음
+      first: keepInCanvas({ x: layout.canvasWidth, y: layout.canvasHeight }), limit: { x: 0, y: 0 }, size, takenCenters,
+    });
   return { ...(staggered ?? first), scale };
 }
