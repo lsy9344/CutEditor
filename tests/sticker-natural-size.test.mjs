@@ -339,6 +339,74 @@ test("작은 칸이라도 끌어 놓으면 처음 크기를 줄이지 않는다"
   assert.ok(Math.abs(placement.scale * 1000 - 96) < 1e-9);
 });
 
+const CUTOUT_SHAPES = [SQUARE, { width: 378, height: 567 }, { width: 800, height: 2000 }, { width: 1500, height: 500 }];
+
+test("내 사진 스티커는 어느 프레임, 어느 화면 배율에서든 캔버스 가운데에 붙는다", async () => {
+  for (const [name, layout] of Object.entries(FRAME_LAYOUTS)) {
+    for (const displayScale of [undefined, 1.3, 0.5, 1 / 3]) {
+      for (const dimensions of CUTOUT_SHAPES) {
+        const { x, y } = getCenter(toSticker(await place({ layout, kind: "cutout", dimensions, displayScale, isCanvasCentered: true }), dimensions));
+        assert.ok(Math.abs(x - layout.canvasWidth / 2) < 0.001 && Math.abs(y - layout.canvasHeight / 2) < 0.001, `${name} ${displayScale} ${x},${y}`);
+      }
+    }
+  }
+});
+
+test("가운데에 붙일 때도 크기는 고른 칸(오린 원본 사진의 칸)을 기준으로 정한다", async () => {
+  const layout = {
+    canvasWidth: 480,
+    canvasHeight: 720,
+    slots: [{ id: "slot-1", x: 0, y: 0, width: 480, height: 400 }, { id: "slot-2", x: 0, y: 420, width: 200, height: 200 }],
+  };
+  const fromSecond = await place({ layout, kind: "cutout", selectedSlotId: "slot-2", isCanvasCentered: true });
+  assert.ok(Math.abs(fromSecond.scale * 1000 - 120) < 1e-9); // 200 × 0.6
+});
+
+test("가운데에 이미 스티커가 있으면 겹치지 않는 가장 가까운 자리에 붙고, 옮겨 놓았으면 다시 가운데에 붙는다", async () => {
+  const [first, second] = await placeRepeatedly(2, { kind: "cutout", isCanvasCentered: true });
+  const isApart = second.x + second.width * second.scaleX <= first.x || first.x + first.width * first.scaleX <= second.x
+    || second.y + second.height * second.scaleY <= first.y || first.y + first.height * first.scaleY <= second.y;
+  assert.ok(isApart, "겹치지 않는다");
+  assert.ok(getLongerGap(first, second) < first.width * first.scaleX + 16, "멀리 가지 않는다");
+  assert.ok(second.y >= first.y, "같은 거리면 얼굴이 많은 위쪽보다 아래쪽");
+
+  const moved = { ...first, x: 0, y: 0 };
+  assert.deepEqual(await place({ kind: "cutout", isCanvasCentered: true, stickers: [moved] }), await place({ kind: "cutout", isCanvasCentered: true }));
+});
+
+test("모든 프레임에서 내 사진 스티커를 12번 이어서 붙여도 서로 16px 이상 비켜 있고 캔버스 안에 있다", async () => {
+  for (const [name, layout] of Object.entries(FRAME_LAYOUTS)) {
+    for (const displayScale of [undefined, 1.3, 0.5, 1 / 3]) {
+      for (const dimensions of CUTOUT_SHAPES) {
+        const stickers = await placeRepeatedly(12, { layout, kind: "cutout", dimensions, displayScale, isCanvasCentered: true });
+        stickers.forEach((sticker, index) => {
+          assertInsideCanvas(sticker, layout);
+          assert.ok(stickers.slice(0, index).every((other) => getLongerGap(sticker, other) >= 16 - 0.001), `${name} ${displayScale} ${dimensions.width}×${dimensions.height} ${index + 1}번째`);
+        });
+      }
+    }
+  }
+});
+
+for (const [label, displayScale] of [["390×844", 0.5], ["844×390", 1 / 3]]) {
+  test(`${label}에서 가운데에 이어서 붙인 내 사진 스티커 네 장은 바깥 손잡이가 화면 안에 다 보인다`, async () => {
+    const reach = HANDLE_REACH / displayScale;
+    for (const layout of [fourCut, nineCut]) {
+      for (const { x, y, width, height, scaleX, scaleY } of await placeRepeatedly(4, { layout, kind: "cutout", displayScale, isCanvasCentered: true })) {
+        assert.ok(x - reach >= -0.001 && x + width * scaleX + reach <= layout.canvasWidth + 0.001, `가로 ${x}`);
+        assert.ok(y - reach >= -0.001 && y + height * scaleY + reach <= layout.canvasHeight + 0.001, `세로 ${y}`);
+      }
+    }
+  });
+}
+
+test("App은 내 사진 스티커를 원본 사진 칸 크기로 캔버스 가운데에 붙이고, 날짜를 가리는 달력에서는 칸 안에 붙인다", () => {
+  const source = readFileSync("src/App.tsx", "utf8");
+
+  assert.match(source, /const isCanvasCentered = Boolean\(sticker\.cutout\) && !selectedCalendarPage;/);
+  assert.match(source, /selectedSlotId: isCanvasCentered \? sourceSlotId : editorState\.selectedSlot,/);
+});
+
 test("App은 화면 배율을 넘겨 붙는 자리에 바깥 손잡이 여백을 둔다", () => {
   const source = readFileSync("src/App.tsx", "utf8");
 

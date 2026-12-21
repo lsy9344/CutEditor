@@ -1822,13 +1822,17 @@ function App() {
 
   const placeSticker = (sticker: CanvasSticker, existingStickers: CanvasSticker[], dropCenter: CanvasPoint | null = null): CanvasSticker => {
     if (!selectedLayout) return sticker; // 틀이 없으면 붙이기를 시작하지 않습니다
+    // 내 사진 스티커는 새로 생긴 것이 바로 보이게 캔버스 가운데에 붙입니다. 달력은 가운데가 날짜라 사진 칸 안에 붙입니다.
+    const isCanvasCentered = Boolean(sticker.cutout) && !selectedCalendarPage;
+    const sourceSlotId = editorState.userImages.find((image) => image.id === sticker.cutout?.sourceImageId)?.slotId ?? null;
     const stageDisplay = stageDisplayRef.current; // 화면 배율에 맞춰 손잡이까지 보일 여백을 둡니다
     const { x, y, scale } = getStickerPlacement({
       kind: sticker.cutout ? "cutout" : "decor",
       dimensions: sticker,
       layout: selectedLayout,
       stickers: existingStickers,
-      selectedSlotId: editorState.selectedSlot,
+      isCanvasCentered,
+      selectedSlotId: isCanvasCentered ? sourceSlotId : editorState.selectedSlot,
       photoSlotIds: editorState.userImages.map((image) => image.slotId),
       dropCenter,
       displayScale: stageDisplay ? stageDisplay.size.width / selectedLayout.canvasWidth : null,

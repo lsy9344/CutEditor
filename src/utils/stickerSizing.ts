@@ -31,6 +31,7 @@ type StickerPlacementOptions = {
   photoSlotIds: string[];
   displayScale?: number | null; // 캔버스 1px이 화면에서 차지하는 px. 있으면 바깥 손잡이가 화면에 보이게 여백을 둡니다
   dropCenter?: Point | null; // 끌어 놓은 점. 있으면 구석을 찾지 않고 이 점을 가운데로 붙입니다
+  isCanvasCentered?: boolean; // 칸 구석 대신 캔버스 가운데에 붙입니다. 칸은 크기를 정할 때만 봅니다
 };
 
 export type StickerPlacement = { x: number; y: number; scale: number };
@@ -44,7 +45,7 @@ export const DEFAULT_STICKER_HEIGHT = 100;
 const DECOR_SIZE = { slotRatio: 0.45, min: 64, max: 120 };
 const CUTOUT_SIZE = { slotRatio: 0.6, min: 96, max: 300 };
 const SLOT_INSET_RATIO = 0.03; // 칸 가장자리에서 띄우는 여백(칸의 짧은 변 기준). 작은 칸에도 장식 두 개가 나란히 들어갑니다.
-const STAGGER_STEP = 16; // 네 구석이 모두 찼을 때 비켜 놓는 간격
+const STAGGER_STEP = 16; // 구석이나 가운데가 찼을 때 비켜 놓는 간격
 const HANDLE_REACH = 25.5; // 바깥 손잡이가 스티커 밖으로 나오는 길이(화면 px): 간격 12 + 손잡이 절반 12 + 테두리 절반 1.5
 
 const isValidDimension = (value: number) => Number.isFinite(value) && value > 0;
@@ -168,6 +169,10 @@ const getTargetSlotBox = ({ layout, stickers, selectedSlotId, photoSlotIds, drop
   return getSlotBox(targetSlot ?? { x: 0, y: 0, width: canvasWidth, height: canvasHeight });
 };
 
+const isNearAnyCenter = (center: Point, takenCenters: Point[]) => takenCenters.some((taken) => (
+  Math.abs(taken.x - center.x) < STAGGER_STEP && Math.abs(taken.y - center.y) < STAGGER_STEP
+));
+
 // 네 구석이 모두 찼을 때: 첫 자리에서 왼쪽 위로 조금씩 비키며, 다른 스티커와 가운데가 겹치지 않는 자리를 찾습니다.
 const findStaggeredPosition = ({ first, limit, size, takenCenters }: {
   first: Point;
@@ -183,10 +188,7 @@ const findStaggeredPosition = ({ first, limit, size, takenCenters }: {
     const row = (column + Math.floor(index / columnCount)) % rowCount;
     const position = { x: first.x - column * STAGGER_STEP, y: first.y - row * STAGGER_STEP };
     const center = { x: position.x + size.width / 2, y: position.y + size.height / 2 };
-    const isTaken = takenCenters.some((taken) => (
-      Math.abs(taken.x - center.x) < STAGGER_STEP && Math.abs(taken.y - center.y) < STAGGER_STEP
-    ));
-    if (!isTaken) return position;
+    if (!isNearAnyCenter(center, takenCenters)) return position;
   }
   return null;
 };
@@ -202,9 +204,45 @@ const pushInsideForHandles = ({ start, end, canvasEnd, handleMargin }: {
   end: Math.min(end, Math.max(canvasEnd - handleMargin, start)),
 });
 
+const getOverlapArea = (a: Box, b: Box) => (
+  Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
+);
+
+// 가운데에서 양쪽 끝까지 STAGGER_STEP 간격으로 벗어나는 거리들. 0이 처음, 끝(room)이 마지막입니다.
+const getCenterOffsets = (room: number): number[] => {
+  const distances = Array.from({ length: Math.floor(room / STAGGER_STEP) }, (_, index) => (index + 1) * STAGGER_STEP);
+  return [0, ...[...distances, room].flatMap((distance) => [distance, -distance])];
+};
+
+// 캔버스 가운데에 붙입니다. 다른 스티커가 있으면 덜 겹치는 자리, 그중 가운데에 가까운 자리, 그중 아래쪽(얼굴은 보통 위쪽) 순서로 고릅니다.
+const findCenteredPosition = ({ size, layout, stickers, margin }: {
+  size: StickerDimensions;
+  layout: StickerPlacementOptions["layout"];
+  stickers: PlacedSticker[];
+  margin: number; // 캔버스 끝에서 띄우는 여백
+}): Point | null => {
+  const center = { x: (layout.canvasWidth - size.width) / 2, y: (layout.canvasHeight - size.height) / 2 };
+  const stickerBoxes = stickers.map(getStickerBox);
+  const takenCenters = stickers.map(getStickerCenter);
+  let best: { position: Point; overlap: number; distance: number } | null = null;
+
+  for (const offsetY of getCenterOffsets(Math.max(0, center.y - margin))) {
+    for (const offsetX of getCenterOffsets(Math.max(0, center.x - margin))) {
+      const position = { x: center.x + offsetX, y: center.y + offsetY };
+      if (isNearAnyCenter({ x: position.x + size.width / 2, y: position.y + size.height / 2 }, takenCenters)) continue;
+      const box = getSlotBox({ ...position, ...size });
+      const overlap = Math.round(stickerBoxes.reduce((area, stickerBox) => area + getOverlapArea(box, stickerBox), 0));
+      const distance = Math.round(Math.hypot(offsetX, offsetY));
+      const isBetter = !best || overlap < best.overlap || (overlap === best.overlap && distance < best.distance); // 같으면 먼저 본 아래쪽·오른쪽
+      if (isBetter) best = { position, overlap, distance };
+    }
+  }
+  return best?.position ?? null;
+};
+
 // 새 스티커의 크기와 자리를 사진 칸 기준으로 정합니다. 얼굴은 보통 칸의 가운데와 위쪽에 있어 아래 구석부터 봅니다.
 export function getStickerPlacement(options: StickerPlacementOptions): StickerPlacement {
-  const { kind, dimensions, layout, stickers, displayScale, dropCenter } = options;
+  const { kind, dimensions, layout, stickers, displayScale, dropCenter, isCanvasCentered } = options;
   const slot = getTargetSlotBox(options);
   const slotWidth = slot.right - slot.left;
   const slotHeight = slot.bottom - slot.top;
@@ -229,11 +267,18 @@ export function getStickerPlacement(options: StickerPlacementOptions): StickerPl
     return { ...keepInCanvas({ x: dropCenter.x - size.width / 2, y: dropCenter.y - size.height / 2 }), scale };
   }
 
+  const handleMargin = displayScale ? HANDLE_REACH / displayScale : 0;
+  if (isCanvasCentered) {
+    const position = findCenteredPosition({ size, layout, stickers, margin: handleMargin })
+      ?? findCenteredPosition({ size, layout, stickers, margin: 0 }) // 손잡이가 보이는 자리가 다 찼으면 캔버스 끝까지 넓힘
+      ?? { x: (layout.canvasWidth - size.width) / 2, y: (layout.canvasHeight - size.height) / 2 };
+    return { ...position, scale };
+  }
+
   const left = slot.left + inset;
   const top = slot.top + inset;
   const right = slot.right - inset - size.width;
   const bottom = slot.bottom - inset - size.height;
-  const handleMargin = displayScale ? HANDLE_REACH / displayScale : 0;
   const columns = pushInsideForHandles({ start: left, end: right, canvasEnd: layout.canvasWidth - size.width, handleMargin });
   const rows = pushInsideForHandles({ start: top, end: bottom, canvasEnd: layout.canvasHeight - size.height, handleMargin });
   const corners = [
