@@ -3085,10 +3085,16 @@ function App() {
           style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.32)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px', zIndex: 10000 }}
         >
           <div className="linear-card" style={{ width: 'min(360px, 100%)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', textAlign: 'center', boxShadow: 'var(--shadow-lg)' }}>
-            <p style={{ margin: 0, fontWeight: 800 }}>{cutoutPreparing ? CUTOUT_COPY.preparing : CUTOUT_COPY.creating}</p>
+            <p id="cutout-wait-state" style={{ margin: 0, fontWeight: 800 }}>{cutoutPreparing ? CUTOUT_COPY.preparing : CUTOUT_COPY.creating}</p>
             <div className="linear-progress" aria-hidden="true" />
-            <p style={{ margin: 0, fontSize: '14px' }}>{CUTOUT_COPY.waitForResult}</p>
-            <button type="button" className="linear-button linear-button--secondary" onClick={handleCutoutCancel}>
+            <p id="cutout-wait-guide" style={{ margin: 0, fontSize: '14px' }}>{CUTOUT_COPY.waitForResult}</p>
+            {/* 덮개가 뜨자마자 초점이 [취소]로 가므로, 화면 읽기에서도 버튼 이름과 함께 기다리라는 말을 읽게 잇습니다 */}
+            <button
+              type="button"
+              className="linear-button linear-button--secondary"
+              aria-describedby="cutout-wait-state cutout-wait-guide"
+              onClick={handleCutoutCancel}
+            >
               {CUTOUT_COPY.cancel}
             </button>
           </div>

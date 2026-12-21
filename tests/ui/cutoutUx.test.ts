@@ -100,7 +100,9 @@ test("오리는 동안 차오르는 막대와 그대로 기다리면 된다는 �
   const source = readFileSync("src/App.tsx", "utf8");
   const overlay = source.slice(source.indexOf("{cutoutBusyId && ("), source.indexOf("{/* 튜토리얼 오버레이 */}"));
   assert.match(overlay, /<div className="linear-progress" aria-hidden="true" \/>/);
-  assert.match(overlay, /\{CUTOUT_COPY\.waitForResult\}/);
+  assert.match(overlay, /<p id="cutout-wait-guide"[^>]*>\{CUTOUT_COPY\.waitForResult\}<\/p>/);
+  assert.match(overlay, /<p id="cutout-wait-state"/);
+  assert.match(overlay, /aria-describedby="cutout-wait-state cutout-wait-guide"\s*onClick=\{handleCutoutCancel\}/); // 초점이 가는 [취소]가 안내를 함께 읽는다
   assert.equal(CUTOUT_COPY.waitForResult, "다 되면 사진 위에 나와요. 그대로 기다려 주세요");
 
   const css = readFileSync("src/components/components.css", "utf8");
