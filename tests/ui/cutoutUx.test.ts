@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
+import { CUTOUT_COPY } from "../../src/photo/cutoutCopy.ts";
+
 test("옛 '가장자리 지우기' 문구가 소스에 남아 있지 않다", () => {
   const sourcePaths = ["src/photo/cutoutCopy.ts", "src/canvas/CanvasStage.tsx", "src/ui/EditorPanel.tsx", "src/App.tsx"];
   const removedTexts = ["가장자리 지우기", "지울 가장자리를 칠하세요"];
@@ -82,4 +84,32 @@ test("가져오기가 실패하거나 취소되거나 캔버스의 칸에서 다
 
   assert.ok(focusIndex > 0 && clearIndex > focusIndex); // 사진이 들어온 렌더에서는 포커스를 먼저 옮깁니다
   assert.match(readFileSync("src/App.tsx", "utf8"), /isRequestPending: pendingBoothyImport\?\.requestedFrom === 'photo-add',/);
+});
+
+test("눌러서 고르는 동안에는 할 일을 사진 위에 크게 띄우고, 그 안내가 누르기를 막지 않는다", () => {
+  const source = readFileSync("src/canvas/CanvasStage.tsx", "utf8");
+  const overlay = source.slice(source.indexOf("</Stage>"), source.indexOf("</Stage>") + 900);
+
+  assert.match(overlay, /\{isCutoutPickMode && !exportMode && \(/);
+  assert.match(overlay, /aria-hidden="true"/); // 화면 읽기 안내는 카드의 role="status"가 맡는다
+  assert.match(overlay, /pointerEvents: 'none'/);
+  assert.match(overlay, /className="tutorial-highlight"[\s\S]*\{cutoutEdit\.pick\?\.message\}/);
+});
+
+test("오리는 동안 차오르는 막대와 그대로 기다리면 된다는 말을 보이고, 움직임을 줄인 손님에게는 글만 보인다", () => {
+  const source = readFileSync("src/App.tsx", "utf8");
+  const overlay = source.slice(source.indexOf("{cutoutBusyId && ("), source.indexOf("{/* 튜토리얼 오버레이 */}"));
+  assert.match(overlay, /<div className="linear-progress" aria-hidden="true" \/>/);
+  assert.match(overlay, /\{CUTOUT_COPY\.waitForResult\}/);
+  assert.equal(CUTOUT_COPY.waitForResult, "다 되면 사진 위에 나와요. 그대로 기다려 주세요");
+
+  const css = readFileSync("src/components/components.css", "utf8");
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\s*\.linear-progress::after \{\s*animation: linear-progress-fill [^;]*forwards;/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.linear-progress \{\s*display: none;/);
+});
+
+test("자동으로 가운데 것을 오렸다는 안내도 붙은 직후 보이는 자리로 굴린다", () => {
+  const source = readFileSync("src/App.tsx", "utf8");
+  assert.match(source, /document\.querySelector\('\[data-center-cutout-notice\]'\)\?\.scrollIntoView\(\{ block: 'nearest' \}\);/);
+  assert.match(readFileSync("src/canvas/CanvasStage.tsx", "utf8"), /data-center-cutout-notice/);
 });

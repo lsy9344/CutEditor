@@ -352,6 +352,45 @@ p {
   box-shadow: var(--shadow-hover);
 }
 
+/* 오래 걸리는 일을 기다리는 막대. 끝나는 때를 몰라 점점 느리게 한 번만 차오르고, 움직임을 줄인 손님에게는 보이지 않습니다. */
+.linear-progress {
+  width: 100%;
+  height: 14px;
+  border: 2px solid #000;
+  background-color: var(--linear-neutral-600);
+  overflow: hidden;
+}
+
+.linear-progress::after {
+  content: "";
+  display: block;
+  height: 100%;
+  background-color: #FFB703;
+  transform-origin: left;
+}
+
+@keyframes linear-progress-fill {
+  from {
+    transform: scaleX(0.05);
+  }
+
+  to {
+    transform: scaleX(0.95);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .linear-progress::after {
+    animation: linear-progress-fill 20s cubic-bezier(0.1, 0.7, 0.2, 1) forwards;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .linear-progress {
+    display: none;
+  }
+}
+
 /* Input Field */
 .linear-input {
   background-color: var(--linear-neutral-600);

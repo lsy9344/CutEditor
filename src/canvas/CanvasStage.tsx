@@ -2951,6 +2951,17 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 </Layer>
               )}
             </Stage>
+            {/* 눌러서 고르기: 옆 카드의 글을 못 보고 지나치지 않게 누를 사진 위에도 띄웁니다. 화면 읽기 안내는 카드가 맡습니다 */}
+            {isCutoutPickMode && !exportMode && (
+              <div
+                aria-hidden="true"
+                style={{ position: 'absolute', top: '12px', left: '12px', right: '12px', display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}
+              >
+                <p className="tutorial-highlight" style={{ margin: 0, padding: '8px 12px', fontSize: '16px', fontWeight: 800, lineHeight: 1.4, textAlign: 'center', wordBreak: 'keep-all' }}>
+                  {cutoutEdit.pick?.message}
+                </p>
+              </div>
+            )}
           </div>
         </div>
 
@@ -3497,6 +3508,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               {cutoutEdit.isCenterCutout && isCenterTarget(selectedSticker.cutout?.target) && (
                 <p
                   role="status"
+                  data-center-cutout-notice
                   className="linear-status--warning"
                   style={{ margin: 0, padding: '8px', fontSize: '14px', width: 0, minWidth: '100%', boxSizing: 'border-box' }}
                 >

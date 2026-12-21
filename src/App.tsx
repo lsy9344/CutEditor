@@ -983,6 +983,7 @@ function App() {
     if (!insertedStickerIdRef.current || insertedStickerIdRef.current !== selectedStickerId) return;
     insertedStickerIdRef.current = null;
     document.querySelector('[data-focus-return="sticker-edit"]')?.scrollIntoView({ block: 'nearest' });
+    document.querySelector('[data-center-cutout-notice]')?.scrollIntoView({ block: 'nearest' }); // 바로 아래 안내까지
   }, [selectedStickerId]);
 
   // 키보드로 스티커를 붙이면 시트를 연 버튼이 아니라 붙은 스티커의 첫 편집 버튼([작게])으로 갑니다.
@@ -3083,7 +3084,9 @@ function App() {
           style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.32)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px', zIndex: 10000 }}
         >
           <div className="linear-card" style={{ width: 'min(360px, 100%)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', textAlign: 'center', boxShadow: 'var(--shadow-lg)' }}>
-            <p style={{ margin: 0 }}>{cutoutPreparing ? CUTOUT_COPY.preparing : CUTOUT_COPY.creating}</p>
+            <p style={{ margin: 0, fontWeight: 800 }}>{cutoutPreparing ? CUTOUT_COPY.preparing : CUTOUT_COPY.creating}</p>
+            <div className="linear-progress" aria-hidden="true" />
+            <p style={{ margin: 0, fontSize: '14px' }}>{CUTOUT_COPY.waitForResult}</p>
             <button type="button" className="linear-button linear-button--secondary" onClick={handleCutoutCancel}>
               {CUTOUT_COPY.cancel}
             </button>
