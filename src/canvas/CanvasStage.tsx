@@ -41,6 +41,7 @@ import { getAutoFitZoomChange, getEraseZoomView, getPickZoomView, getZoomToFit, 
 import { getReadableMarkColor } from "../utils/colorContrast";
 import { getStickerAssetCandidates } from "../utils/stickerAssetCandidates";
 import { findStickerSrc } from "../ui/stickerCatalog";
+import { getRotateHandleOffset } from "../utils/stickerSizing";
 import { STICKER_DRAG_TYPE, getCanvasDropPoint } from "../utils/stickerDrag";
 import type { CanvasPoint } from "../utils/stickerDrag";
 import type { BrushStroke, PhotoEdits } from "../photo/photoEdits";
@@ -2830,6 +2831,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                           enabledAnchors={['top-left', 'top-right', 'bottom-left', 'bottom-right']}
                           keepRatio={true}
                           padding={12} // 손잡이 절반. 안쪽 끝이 스티커 가장자리에 닿고 그림을 덮지 않습니다.
+                          rotateAnchorOffset={getRotateHandleOffset({ sticker, layout: selectedLayout, displayScale: zoom })}
                           borderStroke="black"
                           borderStrokeWidth={3}
                           anchorSize={24}

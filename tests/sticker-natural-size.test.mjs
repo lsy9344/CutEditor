@@ -423,3 +423,50 @@ test("App은 화면 배율을 넘겨 붙는 자리에 바깥 손잡이 여백을
 
   assert.match(source, /displayScale: stageDisplay \? stageDisplay\.size\.width \/ selectedLayout\.canvasWidth : null,/);
 });
+
+// 돌리기 손잡이: 스티커 가장자리에서 12px + offset 떨어진 곳에 한 변 27px로 그려진다.
+const HANDLE_LAYOUT = { canvasWidth: 600, canvasHeight: 400 };
+const getHandleBox = (sticker, displayScale, offset) => {
+  const radians = (sticker.rotation * Math.PI) / 180;
+  const halfWidth = (sticker.width * sticker.scaleX) / 2;
+  const halfHeight = (sticker.height * sticker.scaleY) / 2;
+  const centerX = (sticker.x + halfWidth * Math.cos(radians) - halfHeight * Math.sin(radians)) * displayScale;
+  const centerY = (sticker.y + halfWidth * Math.sin(radians) + halfHeight * Math.cos(radians)) * displayScale;
+  const distance = (halfHeight * displayScale + 12 + offset) * (sticker.flipX ? -1 : 1);
+  const half = 13.5 * (Math.abs(Math.cos(radians)) + Math.abs(Math.sin(radians)));
+  const x = centerX + Math.sin(radians) * distance;
+  const y = centerY - Math.cos(radians) * distance;
+  return { left: x - half, top: y - half, right: x + half, bottom: y + half };
+};
+
+test("돌리기 손잡이는 자리가 있으면 50px 띄우고, 모자라면 캔버스 안에 들어올 만큼만 스티커 쪽으로 당긴다", async () => {
+  const { getRotateHandleOffset } = await loadModule();
+  const base = { x: 200, y: 100, width: 200, height: 200, scaleX: 1, scaleY: 1, rotation: 0 };
+
+  assert.equal(getRotateHandleOffset({ sticker: base, layout: HANDLE_LAYOUT, displayScale: 1 }), 50);
+  for (const displayScale of [0.4, 1]) {
+    for (const rotation of [0, 33, 90, -120, 180]) {
+      for (const flipX of [false, true]) {
+        for (const top of [8, 40, 100, 190]) {
+          // 기울여도 가운데가 (300, top + 100)이 되게 놓는다.
+          const radians = (rotation * Math.PI) / 180;
+          const sticker = {
+            ...base, rotation, flipX,
+            x: 300 - 100 * Math.cos(radians) + 100 * Math.sin(radians),
+            y: top + 100 - 100 * Math.sin(radians) - 100 * Math.cos(radians),
+          };
+          const box = getHandleBox(sticker, displayScale, getRotateHandleOffset({ sticker, layout: HANDLE_LAYOUT, displayScale }));
+          const isInside = box.left > -0.01 && box.top > -0.01 && box.right < 600 * displayScale + 0.01 && box.bottom < 400 * displayScale + 0.01;
+          assert.ok(isInside, `손잡이가 잘립니다: ${JSON.stringify({ displayScale, rotation, flipX, top, box })}`);
+        }
+      }
+    }
+  }
+});
+
+test("스티커를 캔버스 밖으로 밀어도 돌리기 손잡이는 스티커 가장자리 안쪽까지만 들어온다", async () => {
+  const { getRotateHandleOffset } = await loadModule();
+  const sticker = { x: 200, y: -150, width: 200, height: 200, scaleX: 1, scaleY: 1, rotation: 0 };
+
+  assert.equal(getRotateHandleOffset({ sticker, layout: HANDLE_LAYOUT, displayScale: 1 }), -25.5);
+});

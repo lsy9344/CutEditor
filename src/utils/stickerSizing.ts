@@ -46,7 +46,10 @@ const DECOR_SIZE = { slotRatio: 0.45, min: 64, max: 120 };
 const CUTOUT_SIZE = { slotRatio: 0.6, min: 96, max: 300 };
 const SLOT_INSET_RATIO = 0.03; // 칸 가장자리에서 띄우는 여백(칸의 짧은 변 기준). 작은 칸에도 장식 두 개가 나란히 들어갑니다.
 const STAGGER_STEP = 16; // 구석이나 가운데가 찼을 때 비켜 놓는 간격
-const HANDLE_REACH = 25.5; // 바깥 손잡이가 스티커 밖으로 나오는 길이(화면 px): 간격 12 + 손잡이 절반 12 + 테두리 절반 1.5
+const HANDLE_GAP = 12; // 스티커 가장자리에서 바깥 손잡이 가운데까지(화면 px)
+const HANDLE_HALF_SIZE = 13.5; // 손잡이 절반 12 + 테두리 절반 1.5
+const HANDLE_REACH = HANDLE_GAP + HANDLE_HALF_SIZE; // 바깥 손잡이가 스티커 밖으로 나오는 길이
+const ROTATE_HANDLE_OFFSET = 50; // 돌리기 손잡이를 모서리 손잡이보다 더 띄우는 거리(Konva 기본값)
 
 const isValidDimension = (value: number) => Number.isFinite(value) && value > 0;
 
@@ -305,4 +308,24 @@ export function getStickerPlacement(options: StickerPlacementOptions): StickerPl
       first: keepInCanvas({ x: layout.canvasWidth, y: layout.canvasHeight }), limit: { x: 0, y: 0 }, size, takenCenters,
     });
   return { ...(staggered ?? first), scale };
+}
+
+// 돌리기 손잡이를 모서리 손잡이보다 얼마나 더 띄울지(화면 px). 캔버스 끝에 자리가 모자라면 잘리지 않게 스티커 쪽으로 당기고,
+// 스티커가 캔버스 끝에 붙어 있으면 스티커 가장자리 안쪽까지 당깁니다.
+export function getRotateHandleOffset({ sticker, layout, displayScale }: {
+  sticker: PlacedSticker & { flipX?: boolean };
+  layout: Pick<EditorLayout, "canvasWidth" | "canvasHeight">;
+  displayScale: number;
+}): number {
+  const radians = (sticker.rotation * Math.PI) / 180;
+  const side = sticker.flipX ? -1 : 1; // Konva는 좌우 뒤집기를 180도 돌린 것으로 보아 손잡이를 아래쪽에 붙입니다
+  const direction = { x: Math.sin(radians) * side, y: -Math.cos(radians) * side };
+  const center = getStickerCenter(sticker);
+  const halfHandle = HANDLE_HALF_SIZE * (Math.abs(direction.x) + Math.abs(direction.y));
+  const getRoom = (position: number, size: number, step: number) => (
+    Math.abs(step) < 1e-6 ? Infinity : ((step > 0 ? size - position : position) * displayScale - halfHandle) / Math.abs(step)
+  );
+  const room = Math.min(getRoom(center.x, layout.canvasWidth, direction.x), getRoom(center.y, layout.canvasHeight, direction.y));
+  const edge = (sticker.height * sticker.scaleY * displayScale) / 2 + HANDLE_GAP;
+  return clamp(room - edge, -HANDLE_REACH, ROTATE_HANDLE_OFFSET);
 }

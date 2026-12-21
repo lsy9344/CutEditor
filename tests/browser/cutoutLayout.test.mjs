@@ -118,3 +118,21 @@ for (const screen of SCREENS.slice(0, 3)) {
     });
   }
 }
+
+for (const screen of SCREENS.slice(0, 3)) {
+  test(`${screen.name}(${screen.width}×${screen.height}) 2컷 가로: 가운데 붙은 스티커의 손잡이 다섯 개가 모두 캔버스 안에 있다`, { skip }, async () => {
+    const page = await openAutoCenterResult(screen, "2컷 가로");
+    const { stageSize, handles } = await page.evaluate(() => {
+      const stage = window.Konva.stages.at(-1);
+      return {
+        stageSize: stage.size(),
+        handles: stage.find("._anchor").filter((anchor) => anchor.isVisible()).map((anchor) => ({ name: anchor.name().split(" ")[0], ...anchor.getClientRect() })),
+      };
+    });
+    assert.equal(handles.length, 5);
+    for (const { name, x, y, width, height } of handles) {
+      const isInside = x >= -0.01 && y >= -0.01 && x + width <= stageSize.width + 0.01 && y + height <= stageSize.height + 0.01;
+      assert.ok(isInside, `${name} 손잡이가 잘립니다: ${JSON.stringify({ x, y, width, height, stageSize })}`);
+    }
+  });
+}

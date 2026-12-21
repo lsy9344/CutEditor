@@ -80,6 +80,7 @@ test("스티커 손잡이는 모서리 4개와 돌리기만 두고 비율을 지
   assert.match(transformer, /enabledAnchors=\{\['top-left', 'top-right', 'bottom-left', 'bottom-right'\]\}/);
   assert.match(transformer, /keepRatio=\{true\}/);
   assert.match(transformer, /anchorSize=\{24\}/);
+  assert.match(transformer, /rotateAnchorOffset=\{getRotateHandleOffset\(\{ sticker, layout: selectedLayout, displayScale: zoom \}\)\}/); // 휴대폰의 납작한 캔버스에서도 돌리기 손잡이가 잘리지 않는다
   assert.match(transformer, /padding=\{12\}/); // 손잡이 절반. 안쪽 끝이 스티커 가장자리에 닿습니다.
   assert.doesNotMatch(transformer, /rotateEnabled=\{false\}/);
 });
