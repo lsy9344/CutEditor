@@ -158,8 +158,11 @@ test("잠금 중 끝난 Boothy 사진과 일반 스티커 두 개는 사진 다�
   assert.equal((source.match(/heldStickerRef\.current\.shift\(\)/g) ?? []).length, 1);
   assert.match(
     source,
-    /if \(heldImport\) \{\s*boothyReleasePendingRef\.current = true;[\s\S]*?handleImageUpload\(heldImport\.file, heldImport\.slotId\);/,
+    /if \(heldImport\) \{\s*boothyReleasePendingRef\.current = true;[\s\S]*?handleImageUpload\(heldImport\.file, heldImport\.slotId, \{ keepsSelection: selectedStickerId !== null \}\);/,
   );
+  // 잠금 중 도착한 사진을 넣어도 방금 만든 스티커의 선택(카드·안내)은 풀지 않습니다.
+  assert.match(source, /\.\.\.\(keepsSelection \? \{\} : \{ selection: imageId, selectedSlot: slotId \}\),/);
+  assert.match(source, /if \(keepsSelection\) return;\s*setSelectedTextId\(null\);\s*setSelectedStickerId\(null\);/);
   assert.match(
     source,
     /if \(boothyReleasePendingRef\.current\) \{[\s\S]*?boothyReleasePendingRef\.current = false;[\s\S]*?return;\s*\}\s*if \(cutoutBusyId \|\| shouldHoldStickerInsert\(\)\) return;/,

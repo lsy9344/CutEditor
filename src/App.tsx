@@ -1345,7 +1345,7 @@ function App() {
     setCanvasMode(outcome.nextCanvasMode);
   };
 
-  const handleImageUpload = useCallback((file: File, slotId: string) => {
+  const handleImageUpload = useCallback((file: File, slotId: string, { keepsSelection = false }: { keepsSelection?: boolean } = {}) => {
     trackUsage('photo_add', { file_type: getSafeImageFileType(file.type), file_size_mb: file.size / (1024 * 1024) });
     const imageId = `img-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
     const url = URL.createObjectURL(file);
@@ -1369,11 +1369,11 @@ function App() {
       return {
         ...prev,
         userImages: newUserImages,
-        selection: imageId,
-        selectedSlot: slotId,
+        ...(keepsSelection ? {} : { selection: imageId, selectedSlot: slotId }),
       };
     });
 
+    if (keepsSelection) return;
     setSelectedTextId(null);
     setSelectedStickerId(null);
   }, []);
@@ -1509,7 +1509,8 @@ function App() {
     heldBoothyImportRef.current = null;
     if (heldImport) {
       boothyReleasePendingRef.current = true; // 사진이 문서에 들어간 다음 렌더에서 보류 스티커를 붙임(N17)
-      handleImageUpload(heldImport.file, heldImport.slotId);
+      // 방금 만든(또는 다듬던) 스티커가 골라져 있으면 그 카드와 안내를 그대로 둡니다.
+      handleImageUpload(heldImport.file, heldImport.slotId, { keepsSelection: selectedStickerId !== null });
     }
   }, [cutoutBusyId]);
 
