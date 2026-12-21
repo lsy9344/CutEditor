@@ -339,13 +339,22 @@ test("작은 칸이라도 끌어 놓으면 처음 크기를 줄이지 않는다"
   assert.ok(Math.abs(placement.scale * 1000 - 96) < 1e-9);
 });
 
+// 많이 부르는 시험은 모듈을 한 번만 읽습니다.
+const loadCenteredPlace = async () => {
+  const { getStickerPlacement } = await loadModule();
+  return ({ layout, dimensions, displayScale, stickers = [] }) => toSticker(getStickerPlacement({
+    kind: "cutout", layout, dimensions, displayScale, stickers, selectedSlotId: null, photoSlotIds: [], isCanvasCentered: true,
+  }), dimensions);
+};
+
 const CUTOUT_SHAPES = [SQUARE, { width: 378, height: 567 }, { width: 800, height: 2000 }, { width: 1500, height: 500 }];
 
 test("내 사진 스티커는 어느 프레임, 어느 화면 배율에서든 캔버스 가운데에 붙는다", async () => {
+  const placeCentered = await loadCenteredPlace();
   for (const [name, layout] of Object.entries(FRAME_LAYOUTS)) {
     for (const displayScale of [undefined, 1.3, 0.5, 1 / 3]) {
       for (const dimensions of CUTOUT_SHAPES) {
-        const { x, y } = getCenter(toSticker(await place({ layout, kind: "cutout", dimensions, displayScale, isCanvasCentered: true }), dimensions));
+        const { x, y } = getCenter(placeCentered({ layout, dimensions, displayScale }));
         assert.ok(Math.abs(x - layout.canvasWidth / 2) < 0.001 && Math.abs(y - layout.canvasHeight / 2) < 0.001, `${name} ${displayScale} ${x},${y}`);
       }
     }
@@ -375,10 +384,12 @@ test("가운데에 이미 스티커가 있으면 겹치지 않는 가장 가까�
 });
 
 test("모든 프레임에서 내 사진 스티커를 12번 이어서 붙여도 서로 16px 이상 비켜 있고 캔버스 안에 있다", async () => {
+  const placeCentered = await loadCenteredPlace();
   for (const [name, layout] of Object.entries(FRAME_LAYOUTS)) {
     for (const displayScale of [undefined, 1.3, 0.5, 1 / 3]) {
       for (const dimensions of CUTOUT_SHAPES) {
-        const stickers = await placeRepeatedly(12, { layout, kind: "cutout", dimensions, displayScale, isCanvasCentered: true });
+        const stickers = [];
+        for (let index = 0; index < 12; index += 1) stickers.push(placeCentered({ layout, dimensions, displayScale, stickers }));
         stickers.forEach((sticker, index) => {
           assertInsideCanvas(sticker, layout);
           assert.ok(stickers.slice(0, index).every((other) => getLongerGap(sticker, other) >= 16 - 0.001), `${name} ${displayScale} ${dimensions.width}×${dimensions.height} ${index + 1}번째`);
