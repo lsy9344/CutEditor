@@ -730,7 +730,7 @@ const buildTextDemo = (assets) => {
   return { total, render, cursorRestFrame: keys[keys.length - 1][0], still: render(total - LOOP_FADE_FRAMES - 1, { cursor: false }) };
 };
 
-// ---- ④·⑤ 사진에 붙은 스티커(구석에 바로 나타남 → 끌어 옮김 → 모서리를 끌어 키움) ----
+// ---- ④·⑤ 사진에 붙은 스티커(누르면 바로 나타남 → 끌어 옮김 → 모서리를 끌어 키움) ----
 
 const HANDLE = 12; // 손잡이 한 변. 앱처럼 테두리를 손잡이 절반만큼 띄워 손잡이가 그림을 덮지 않습니다.
 const ROTATE_HANDLE_GAP = 20; // 테두리 윗변에서 돌리기 손잡이 가운데까지
@@ -755,18 +755,20 @@ const drawHandles = (image, topLeft, size) => {
   }
 };
 
-// appear 장에 사진 오른쪽 아래 구석에 고른 상태로 나타나고, endTopLeft로 끌려간 뒤 오른쪽 아래 모서리를 끌어 endHeight로 커집니다.
+// appear 장에 고른 상태로 나타나고(④ 스티커는 오른쪽 아래 구석, ⑤ 내 사진 스티커는 앱처럼 인화지 가운데), endTopLeft로 끌려간 뒤 오른쪽 아래 모서리를 끌어 endHeight로 커집니다.
 // pressPoint는 나타나기 전에 화살표가 누른 자리입니다. 화살표 경로의 뒷부분(keys)과 전체 장 수(total)도 여기서 정합니다.
-const createPlacedSticker = ({ sprite, appear, pressPoint, startHeight, endHeight, endTopLeft }) => {
+const createPlacedSticker = ({ sprite, appear, pressPoint, startHeight, endHeight, endTopLeft, isCentered = false }) => {
   const sizeOf = (height) => ({ width: (sprite.width * height) / sprite.height, height });
   const startSize = sizeOf(startHeight);
-  const corner = onPrint(PRINT.width - APPEAR_INSET - startSize.width, PRINT.height - APPEAR_INSET - startSize.height);
+  const appearTopLeft = isCentered
+    ? onPrint((PRINT.width - startSize.width) / 2, (PRINT.height - startSize.height) / 2)
+    : onPrint(PRINT.width - APPEAR_INSET - startSize.width, PRINT.height - APPEAR_INSET - startSize.height);
   const grab = appear + 14;
   const drop = grab + 9;
   const pull = drop + 8;
   const release = pull + 7;
   const boxAt = (frame) => ({
-    topLeft: lerpPoint(corner, endTopLeft, ease(progress(frame, grab, drop - grab))),
+    topLeft: lerpPoint(appearTopLeft, endTopLeft, ease(progress(frame, grab, drop - grab))),
     size: sizeOf(lerp(startHeight, endHeight, ease(progress(frame, pull, release - pull)))),
   });
   const centerAt = (frame) => {
@@ -882,6 +884,7 @@ const buildCutoutDemo = (assets) => {
   const placed = createPlacedSticker({
     sprite: familyLarge, appear, pressPoint: labelCenter, startHeight: FAMILY_START_HEIGHT, endHeight: FAMILY_END_HEIGHT,
     endTopLeft: onPrint((PRINT.width - familyLarge.width) / 2, 34), // 위쪽 여백
+    isCentered: true,
   });
   const keys = [[0, CURSOR_REST], [3, CURSOR_REST], [press - 1, labelCenter], ...placed.keys];
 
