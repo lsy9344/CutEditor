@@ -1,4 +1,4 @@
-/* global document, requestAnimationFrame -- 아래 화면 함수들은 브라우저 안에서 돕니다 */
+/* global document, requestAnimationFrame, window -- 아래 화면 함수들은 브라우저 안에서 돕니다 */
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -75,10 +75,10 @@ const clickButton = (name) => {
   return Boolean(button);
 };
 
-const openAutoCenterResult = async ({ width, height, isTouch }) => {
+const openAutoCenterResult = async ({ width, height, isTouch }, frameName = "4컷 세로 1") => {
   const { port } = server.httpServer.address();
   const page = await browser.openPage({ url: `http://127.0.0.1:${port}/`, width, height, isTouch });
-  for (const name of ["건너뛰기", "4컷", "4컷 세로 1", "사진 스티커"]) await page.waitFor(`[${name}]`, clickButton, name);
+  for (const name of ["건너뛰기", frameName.slice(0, 2), frameName, "사진 스티커"]) await page.waitFor(`[${name}]`, clickButton, name);
   await page.waitFor("사진 넣는 자리", (selector) => document.querySelector(selector) !== null, PANEL_PHOTO_INPUT);
   await page.setFile(PANEL_PHOTO_INPUT, PHOTO);
   await page.waitFor("[오리기]", clickButton, "1번째 사진으로");
@@ -95,4 +95,26 @@ for (const screen of SCREENS) {
       assert.ok(ratio !== null && ratio > 0.95, `[${label}]에서 눌리는 넓이가 ${ratio === null ? "없음" : `${Math.round(ratio * 100)}%`}입니다.`);
     }
   });
+}
+
+for (const screen of SCREENS.slice(0, 3)) {
+  for (const frameName of ["4컷 세로 1", "2컷 가로"]) {
+    test(`${screen.name}(${screen.width}×${screen.height}) ${frameName}: 눌러서 고르기 안내가 누를 사진을 덮지 않는다`, { skip }, async () => {
+      const page = await openAutoCenterResult(screen, frameName);
+      await page.waitFor("[눌러서 고르기]", clickButton, "눌러서 고르기");
+      const { guide, photo } = await page.waitFor("사진 위 안내", () => {
+        const guideElement = document.querySelector("p.tutorial-highlight");
+        const stage = window.Konva.stages.at(-1);
+        const pickTarget = stage.find("Rect").find((rect) => rect.eventListeners.pointerdown && rect.fill() === "transparent");
+        if (!guideElement || !pickTarget) return null;
+        const stageBox = stage.container().getBoundingClientRect();
+        const guideBox = guideElement.getBoundingClientRect();
+        return {
+          guide: { right: guideBox.right - stageBox.left, bottom: guideBox.bottom - stageBox.top },
+          photo: pickTarget.getClientRect(),
+        };
+      });
+      assert.ok(guide.bottom <= photo.y || guide.right <= photo.x, `안내(오른쪽 ${guide.right}, 아래 ${guide.bottom})가 사진(${JSON.stringify(photo)})을 덮습니다.`);
+    });
+  }
 }

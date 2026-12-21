@@ -37,7 +37,7 @@ import {
   createStickerTintFilter,
   getStickerTintMode,
 } from "./stickerTint";
-import { getAutoFitZoomChange, getEraseZoomView, getZoomToFit } from "./zoomSizing";
+import { getAutoFitZoomChange, getEraseZoomView, getPickZoomView, getZoomToFit, PICK_GUIDE_SIDE_SPACE } from "./zoomSizing";
 import { getReadableMarkColor } from "../utils/colorContrast";
 import { getStickerAssetCandidates } from "../utils/stickerAssetCandidates";
 import { findStickerSrc } from "../ui/stickerCatalog";
@@ -2046,7 +2046,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const zoomSlot = selectedLayout && zoomImage && !exportMode
     ? selectedLayout.slots.find((slot) => slot.id === zoomImage.slotId) ?? null
     : null;
-  const stageView = getEraseZoomView({ isErasing: zoomSlot !== null, stageWidth, stageHeight, zoom, slot: zoomSlot });
+  const pickView = isCutoutPickMode ? getPickZoomView({ stageWidth, stageHeight, zoom, slot: zoomSlot }) : null;
+  const stageView = pickView?.view ?? getEraseZoomView({ isErasing: zoomSlot !== null, stageWidth, stageHeight, zoom, slot: zoomSlot });
+  const isPickGuideSmall = stageWidth < 400; // 휴대폰 캔버스에서는 비워 둔 자리를 넘지 않게 줄입니다
 
   // 저장이 끝나면 App이 이 값을 한 묶음으로 Stage에 되돌립니다. Stage에 props가 적용된 같은 커밋에서 적습니다(보정표 D-13).
   useLayoutEffect(() => {
@@ -2965,10 +2967,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             {isCutoutPickMode && !exportMode && (
               <div
                 aria-hidden="true"
-                style={{ position: 'absolute', top: '12px', left: '12px', right: '12px', display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}
+                style={{ position: 'absolute', top: isPickGuideSmall ? '6px' : '12px', left: '6px', ...(pickView?.guideSide === 'left' ? { width: `${PICK_GUIDE_SIDE_SPACE - 14}px` } : { right: '6px' }), display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}
               >
-                {/* 낮은 가로 화면은 캔버스가 폭 160px쯤이라 사진을 덜 가리게 줄입니다 */}
-                <p className="tutorial-highlight" style={{ margin: 0, padding: stageWidth < 200 ? '4px 6px' : '8px 12px', fontSize: stageWidth < 200 ? '13px' : '16px', fontWeight: 800, lineHeight: 1.4, textAlign: 'center', wordBreak: 'keep-all' }}>
+                <p className="tutorial-highlight" style={{ margin: 0, padding: isPickGuideSmall ? '4px 6px' : '8px 12px', fontSize: isPickGuideSmall ? '13px' : '16px', fontWeight: 800, lineHeight: 1.3, textAlign: 'center', wordBreak: 'keep-all' }}>
                   {cutoutEdit.pick?.message}
                 </p>
               </div>

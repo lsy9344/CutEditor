@@ -88,11 +88,12 @@ test("가져오기가 실패하거나 취소되거나 캔버스의 칸에서 다
 
 test("눌러서 고르는 동안에는 할 일을 사진 위에 크게 띄우고, 그 안내가 누르기를 막지 않는다", () => {
   const source = readFileSync("src/canvas/CanvasStage.tsx", "utf8");
-  const overlay = source.slice(source.indexOf("</Stage>"), source.indexOf("</Stage>") + 900);
+  const overlay = source.slice(source.indexOf("</Stage>"), source.indexOf("</Stage>") + 1100);
 
   assert.match(overlay, /\{isCutoutPickMode && !exportMode && \(/);
   assert.match(overlay, /aria-hidden="true"/); // 화면 읽기 안내는 카드의 role="status"가 맡는다
   assert.match(overlay, /pointerEvents: 'none'/);
+  assert.match(source, /const stageView = pickView\?\.view \?\? getEraseZoomView\(/); // 사진은 안내가 차지하는 자리를 비우고 놓인다
   assert.match(overlay, /className="tutorial-highlight"[\s\S]*\{cutoutEdit\.pick\?\.message\}/);
 });
 

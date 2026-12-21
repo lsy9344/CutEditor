@@ -70,6 +70,7 @@ type GetEraseZoomViewArgs = {
   stageHeight: number;
   zoom: number;
   slot: EraseZoomSlot | null;
+  inset?: { top: number; left: number }; // 안내가 차지해 비워 둘 자리. 주면 칸이 거기 닿지 않게 줄이기도 합니다
 };
 
 export type StageView = { scale: number; x: number; y: number };
@@ -78,23 +79,38 @@ export const ERASE_ZOOM_MAX = 4;
 export const ERASE_ZOOM_MIN_GAIN = 1.25;
 
 // 지우기 모드에서 고른 칸을 Stage 상자 안에 꽉 차게 보이는 배율과 위치(설계 9.1). 단위: slot은 캔버스 좌표, 나머지는 화면 px
-export function getEraseZoomView({ isErasing, stageWidth, stageHeight, zoom, slot }: GetEraseZoomViewArgs): StageView {
+export function getEraseZoomView({ isErasing, stageWidth, stageHeight, zoom, slot, inset }: GetEraseZoomViewArgs): StageView {
   const fitView = { scale: zoom, x: 0, y: 0 };
   if (!isErasing || !slot) return fitView;
   const sizes = [stageWidth, stageHeight, zoom, slot.width, slot.height];
   if (sizes.some((size) => !Number.isFinite(size) || size <= 0)) return fitView;
   if (!Number.isFinite(slot.x) || !Number.isFinite(slot.y)) return fitView;
   const edgePadding = Math.min(16, Math.round(0.05 * Math.min(stageWidth, stageHeight)));
+  const topEdge = Math.max(edgePadding, inset?.top ?? 0);
+  const leftEdge = Math.max(edgePadding, inset?.left ?? 0);
   const gain = Math.min(
-    (stageWidth - 2 * edgePadding) / (slot.width * zoom),
-    (stageHeight - 2 * edgePadding) / (slot.height * zoom),
+    (stageWidth - leftEdge - edgePadding) / (slot.width * zoom),
+    (stageHeight - topEdge - edgePadding) / (slot.height * zoom),
     ERASE_ZOOM_MAX,
   );
-  if (!(gain >= ERASE_ZOOM_MIN_GAIN)) return fitView;
+  if (gain <= 0 || (!inset && gain < ERASE_ZOOM_MIN_GAIN)) return fitView;
   const scale = zoom * gain;
+  const centerX = Math.max(stageWidth / 2, leftEdge + (slot.width * scale) / 2);
+  const centerY = Math.max(stageHeight / 2, topEdge + (slot.height * scale) / 2);
   return {
     scale,
-    x: stageWidth / 2 - (slot.x + slot.width / 2) * scale,
-    y: stageHeight / 2 - (slot.y + slot.height / 2) * scale,
+    x: centerX - (slot.x + slot.width / 2) * scale,
+    y: centerY - (slot.y + slot.height / 2) * scale,
   };
+}
+
+export const PICK_GUIDE_TOP_SPACE = 60; // 눌러서 고르기 안내가 위에 놓일 때 차지하는 높이(px, 두 줄과 테두리 그림자까지)
+export const PICK_GUIDE_SIDE_SPACE = 118; // 왼쪽에 놓일 때 차지하는 폭
+const PICK_GUIDE_SIDE_MIN_GAIN = 1.25;
+
+// 눌러서 고를 사진이 안내에 가리지 않는 보기. 안내는 위에 두되, 가로 프레임의 납작한 캔버스처럼 왼쪽에 둘 때 사진이 훨씬 커지면 왼쪽에 둡니다.
+export function getPickZoomView(args: Omit<GetEraseZoomViewArgs, "isErasing" | "inset">): { view: StageView; guideSide: "top" | "left" } {
+  const topView = getEraseZoomView({ ...args, isErasing: true, inset: { top: PICK_GUIDE_TOP_SPACE, left: 0 } });
+  const leftView = getEraseZoomView({ ...args, isErasing: true, inset: { top: 0, left: PICK_GUIDE_SIDE_SPACE } });
+  return leftView.scale >= topView.scale * PICK_GUIDE_SIDE_MIN_GAIN ? { view: leftView, guideSide: "left" } : { view: topView, guideSide: "top" };
 }

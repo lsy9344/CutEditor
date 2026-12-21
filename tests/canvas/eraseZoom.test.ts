@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { getEraseZoomView } from "../../src/canvas/zoomSizing.ts";
+import { getEraseZoomView, getPickZoomView, PICK_GUIDE_SIDE_SPACE, PICK_GUIDE_TOP_SPACE } from "../../src/canvas/zoomSizing.ts";
 
 const TOLERANCE = 1e-6;
 const assertClose = (actual: number, expected: number, label: string) => {
@@ -65,4 +65,22 @@ test("크기나 위치가 유한하지 않거나 0 이하면 확대하지 않는
   assertView(getEraseZoomView({ ...BASE_ARGS, stageWidth: 0 }), FIT_VIEW, "Stage 폭 0");
   assertView(getEraseZoomView({ ...BASE_ARGS, slot: { ...BASE_ARGS.slot, width: -1 } }), FIT_VIEW, "칸 폭 음수");
   assertView(getEraseZoomView({ ...BASE_ARGS, slot: { ...BASE_ARGS.slot, x: Number.NaN } }), FIT_VIEW, "칸 x NaN");
+});
+
+test("눌러서 고를 때는 사진이 안내 아래에 놓이고, 캔버스를 꽉 채우던 칸도 줄여서 비운다", () => {
+  const slot = { x: 0, y: 0, width: 1200, height: 1800 };
+  const { view, guideSide } = getPickZoomView({ stageWidth: 240, stageHeight: 360, zoom: 0.2, slot });
+
+  assert.equal(guideSide, "top");
+  assertClose(view.y, PICK_GUIDE_TOP_SPACE, "칸 위쪽 화면 y");
+  assertClose(view.y + slot.height * view.scale, 348, "칸 아래쪽 화면 y");
+});
+
+test("가로 프레임의 납작한 캔버스에서는 안내를 왼쪽에 두어 사진을 크게 보인다", () => {
+  const slot = { x: 100, y: 100, width: 800, height: 1200 };
+  const { view, guideSide } = getPickZoomView({ stageWidth: 240, stageHeight: 160, zoom: 0.1, slot });
+
+  assert.equal(guideSide, "left");
+  assert.ok(view.x + slot.x * view.scale >= PICK_GUIDE_SIDE_SPACE - TOLERANCE);
+  assertClose(slot.height * view.scale, 144, "칸 화면 높이");
 });
