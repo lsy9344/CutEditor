@@ -1,0 +1,100 @@
+// 화면 배치(실제로 보이고 눌리는 자리)를 재는 시험용. 새 의존성 없이 설치된 Chromium을 DevTools 프로토콜로 엽니다.
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+
+const SYSTEM_BROWSERS = ["/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"];
+const PLAYWRIGHT_CACHE = join(homedir(), ".cache", "ms-playwright");
+const WAIT_LIMIT_MS = 15_000;
+
+// CHROME_PATH → 시스템 브라우저 → Playwright가 받아 둔 것(최신) 순서. 없으면 null이고, 시험은 이유를 남기고 건너뜁니다.
+export const findBrowser = () => {
+  const cached = existsSync(PLAYWRIGHT_CACHE)
+    ? readdirSync(PLAYWRIGHT_CACHE)
+      .filter((name) => name.startsWith("chromium_headless_shell-"))
+      .sort((a, b) => Number(b.split("-")[1]) - Number(a.split("-")[1]))
+      .map((name) => join(PLAYWRIGHT_CACHE, name, "chrome-headless-shell-linux64", "chrome-headless-shell"))
+    : [];
+  return [process.env.CHROME_PATH, ...SYSTEM_BROWSERS, ...cached].find((path) => path && existsSync(path)) ?? null;
+};
+
+export const launchBrowser = async (browserPath) => {
+  const profileDir = mkdtempSync(join(tmpdir(), "cuteditor-browser-"));
+  const child = spawn(browserPath, [
+    "--headless", "--no-sandbox", "--disable-gpu", "--no-first-run", "--remote-debugging-port=0", `--user-data-dir=${profileDir}`,
+    "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", // 분석 요청을 비롯해 밖으로 나가는 요청을 막습니다
+    "about:blank",
+  ], { stdio: ["ignore", "ignore", "pipe"] });
+  const exited = new Promise((resolve) => { child.once("exit", resolve); });
+  const endpoint = await new Promise((resolve, reject) => {
+    let log = "";
+    child.stderr.on("data", (chunk) => {
+      log += chunk;
+      const found = log.match(/DevTools listening on (ws:\S+)/);
+      if (found) resolve(found[1]);
+    });
+    child.once("error", reject);
+    child.once("exit", () => reject(new Error(`브라우저가 바로 꺼졌습니다: ${log.slice(-400)}`)));
+  });
+
+  const socket = new WebSocket(endpoint);
+  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+  let lastId = 0;
+  const pending = new Map();
+  socket.onmessage = ({ data }) => {
+    const { id, result, error } = JSON.parse(data);
+    const request = pending.get(id);
+    if (!request) return;
+    pending.delete(id);
+    if (error) request.reject(new Error(error.message));
+    else request.resolve(result);
+  };
+  const send = (method, params = {}, sessionId = undefined) => new Promise((resolve, reject) => {
+    lastId += 1;
+    pending.set(lastId, { resolve, reject });
+    socket.send(JSON.stringify({ id: lastId, method, params, sessionId }));
+  });
+
+  const openPage = async ({ url, width, height, isTouch }) => {
+    const { browserContextId } = await send("Target.createBrowserContext");
+    const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
+    const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+    const call = (method, params) => send(method, params, sessionId);
+    await call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: isTouch ? 2 : 1, mobile: isTouch });
+    await call("Emulation.setTouchEmulationEnabled", { enabled: isTouch });
+    await call("Page.navigate", { url });
+
+    const evaluate = async (pageFunction, ...args) => {
+      const { result, exceptionDetails } = await call("Runtime.evaluate", {
+        expression: `(${pageFunction})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true, userGesture: true,
+      });
+      if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+      return result.value;
+    };
+    // 참이 될 때까지 기다립니다.
+    const waitFor = async (label, pageFunction, ...args) => {
+      const deadline = Date.now() + WAIT_LIMIT_MS;
+      while (Date.now() < deadline) {
+        const value = await evaluate(pageFunction, ...args).catch(() => null); // 화면이 바뀌는 중이면 다시 봅니다
+        if (value) return value;
+        await new Promise((resolve) => { setTimeout(resolve, 50); });
+      }
+      throw new Error(`${width}×${height}에서 기다리다 멈춤: ${label}`);
+    };
+    const setFile = async (selector, filePath) => {
+      const { root } = await call("DOM.getDocument");
+      const { nodeId } = await call("DOM.querySelector", { nodeId: root.nodeId, selector });
+      await call("DOM.setFileInputFiles", { nodeId, files: [filePath] });
+    };
+    return { evaluate, waitFor, setFile };
+  };
+
+  const close = async () => {
+    socket.close();
+    child.kill();
+    await exited;
+    rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  };
+  return { openPage, close };
+};

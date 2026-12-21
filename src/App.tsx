@@ -983,7 +983,7 @@ function App() {
     if (!insertedStickerIdRef.current || insertedStickerIdRef.current !== selectedStickerId) return;
     insertedStickerIdRef.current = null;
     document.querySelector('[data-focus-return="sticker-edit"]')?.scrollIntoView({ block: 'nearest' });
-    document.querySelector('[data-center-cutout-notice]')?.scrollIntoView({ block: 'nearest' }); // 바로 아래 안내까지
+    document.querySelector('[data-center-cutout-pick]')?.scrollIntoView({ block: 'nearest' }); // 가운데 것을 오렸으면 안내 아래 [눌러서 고르기]까지
   }, [selectedStickerId]);
 
   // 키보드로 스티커를 붙이면 시트를 연 버튼이 아니라 붙은 스티커의 첫 편집 버튼([작게])으로 갑니다.

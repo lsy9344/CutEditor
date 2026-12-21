@@ -570,6 +570,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     ? getCutoutBrushScreenRadius(BRUSH_SCREEN_RADIUS[activeBrushSize], selectedSticker, zoom)
     : BRUSH_SCREEN_RADIUS[activeBrushSize];
   const isCutoutPickMode = photoEdit.toolMode === "pick-point" && cutoutEdit.pick !== null;
+  const isCenterSticker = isCenterTarget(selectedSticker?.cutout?.target);
   const cutoutSourcePhotoMissing = selectedSticker?.cutout ? !userImages.some((image) => image.id === selectedSticker.cutout?.sourceImageId) : false;
   // 칸 목록으로 골라 selection이 비어 있어도 사진 지우기 모드에서는 캔버스가 터치를 모두 받아야 획이 페이지 스크롤로 새지 않습니다.
   // 첫 고르기는 선택이 비어 있어도 칸 사진 누름이 스크롤로 새지 않게 합니다.
@@ -765,6 +766,13 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   useEffect(() => {
     cancelBrushStroke();
   }, [photoEdit.toolMode, selection, zoom, selectedLayout, isPhotoEraseMode, selectedImageSlotId, exportMode]);
+
+  // 안내가 제어판을 넓히지 않게 제어판 너비 안에서 줄바꿈합니다. 가운데 것을 오린 스티커에서는 바꾸는 버튼을 밀어내지 않게 그 아래에 둡니다.
+  const stickerMoveGuide = (
+    <p style={{ margin: 0, fontSize: '14px', color: 'var(--linear-secondary-300)', width: 0, minWidth: '100%', boxSizing: 'border-box' }}>
+      끌어서 옮기고, [작게]·[크게]로 크기를 바꿔요
+    </p>
+  );
 
   const renderBrushControls = (guideText: string, brushPair?: React.ReactNode) => (
     <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
@@ -3505,8 +3513,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   크게
                 </button>
               </div>
-              {/* 가운데 것을 오린 스티커: 원한 것이 아닐 수 있어 바꾸는 길을 크기 버튼 바로 아래에서 알립니다 */}
-              {isCenterTarget(selectedSticker.cutout?.target) && (
+              {/* 가운데 것을 오린 스티커: 원한 것이 아닐 수 있어, 크기 버튼 바로 아래에서 알리고 바꾸는 버튼을 잇습니다 */}
+              {isCenterSticker && (
                 <p
                   role="status"
                   data-center-cutout-notice
@@ -3516,10 +3524,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   {cutoutEdit.isCenterCutout ? CUTOUT_COPY.centerUsed : CUTOUT_COPY.centerCheck}
                 </p>
               )}
-              {/* 안내가 제어판을 넓히지 않게 제어판 너비 안에서 줄바꿈합니다 */}
-              <p style={{ margin: 0, fontSize: '14px', color: 'var(--linear-secondary-300)', width: 0, minWidth: '100%', boxSizing: 'border-box' }}>
-                끌어서 옮기고, [작게]·[크게]로 크기를 바꿔요
-              </p>
+              {!isCenterSticker && stickerMoveGuide}
 
               {selectedSticker.cutout && (() => {
                 const cutout = selectedSticker.cutout;
@@ -3536,6 +3541,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     <button
                       type="button"
                       className="linear-button linear-button--secondary"
+                      data-center-cutout-pick={isCenterSticker ? '' : undefined}
                       onClick={() => cutoutEdit.onPickStart(selectedSticker.id)}
                       disabled={isPickDisabled}
                       style={{ ...cutoutToolButtonStyle, opacity: isPickDisabled ? 0.5 : 1 }}
@@ -3575,6 +3581,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         </button>
                       </>
                     )}
+                    {isCenterSticker && stickerMoveGuide}
                     <button
                       type="button"
                       className={`linear-button ${outline ? 'linear-button--primary' : 'linear-button--secondary'}`}

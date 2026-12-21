@@ -108,8 +108,8 @@ test("오리는 동안 차오르는 막대와 그대로 기다리면 된다는 �
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.linear-progress \{\s*display: none;/);
 });
 
-test("자동으로 가운데 것을 오렸다는 안내도 붙은 직후 보이는 자리로 굴린다", () => {
+test("자동으로 가운데 것을 오렸으면 안내 아래 [눌러서 고르기]까지 붙은 직후 보이는 자리로 굴린다", () => {
   const source = readFileSync("src/App.tsx", "utf8");
-  assert.match(source, /document\.querySelector\('\[data-center-cutout-notice\]'\)\?\.scrollIntoView\(\{ block: 'nearest' \}\);/);
-  assert.match(readFileSync("src/canvas/CanvasStage.tsx", "utf8"), /data-center-cutout-notice/);
+  assert.match(source, /document\.querySelector\('\[data-center-cutout-pick\]'\)\?\.scrollIntoView\(\{ block: 'nearest' \}\);/);
+  assert.match(readFileSync("src/canvas/CanvasStage.tsx", "utf8"), /data-center-cutout-pick=\{isCenterSticker \? '' : undefined\}/);
 });
