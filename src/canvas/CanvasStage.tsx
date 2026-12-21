@@ -570,8 +570,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     ? getCutoutBrushScreenRadius(BRUSH_SCREEN_RADIUS[activeBrushSize], selectedSticker, zoom)
     : BRUSH_SCREEN_RADIUS[activeBrushSize];
   const isCutoutPickMode = photoEdit.toolMode === "pick-point" && cutoutEdit.pick !== null;
-  const isCenterSticker = isCenterTarget(selectedSticker?.cutout?.target);
   const cutoutSourcePhotoMissing = selectedSticker?.cutout ? !userImages.some((image) => image.id === selectedSticker.cutout?.sourceImageId) : false;
+  const isCutoutPickDisabled = isCutoutCacheMissing || cutoutSourcePhotoMissing;
+  // 바꾸라는 안내는 [눌러서 고르기]를 누를 수 있을 때만 보입니다. 못 누를 때는 그 이유만 보입니다.
+  const isCenterNoticeShown = isCenterTarget(selectedSticker?.cutout?.target) && !isCutoutPickDisabled;
   // 칸 목록으로 골라 selection이 비어 있어도 사진 지우기 모드에서는 캔버스가 터치를 모두 받아야 획이 페이지 스크롤로 새지 않습니다.
   // 첫 고르기는 선택이 비어 있어도 칸 사진 누름이 스크롤로 새지 않게 합니다.
   const isTouchManipulationActive = Boolean(selection) || isPhotoEraseMode || isCutoutPickMode;
@@ -3514,7 +3516,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 </button>
               </div>
               {/* 가운데 것을 오린 스티커: 원한 것이 아닐 수 있어, 크기 버튼 바로 아래에서 알리고 바꾸는 버튼을 잇습니다 */}
-              {isCenterSticker && (
+              {isCenterNoticeShown && (
                 <p
                   role="status"
                   data-center-cutout-notice
@@ -3524,13 +3526,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   {cutoutEdit.isCenterCutout ? CUTOUT_COPY.centerUsed : CUTOUT_COPY.centerCheck}
                 </p>
               )}
-              {!isCenterSticker && stickerMoveGuide}
+              {!isCenterNoticeShown && stickerMoveGuide}
 
               {selectedSticker.cutout && (() => {
                 const cutout = selectedSticker.cutout;
                 const cutoutToolButtonStyle = { ...PHOTO_PANEL_BUTTON_STYLE, opacity: isCutoutCacheMissing ? 0.5 : 1 };
                 const outline = cutout.outline;
-                const isPickDisabled = isCutoutCacheMissing || cutoutSourcePhotoMissing;
                 const pick = cutoutEdit.pick?.stickerId === selectedSticker.id ? cutoutEdit.pick : null;
 
                 return (
@@ -3541,10 +3542,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     <button
                       type="button"
                       className="linear-button linear-button--secondary"
-                      data-center-cutout-pick={isCenterSticker ? '' : undefined}
+                      data-center-cutout-pick={isCenterNoticeShown ? '' : undefined}
                       onClick={() => cutoutEdit.onPickStart(selectedSticker.id)}
-                      disabled={isPickDisabled}
-                      style={{ ...cutoutToolButtonStyle, opacity: isPickDisabled ? 0.5 : 1 }}
+                      disabled={isCutoutPickDisabled}
+                      style={{ ...cutoutToolButtonStyle, opacity: isCutoutPickDisabled ? 0.5 : 1 }}
                     >
                       {CUTOUT_COPY.pickOne}
                     </button>
@@ -3581,7 +3582,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         </button>
                       </>
                     )}
-                    {isCenterSticker && stickerMoveGuide}
+                    {isCenterNoticeShown && stickerMoveGuide}
                     <button
                       type="button"
                       className={`linear-button ${outline ? 'linear-button--primary' : 'linear-button--secondary'}`}

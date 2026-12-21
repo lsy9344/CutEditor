@@ -88,7 +88,7 @@ test("스티커 카드는 [자세히]를 열지 않아도 맨 위에 44px [작�
   const source = readFileSync("src/canvas/CanvasStage.tsx", "utf8");
   const card = source.slice(source.indexOf("{selectedSticker && ("));
   assert.match(source, /const stickerMoveGuide = \(\s*<p [^>]*>\s*끌어서 옮기고, \[작게\]·\[크게\]로 크기를 바꿔요/);
-  const guideIndex = card.indexOf("{!isCenterSticker && stickerMoveGuide}");
+  const guideIndex = card.indexOf("{!isCenterNoticeShown && stickerMoveGuide}");
   const smallerIndex = card.indexOf("scaleSelectedStickerBy(1 / STICKER_SCALE_FACTOR)");
   const largerIndex = card.indexOf("scaleSelectedStickerBy(STICKER_SCALE_FACTOR)");
   const cutoutToolsIndex = card.indexOf("{selectedSticker.cutout && (() => {");

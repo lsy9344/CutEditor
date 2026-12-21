@@ -261,12 +261,16 @@ test("자동으로 가운데 것을 오렸으면 그 스티커 카드에 알리�
   assert.match(source, /isCenterCutout: selectedStickerId !== null && selectedStickerId === centerCutoutId/);
   const canvasSource = readFileSync("src/canvas/CanvasStage.tsx", "utf8");
   const sizeButtons = canvasSource.indexOf('aria-label="스티커 크기"');
-  const notice = canvasSource.indexOf("{isCenterSticker && (");
+  const notice = canvasSource.indexOf("{isCenterNoticeShown && (");
   const pickButton = canvasSource.indexOf("cutoutEdit.onPickStart(selectedSticker.id)");
-  const moveGuide = canvasSource.indexOf("{isCenterSticker && stickerMoveGuide}");
+  const moveGuide = canvasSource.indexOf("{isCenterNoticeShown && stickerMoveGuide}");
   // 못 찾아 바꾼 것은 눈에 띄게, 손님이 '반려동물·물건'을 고른 것은 조용히 바꾸는 길만 알립니다.
   assert.match(canvasSource, /cutoutEdit\.isCenterCutout \? CUTOUT_COPY\.centerUsed : CUTOUT_COPY\.centerCheck/);
   assert.ok(sizeButtons >= 0 && notice > sizeButtons && pickButton > notice, "알림은 크기 버튼과 [눌러서 고르기] 사이에 있어야 합니다.");
+  // 원본 사진이 없거나 다시 만들어야 하면 버튼이 꺼지므로, 그 버튼을 가리키는 안내도 숨깁니다.
+  assert.match(canvasSource, /const isCutoutPickDisabled = isCutoutCacheMissing \|\| cutoutSourcePhotoMissing;/);
+  assert.match(canvasSource, /const isCenterNoticeShown = isCenterTarget\(selectedSticker\?\.cutout\?\.target\) && !isCutoutPickDisabled;/);
+  assert.match(canvasSource, /onPickStart\(selectedSticker\.id\)\}\s*disabled=\{isCutoutPickDisabled\}/);
   assert.ok(moveGuide > pickButton, "옮기기 안내는 바꾸는 버튼을 밀어내지 않게 그 아래에 있어야 합니다.");
 });
 
