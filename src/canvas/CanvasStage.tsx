@@ -2957,7 +2957,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 aria-hidden="true"
                 style={{ position: 'absolute', top: '12px', left: '12px', right: '12px', display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}
               >
-                <p className="tutorial-highlight" style={{ margin: 0, padding: '8px 12px', fontSize: '16px', fontWeight: 800, lineHeight: 1.4, textAlign: 'center', wordBreak: 'keep-all' }}>
+                {/* 낮은 가로 화면은 캔버스가 폭 160px쯤이라 사진을 덜 가리게 줄입니다 */}
+                <p className="tutorial-highlight" style={{ margin: 0, padding: stageWidth < 200 ? '4px 6px' : '8px 12px', fontSize: stageWidth < 200 ? '13px' : '16px', fontWeight: 800, lineHeight: 1.4, textAlign: 'center', wordBreak: 'keep-all' }}>
                   {cutoutEdit.pick?.message}
                 </p>
               </div>
@@ -3504,15 +3505,15 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   크게
                 </button>
               </div>
-              {/* 자동으로 가운데 것을 오린 스티커: 원한 것이 아닐 수 있어 바꾸는 길을 크기 버튼 바로 아래에서 알립니다 */}
-              {cutoutEdit.isCenterCutout && isCenterTarget(selectedSticker.cutout?.target) && (
+              {/* 가운데 것을 오린 스티커: 원한 것이 아닐 수 있어 바꾸는 길을 크기 버튼 바로 아래에서 알립니다 */}
+              {isCenterTarget(selectedSticker.cutout?.target) && (
                 <p
                   role="status"
                   data-center-cutout-notice
-                  className="linear-status--warning"
-                  style={{ margin: 0, padding: '8px', fontSize: '14px', width: 0, minWidth: '100%', boxSizing: 'border-box' }}
+                  className={cutoutEdit.isCenterCutout ? 'linear-status--warning' : undefined}
+                  style={{ margin: 0, padding: cutoutEdit.isCenterCutout ? '8px' : 0, fontSize: '14px', width: 0, minWidth: '100%', boxSizing: 'border-box' }}
                 >
-                  {CUTOUT_COPY.centerUsed}
+                  {cutoutEdit.isCenterCutout ? CUTOUT_COPY.centerUsed : CUTOUT_COPY.centerCheck}
                 </p>
               )}
               {/* 안내가 제어판을 넓히지 않게 제어판 너비 안에서 줄바꿈합니다 */}
