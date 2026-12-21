@@ -1,4 +1,5 @@
 import { CUTOUT_COPY } from "./cutoutCopy.ts";
+import { getCutoutTargetKey } from "./cutoutTypes.ts";
 import type { CutoutChanges, CutoutSource, CutoutSubject, CutoutTarget } from "./cutoutTypes.ts";
 
 export type CutoutPickButton = "pick" | "everyone";
@@ -14,6 +15,17 @@ export function getCutoutSubject(source: Pick<CutoutSource, "subject">): CutoutS
 export function getStartTarget(subject: CutoutSubject): CutoutTarget {
   if (subject === "thing") return { kind: "point", x: 0.5, y: 0.5 };
   return { kind: "everyone" };
+}
+
+// [오리기] 한 번에 차례로 해 볼 방법입니다. 사람을 못 찾으면 손님에게 묻지 않고 사진 가운데 것을 한 번 더 오립니다(설계 2).
+// 그 스티커는 사람이 아니므로 반려동물·물건으로 다룹니다.
+export function getCreateAttempts(subject: CutoutSubject): { subject: CutoutSubject; target: CutoutTarget }[] {
+  const center = { subject: "thing" as const, target: getStartTarget("thing") };
+  return subject === "thing" ? [center] : [{ subject, target: getStartTarget(subject) }, center];
+}
+
+export function isCenterTarget(target: CutoutTarget | undefined): boolean {
+  return target !== undefined && getCutoutTargetKey(target) === getCutoutTargetKey(getStartTarget("thing"));
 }
 
 // '처음부터 다시'의 변경입니다. 종류는 바꾸지 않으므로 결과에 넣지 않습니다(설계 4.5 끝).

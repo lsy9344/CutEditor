@@ -27,3 +27,8 @@ test("내 사진 스티커 패널은 무엇을 오릴지, 그다음 사진을 �
   assert.equal(CUTOUT_COPY.noPhoto, "사진을 넣으면 스티커로 만들 수 있어요");
   assert.equal(CUTOUT_COPY.addPhoto, "사진 넣기");
 });
+
+test("자동으로 가운데 것을 오렸다는 안내는 무엇을 했는지와 바꾸는 버튼 이름을 함께 알린다", () => {
+  assert.match(CUTOUT_COPY.centerUsed, /사람을 찾지 못해 사진 가운데 것을 오렸어요/);
+  assert.ok(CUTOUT_COPY.centerUsed.includes(`[${CUTOUT_COPY.pickOne}]`));
+});

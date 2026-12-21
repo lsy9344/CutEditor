@@ -16,6 +16,7 @@ export const CUTOUT_COPY = {
   preparing: "처음 한 번만 준비해요…",
   creating: "내 사진 스티커 만드는 중…",
   notFound: "스티커로 만들 것을 사진에서 눌러 주세요",
+  centerUsed: "사람을 찾지 못해 사진 가운데 것을 오렸어요. 다른 것을 원하면 [눌러서 고르기]를 눌러요",
   pickMissed: "여기서는 찾지 못했어요. 다른 곳을 눌러 보세요",
   editKept: "스티커로 남는 것이 없어 지금 스티커를 그대로 두었어요",
   loadFailed: "내 사진 스티커를 준비하지 못했어요. 잠시 후 다시 눌러 주세요.",

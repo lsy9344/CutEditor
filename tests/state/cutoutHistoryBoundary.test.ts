@@ -214,7 +214,8 @@ test("만들기와 다시 만들기는 결과·사람 없음·예외를 반영�
       /\} catch \{\s*(?:\/\/[^\n]*\n\s*)*if \(await isCancelledAfterPendingInput\(isCancelled\)\) return;\s*showCutoutMessage\(/,
     );
   }
-  assert.match(getCutoutCreateBody(), /if \(result\.kind === "not-found"\) \{\s*enterCutoutFirstPick\(/);
+  // 만들기는 남은 방법(사진 가운데)을 먼저 해 보고, 그래도 없을 때만 직접 고르게 한다.
+  assert.match(getCutoutCreateBody(), /if \(result\.kind === "not-found"\) \{\s*if \(attemptIndex < createAttempts\.length - 1\) continue;[^\n]*\n\s*enterCutoutFirstPick\(/);
   for (const body of [getCutoutRegenerateBody(), getCutoutFirstPickBody()]) {
     assert.match(body, /if \(result\.kind === "not-found"\) \{\s*showCutoutMessage\(/);
   }
@@ -244,6 +245,22 @@ test("누르고 있는 동안 끝난 누끼도 성공 경로 한 곳에서 캐�
   assert.ok(confidenceIndex > workingCanvasIndex, "confidence 등록은 작업 캔버스 등록 뒤여야 합니다.");
   assert.ok(loadingIndex > confidenceIndex, "저장 막기는 캐시 등록 뒤 같은 배치여야 합니다.");
   assert.ok(mobilePanelIndex > loadingIndex, "모바일 시트 닫기는 같은 성공 경로의 마지막 배치에 있어야 합니다.");
+});
+
+test("자동으로 가운데 것을 오렸으면 그 스티커 카드에 알리고, 대상을 바꾸면 알림이 사라진다", () => {
+  const body = getCutoutCreateBody();
+  assert.match(body, /for \(const \[attemptIndex, \{ subject: stickerSubject, target \}\] of createAttempts\.entries\(\)\) \{/);
+  assert.match(body, /cutout: \{ sourceImageId: imageId, subject: stickerSubject, target,/);
+  assert.match(body, /setCenterCutoutId\(attemptIndex > 0 \? newSticker\.id : null\);/);
+  assert.match(body, /trackUsage\('cutout_done', \{ attempt: 'create', subject_kind: subject, found_by: attemptIndex > 0 \? 'center' : 'start',/);
+
+  const source = readFileSync("src/App.tsx", "utf8");
+  assert.match(source, /isCenterCutout: selectedStickerId !== null && selectedStickerId === centerCutoutId/);
+  const canvasSource = readFileSync("src/canvas/CanvasStage.tsx", "utf8");
+  const sizeButtons = canvasSource.indexOf('aria-label="스티커 크기"');
+  const notice = canvasSource.indexOf("{cutoutEdit.isCenterCutout && isCenterTarget(selectedSticker.cutout?.target) && (");
+  const pickButton = canvasSource.indexOf("cutoutEdit.onPickStart(selectedSticker.id)");
+  assert.ok(sizeButtons >= 0 && notice > sizeButtons && pickButton > notice, "알림은 크기 버튼과 [눌러서 고르기] 사이에 있어야 합니다.");
 });
 
 test("모델 준비 표시는 추론이 필요한 작업에서만 켜고 취소가 끈다", () => {

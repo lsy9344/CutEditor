@@ -86,7 +86,7 @@ import { keepStickerCenter } from './photo/cutoutGeometry'
 import { CUTOUT_COPY } from './photo/cutoutCopy'
 import type { CutoutChanges, CutoutImagesState, CutoutSubject } from './photo/cutoutTypes'
 import type { CutoutAttempt } from './photo/cutoutCreate'
-import { getCutoutNotFoundMessage, getCutoutSubject, getPickChanges, getStartTarget } from './photo/cutoutCreate'
+import { getCreateAttempts, getCutoutNotFoundMessage, getCutoutSubject, getPickChanges } from './photo/cutoutCreate'
 import { getPhotoEditSections, PHOTO_EDIT_FEATURES } from './photo/photoEditFeatures'
 import type { EditorMenu } from './ui/editorMenu'
 import { getMenuAfterSelect, getSelectedMenu } from './ui/editorMenu'
@@ -572,6 +572,7 @@ function App() {
   const trackedObjectUrlsRef = useRef(new Set<string>());
   const [cutoutBusyId, setCutoutBusyId] = useState<string | null>(null);
   const [cutoutError, setCutoutError] = useState<{ targetId: string; message: string } | null>(null);
+  const [centerCutoutId, setCenterCutoutId] = useState<string | null>(null); // 사람을 못 찾아 자동으로 사진 가운데 것을 오린 마지막 스티커
   const [cutoutPreparing, setCutoutPreparing] = useState(false);
   const [cutoutSubject, setCutoutSubject] = useState<CutoutSubject>("person"); // 새로고침이면 기본값(설계 Q12)
   const [cutoutPick, setCutoutPick] = useState<CutoutPickSession | null>(null); // 첫 고르기(stickerId null)·다시 고르기 세션
@@ -2019,7 +2020,7 @@ function App() {
     setCanvasMode('editor'); // 프레임 고르기 화면에서 오려도 붙는 것과 직접 고르기가 보이게 돌아감
     trackUsage('cutout_start', { subject_kind: subject });
     const cutoutStartedAt = performance.now();
-    const target = getStartTarget(subject);
+    const createAttempts = getCreateAttempts(subject); // 사람을 못 찾으면 사진 가운데 것까지 차례로 해 봄
     cutoutRunRef.current += 1;
     const runId = cutoutRunRef.current;
     const isCancelled = () => cutoutRunRef.current !== runId;
@@ -2027,42 +2028,50 @@ function App() {
     setCutoutBusyId(imageId);
     setCutoutError(null);
     try {
-      if (!(await waitForSegmenter(target.kind === "everyone" ? "everyone" : "point", setCutoutPreparing, isCancelled))) return;
-      await waitForPaint();
-      if (isCancelled()) return;
-      const source = await loadImageElement(image.url);
-      if (isCancelled()) return; // 원본 디코드를 기다리는 동안 취소
-      const workingCanvas = createCutoutWorkingCanvas(source, image.edits);
-      const confidence = target.kind === "point"
-        ? await segmentAtPoint(workingCanvas, { x: target.x, y: target.y }, isCancelled)
-        : await segmentEveryone(workingCanvas, isCancelled); // 모델을 기다린 뒤 segment() 바로 앞에서도 확인
-      if (!confidence || isCancelled()) return; // 취소됐으면 렌더를 시작하지 않음
-      const result = await renderCutoutSticker(workingCanvas, confidence, { outline: true, eraseStrokes: [] });
-      if (result.kind === "ok") pendingUrl = result.url; // 만들자마자 소유권을 잡음
-      // 동기 계산 직후에는 계산 중에 누른 취소 입력이 아직 처리되지 않았을 수 있다.
-      // 프레임 경계를 지나 대기 입력을 처리한 뒤 작업 번호를 다시 본다.
-      if (await isCancelledAfterPendingInput(isCancelled)) return;
-      if (result.kind === "not-found") {
-        enterCutoutFirstPick(imageId, subject, workingCanvas); // 칸 사진을 눌러 고르게 함
+      let workingCanvas: HTMLCanvasElement | null = null;
+      for (const [attemptIndex, { subject: stickerSubject, target }] of createAttempts.entries()) {
+        if (!(await waitForSegmenter(target.kind, setCutoutPreparing, isCancelled))) return;
+        await waitForPaint();
+        if (isCancelled()) return;
+        if (!workingCanvas) {
+          const source = await loadImageElement(image.url);
+          if (isCancelled()) return; // 원본 디코드를 기다리는 동안 취소
+          workingCanvas = createCutoutWorkingCanvas(source, image.edits);
+        }
+        const confidence = target.kind === "point"
+          ? await segmentAtPoint(workingCanvas, { x: target.x, y: target.y }, isCancelled)
+          : await segmentEveryone(workingCanvas, isCancelled); // 모델을 기다린 뒤 segment() 바로 앞에서도 확인
+        if (!confidence || isCancelled()) return; // 취소됐으면 렌더를 시작하지 않음
+        const result = await renderCutoutSticker(workingCanvas, confidence, { outline: true, eraseStrokes: [] });
+        if (result.kind === "ok") pendingUrl = result.url; // 만들자마자 소유권을 잡음
+        // 동기 계산 직후에는 계산 중에 누른 취소 입력이 아직 처리되지 않았을 수 있다.
+        // 프레임 경계를 지나 대기 입력을 처리한 뒤 작업 번호를 다시 본다.
+        if (await isCancelledAfterPendingInput(isCancelled)) return;
+        if (result.kind === "not-found") {
+          if (attemptIndex < createAttempts.length - 1) continue; // 손님에게 묻기 전에 다음 방법을 해 봄
+          enterCutoutFirstPick(imageId, subject, workingCanvas); // 칸 사진을 눌러 고르게 함
+          return;
+        }
+        await loadImageElement(result.url); // 붙이기 전에 PNG를 디코드
+        if (await isCancelledAfterPendingInput(isCancelled)) return;
+        // 여기부터 finally까지 await가 없습니다. 기록 경계·붙이기·캐시 등록·잠금 해제가 한 배치입니다.
+        const newSticker = placeSticker({
+          ...createSticker(result.url, { width: result.width, height: result.height }),
+          cutout: { sourceImageId: imageId, subject: stickerSubject, target, outline: true, eraseStrokes: [], crop: result.crop, workingSize: result.workingSize },
+        }, currentDocumentRef.current.stickers);
+        // 붙이기 직전에 기록 경계를 닫음. 앞의 변경과 묶이지 않고 누끼만 한 단계가 됨
+        flushHistory();
+        setStickers((previous) => [...previous, newSticker]);
+        trackUsage('cutout_done', { attempt: 'create', subject_kind: subject, found_by: attemptIndex > 0 ? 'center' : 'start', duration_ms: performance.now() - cutoutStartedAt });
+        pendingUrl = null; // 문서로 넘김. 이제 'URL 해제' effect가 맡음
+        selectInsertedSticker(newSticker.id);
+        setCutoutWorkingCanvas(newSticker.id, workingCanvas);
+        rememberCutoutConfidence(newSticker.id, target, confidence);
+        setCutoutImagesState({ kind: "loading" }); // 캔버스가 새 PNG를 올릴 때까지 저장을 막음
+        setCenterCutoutId(attemptIndex > 0 ? newSticker.id : null); // 자동으로 가운데 것을 오렸으면 카드에 알림
+        setMobilePanel(null); // 모바일 시트를 닫아 붙은 결과를 바로 보여 줌
         return;
       }
-      await loadImageElement(result.url); // 붙이기 전에 PNG를 디코드
-      if (await isCancelledAfterPendingInput(isCancelled)) return;
-      // 여기부터 finally까지 await가 없습니다. 기록 경계·붙이기·캐시 등록·잠금 해제가 한 배치입니다.
-      const newSticker = placeSticker({
-        ...createSticker(result.url, { width: result.width, height: result.height }),
-        cutout: { sourceImageId: imageId, subject, target, outline: true, eraseStrokes: [], crop: result.crop, workingSize: result.workingSize },
-      }, currentDocumentRef.current.stickers);
-      // 붙이기 직전에 기록 경계를 닫음. 앞의 변경과 묶이지 않고 누끼만 한 단계가 됨
-      flushHistory();
-      setStickers((previous) => [...previous, newSticker]);
-      trackUsage('cutout_done', { attempt: 'create', subject_kind: subject, duration_ms: performance.now() - cutoutStartedAt });
-      pendingUrl = null; // 문서로 넘김. 이제 'URL 해제' effect가 맡음
-      selectInsertedSticker(newSticker.id);
-      setCutoutWorkingCanvas(newSticker.id, workingCanvas);
-      rememberCutoutConfidence(newSticker.id, target, confidence);
-      setCutoutImagesState({ kind: "loading" }); // 캔버스가 새 PNG를 올릴 때까지 저장을 막음
-      setMobilePanel(null); // 모바일 시트를 닫아 붙은 결과를 바로 보여 줌
     } catch {
       // 동기 추론 실패로 곧바로 catch에 들어온 경우에도 같은 경계를 둔다.
       if (await isCancelledAfterPendingInput(isCancelled)) return;
@@ -2981,6 +2990,7 @@ function App() {
       exportMode={exportMode}
       isEditLocked={cutoutBusyId !== null}
       cutoutEdit={{
+        isCenterCutout: selectedStickerId !== null && selectedStickerId === centerCutoutId,
         errorMessage: cutoutError && cutoutError.targetId === editorState.selection ? cutoutError.message : null,
         onRegenerate: (stickerId: string, changes: CutoutChanges) => { void handleCutoutRegenerate(stickerId, changes); },
         pick: photoToolMode === "pick-point" && cutoutPick ? { sourceImageId: cutoutPick.sourceImageId, stickerId: cutoutPick.stickerId, message: cutoutPick.message } : null,

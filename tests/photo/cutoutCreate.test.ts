@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import { CUTOUT_COPY } from "../../src/photo/cutoutCopy.ts";
 import {
+  getCreateAttempts,
   getCutoutNextStep,
   getCutoutNotFoundMessage,
   getCutoutPickButtons,
@@ -36,6 +37,16 @@ test("종류가 없으면 사람으로 읽는다", () => {
 test("시작 대상은 사람이면 모두, 반려동물·물건이면 사진 가운데 점이다", () => {
   assert.deepEqual(getStartTarget("person"), { kind: "everyone" });
   assert.deepEqual(getStartTarget("thing"), { kind: "point", x: 0.5, y: 0.5 });
+});
+
+test("사람을 못 찾으면 사진 가운데 것을 반려동물·물건으로 한 번 더 오리고, 반려동물·물건은 한 번만 오린다", () => {
+  const center = { subject: "thing", target: { kind: "point", x: 0.5, y: 0.5 } };
+  assert.deepEqual(getCreateAttempts("person"), [{ subject: "person", target: { kind: "everyone" } }, center]);
+  assert.deepEqual(getCreateAttempts("thing"), [center]);
+
+  // 사람이 없는 사진이라 '처음부터 다시'도 가운데 것이고, 쓸모없는 [사람 모두]는 보이지 않는다.
+  assert.deepEqual(getRestartChanges({ subject: "thing" }).target, center.target);
+  assert.deepEqual(getCutoutPickButtons({ subject: "thing", target: { kind: "point", x: 0.5, y: 0.5 } }), ["pick"]);
 });
 
 test("처음부터 다시는 종류의 시작 대상으로 테두리를 켜고 획을 비운다", () => {

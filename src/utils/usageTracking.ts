@@ -52,8 +52,8 @@ export const USAGE_EVENT_NAMES = [
   "sticker_edit", // fields, is_cutout
   "sticker_delete", // is_cutout
   "cutout_start", // subject_kind
-  "cutout_done", // duration_ms, attempt
-  "cutout_not_found", // 사람을 못 찾아 직접 고르기로 넘어갔다
+  "cutout_done", // duration_ms, attempt, found_by(start: 처음 방법, center: 사람을 못 찾아 자동으로 사진 가운데)
+  "cutout_not_found", // 사진 가운데에서도 못 찾아 직접 고르기로 넘어갔다
   "cutout_failed", // attempt
   "cutout_cancel", // 만드는 중 취소
   "cutout_pick_cancel", // 직접 고르기 취소·Esc(attempt)

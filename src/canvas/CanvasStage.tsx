@@ -50,7 +50,7 @@ import { hasCutoutWorkingCanvas, peekCutoutWorkingCanvas } from "../photo/cutout
 import { CUTOUT_COPY } from "../photo/cutoutCopy";
 import { canvasPointToPhotoUv, getCutoutBrushScreenRadius, getRestoreClip, stickerStrokeToSourceStroke } from "../photo/cutoutGeometry";
 import type { PhotoPlacement, StickerFrame } from "../photo/cutoutGeometry";
-import { getCutoutPickButtons, getRestartChanges } from "../photo/cutoutCreate";
+import { getCutoutPickButtons, getRestartChanges, isCenterTarget } from "../photo/cutoutCreate";
 import {
   applyPresetToEdits,
   isDefaultPhotoEdits,
@@ -122,6 +122,7 @@ export type CanvasPhotoEditProps = {
 export type CanvasCutoutPick = { sourceImageId: string; stickerId: string | null; message: string };
 
 export type CanvasCutoutEditProps = {
+  isCenterCutout: boolean; // 고른 스티커가 사람을 못 찾아 자동으로 사진 가운데 것을 오린 것인지
   errorMessage: string | null;
   onRegenerate: (stickerId: string, changes: CutoutChanges) => void;
   onSave: ((stickerId: string, opener: HTMLElement) => void) | null;
@@ -3492,6 +3493,16 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   크게
                 </button>
               </div>
+              {/* 자동으로 가운데 것을 오린 스티커: 원한 것이 아닐 수 있어 바꾸는 길을 크기 버튼 바로 아래에서 알립니다 */}
+              {cutoutEdit.isCenterCutout && isCenterTarget(selectedSticker.cutout?.target) && (
+                <p
+                  role="status"
+                  className="linear-status--warning"
+                  style={{ margin: 0, padding: '8px', fontSize: '14px', width: 0, minWidth: '100%', boxSizing: 'border-box' }}
+                >
+                  {CUTOUT_COPY.centerUsed}
+                </p>
+              )}
               {/* 안내가 제어판을 넓히지 않게 제어판 너비 안에서 줄바꿈합니다 */}
               <p style={{ margin: 0, fontSize: '14px', color: 'var(--linear-secondary-300)', width: 0, minWidth: '100%', boxSizing: 'border-box' }}>
                 끌어서 옮기고, [작게]·[크게]로 크기를 바꿔요
