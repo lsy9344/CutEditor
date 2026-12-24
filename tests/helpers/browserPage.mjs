@@ -87,7 +87,11 @@ export const launchBrowser = async (browserPath) => {
       const { nodeId } = await call("DOM.querySelector", { nodeId: root.nodeId, selector });
       await call("DOM.setFileInputFiles", { nodeId, files: [filePath] });
     };
-    return { evaluate, waitFor, setFile };
+    // 진짜 마우스 입력(브라우저가 pointer·mouse 이벤트를 함께 만듭니다). type: mouseMoved, mousePressed, mouseReleased
+    const mouse = (type, x, y, isButtonDown = false) => call("Input.dispatchMouseEvent", {
+      type, x, y, button: type === "mouseMoved" ? "none" : "left", buttons: isButtonDown ? 1 : 0, clickCount: type === "mouseMoved" ? 0 : 1,
+    });
+    return { evaluate, waitFor, setFile, mouse };
   };
 
   const close = async () => {

@@ -38,6 +38,7 @@ import {
   getStickerTintMode,
 } from "./stickerTint";
 import { getAutoFitZoomChange, getEraseZoomView, getPickZoomView, getZoomToFit, PICK_GUIDE_SIDE_SPACE } from "./zoomSizing";
+import { getFreedPointerIds } from "./pointerCapture";
 import { getReadableMarkColor } from "../utils/colorContrast";
 import { getStickerAssetCandidates } from "../utils/stickerAssetCandidates";
 import { findStickerSrc } from "../ui/stickerCatalog";
@@ -851,6 +852,24 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     if (stageContainer) {
       stageContainer.style.cursor = cursor;
     }
+  }, []);
+
+  // 캔버스 밖에서 손을 떼면 Konva에 남는 포인터 묶임을 풉니다. 남겨 두면 사라진 손잡이로 이벤트가 가서 오류가 납니다.
+  // 떼는 이벤트는 Konva가 먼저 처리한 뒤에, 이동 이벤트는 Konva보다 먼저(capture) 봅니다.
+  useEffect(() => {
+    const releaseFreedCaptures = (event: PointerEvent | MouseEvent | TouchEvent) => {
+      const stage = stageRef.current;
+      if (!stage) return;
+      getFreedPointerIds(event).forEach((pointerId) => stage.releaseCapture(pointerId));
+    };
+    const releaseEvents = ["pointerup", "pointercancel", "mouseup", "touchend", "touchcancel"] as const;
+    const moveEvents = ["pointermove", "mousemove"] as const;
+    releaseEvents.forEach((eventType) => window.addEventListener(eventType, releaseFreedCaptures));
+    moveEvents.forEach((eventType) => window.addEventListener(eventType, releaseFreedCaptures, true));
+    return () => {
+      releaseEvents.forEach((eventType) => window.removeEventListener(eventType, releaseFreedCaptures));
+      moveEvents.forEach((eventType) => window.removeEventListener(eventType, releaseFreedCaptures, true));
+    };
   }, []);
 
   // 지우기 모드에 키보드로 들어가고 나올 때, 다음 그리기 뒤 한 번만 포커스를 옮깁니다(설계 8.3, src/ui/EditorPanel.tsx 201-208 본보기).
