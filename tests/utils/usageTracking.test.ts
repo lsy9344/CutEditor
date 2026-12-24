@@ -68,6 +68,9 @@ test("Vercel 경로는 모두 GA 이벤트에서 나온다(경로 이름은 그�
   assert.equal(getVercelUsagePath("layout_select", { layout_kind: "calendar" }), "/f/calendar");
   assert.equal(getVercelUsagePath("layout_select", { layout_kind: "frame" }), "/f/frames");
   assert.equal(getVercelUsagePath("cutout_regenerate", {}), null); // 다듬기는 Vercel에서 세지 않는다
+  // 틀 고르기 → 사진 넣기 → 저장 화면 → 저장 끝 사이의 빈 구간을 메우는 경로
+  assert.equal(getVercelUsagePath("photo_add", {}), "/photo/add");
+  assert.equal(getVercelUsagePath("save_preview", {}), "/save/preview");
 });
 
 test("App은 모든 GA 이벤트를 실제 기능 자리에서 보낸다", () => {

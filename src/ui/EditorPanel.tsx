@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import { useFonts } from "../hooks/useFonts";
-import { STICKER_CATEGORIES } from "./stickerCatalog";
+import { STICKER_CATEGORIES, getStickerSlotNumber } from "./stickerCatalog";
 import { getDefaultTextPosition } from "./defaultTextPosition";
 import type { EditorLayout } from "../types/editorLayout";
 import { DEFAULT_FONT } from "../utils/fontLoader";
@@ -167,6 +167,7 @@ export type EditorPanelProps = {
     } | null;
     errorMessage: string | null;
     onCreate: (imageId: string) => void;
+    onPickFrame: (() => void) | null; // 틀을 아직 안 골랐을 때 고르러 가는 길(휴대폰 시트만)
     onPreload: () => void;
     subject: CutoutSubject;
     showSubjectChoice: boolean;
@@ -199,11 +200,9 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   isSaving = false,
 }) => {
   const [activeTab, setActiveTab] = useState<EditorPanelTab | null>(forcedTab ?? null);
-  const [selectedStickerCategory, setSelectedStickerCategory] = useState<string | null>(null);
+  const [selectedStickerCategory, setSelectedStickerCategory] = useState(STICKER_CATEGORIES[0].id); // 열자마자 스티커가 보이게 첫 종류를 펴 둡니다
   const [isTextDetailOpen, setIsTextDetailOpen] = useState(false); // 글씨 '자세히'는 기본으로 접어 둡니다
   const [textAngleDraft, setTextAngleDraft] = useState<AngleDraft | null>(null); // 각도 칸에 쓰는 중인 글자(스티커와 같은 까닭). 글씨 ID에 묶어 다른 글씨가 선택되면 버립니다(UX5-6)
-  const [categoryPreviewIndexes, setCategoryPreviewIndexes] = useState<Record<string, number>>({});
-  const [loadedCategoryPreviews, setLoadedCategoryPreviews] = useState<Record<string, boolean>>({});
   const [stickerPreviewIndexes, setStickerPreviewIndexes] = useState<Record<string, number>>({});
   const [loadedStickerPreviews, setLoadedStickerPreviews] = useState<Record<string, boolean>>({});
 
@@ -378,32 +377,6 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
     }));
   };
 
-  const handleCategoryPreviewError = (categoryId: string, candidateCount: number) => {
-    setCategoryPreviewIndexes((prev) => {
-      const currentIndex = prev[categoryId] ?? 0;
-
-      if (currentIndex >= candidateCount) {
-        return prev;
-      }
-
-      return {
-        ...prev,
-        [categoryId]: currentIndex + 1,
-      };
-    });
-    setLoadedCategoryPreviews((prev) => ({
-      ...prev,
-      [categoryId]: false,
-    }));
-  };
-
-  const handleCategoryPreviewLoad = (categoryId: string) => {
-    setLoadedCategoryPreviews((prev) => ({
-      ...prev,
-      [categoryId]: true,
-    }));
-  };
-
   const handleStickerPreviewLoad = (slotKey: string) => {
     setLoadedStickerPreviews((prev) => ({
       ...prev,
@@ -531,6 +504,8 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   };
 
   const textDetailButtonStyle = { ...DETAIL_BUTTON_STYLE, opacity: selectedText ? 1 : 0.5 };
+
+  const selectedStickerCategoryItem = STICKER_CATEGORIES.find((category) => category.id === selectedStickerCategory) ?? STICKER_CATEGORIES[0];
 
   const stickerScrollAreaStyle: React.CSSProperties = {
     overflowY: 'auto',
@@ -1007,153 +982,90 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
 
           {activeTab === 'sticker' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--linear-space-2)', flex: 1, minHeight: 0 }}>
-              {!selectedStickerCategory ? (
-                <>
-                  <h3>스티커 선택</h3>
-                  <p style={{ fontSize: 'var(--linear-text-sm)', color: 'var(--linear-secondary-400)' }}>
-                    스티커를 누르면 사진에 붙어요
-                  </p>
-                  <div
-                    style={{
-                      ...stickerScrollAreaStyle,
-                      display: "grid",
-                      gridTemplateColumns: "repeat(2, 1fr)",
-                      gap: "12px",
-                      alignContent: "start",
-                    }}
-                  >
-                    {STICKER_CATEGORIES.map((category) => {
-                      const currentIndex = categoryPreviewIndexes[category.id] ?? 0;
-                      const previewSrc = category.previewCandidates[currentIndex];
-                      const isReady = currentIndex < category.previewCandidates.length && Boolean(previewSrc);
-
-                      return (
-                        <button
-                          key={category.id}
-                          type="button"
-                          className="linear-button"
-                          onClick={() => setSelectedStickerCategory(category.id)}
-                          style={{
-                            borderColor: 'var(--linear-neutral-400)',
-                            flexDirection: 'column',
-                            alignItems: 'stretch',
-                            justifyContent: 'flex-start',
-                            backgroundColor: 'var(--linear-neutral-600)',
-                            textTransform: 'none',
-                            width: '100%',
-                            padding: '0',
-                            height: 'auto',
-                          }}
-                        >
-                          <div className={`frame-gallery-image-container ${loadedCategoryPreviews[category.id] ? 'loaded' : 'loading'}`} style={{
-                            aspectRatio: '1',
-                            borderBottomColor: 'var(--linear-neutral-400)'
-                          }}>
-                            {isReady ? (
-                              <img
-                                src={previewSrc}
-                                alt={category.label}
-                                loading="lazy"
-                                onLoad={() => handleCategoryPreviewLoad(category.id)}
-                                onError={() => handleCategoryPreviewError(category.id, category.previewCandidates.length)}
-                              />
-                            ) : null}
-                          </div>
-                          <div className="frame-gallery-label" style={{ padding: '8px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                            <span className="label-text" style={{ fontSize: '14px', fontWeight: 'bold', color: 'var(--linear-neutral-50)' }}>
-                              {category.label}
-                            </span>
-                            <span className="label-desc" style={{ fontSize: '12px', color: 'var(--linear-secondary-300)' }}>
-                              {category.description}
-                            </span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              {/* 낮은 가로에서는 시트 제목과 겹치는 제목을 빼서 스티커를 한 줄이라도 더 보입니다 */}
+              {!isShortLandscape && <h3>스티커 선택</h3>}
+              <p style={{ fontSize: 'var(--linear-text-sm)', color: 'var(--linear-secondary-400)' }}>
+                스티커를 누르면 사진에 붙어요
+              </p>
+              {/* 스티커 종류: 한 번 더 들어가지 않고 위 탭으로 바꿉니다 */}
+              <div role="group" aria-label="스티커 종류" style={{ display: 'flex', gap: '6px', paddingRight: 'var(--linear-space-3)', flexShrink: 0 }}>
+                {STICKER_CATEGORIES.map((category) => {
+                  const isCategorySelected = category.id === selectedStickerCategory;
+                  return (
                     <button
+                      key={category.id}
                       type="button"
-                      className="linear-button linear-button--primary"
-                      onClick={() => setSelectedStickerCategory(null)}
+                      className={`linear-button ${isCategorySelected ? 'linear-button--primary' : 'linear-button--secondary'}`}
+                      aria-pressed={isCategorySelected}
+                      aria-label={category.label}
+                      onClick={() => setSelectedStickerCategory(category.id)}
+                      style={{ flex: 1, minWidth: 0, minHeight: '44px', padding: '0 4px', fontSize: '14px', whiteSpace: 'nowrap' }}
+                    >
+                      {category.tabLabel}
+                    </button>
+                  );
+                })}
+              </div>
+              <div
+                style={{
+                  ...stickerScrollAreaStyle,
+                  display: "grid",
+                  gridTemplateColumns: "repeat(3, 1fr)",
+                  gap: "8px",
+                  alignContent: "start",
+                }}
+              >
+                {selectedStickerCategoryItem.stickers
+                  .filter((slot) => (stickerPreviewIndexes[slot.key] ?? 0) < slot.candidates.length)
+                  .map((slot) => {
+                  const currentIndex = stickerPreviewIndexes[slot.key] ?? 0;
+                  const previewSrc = slot.candidates[currentIndex];
+                  const isReady = currentIndex < slot.candidates.length && Boolean(previewSrc);
+                  const isInsertable = isReady && loadedStickerPreviews[slot.key] === true;
+
+                  return (
+                    <button
+                      key={slot.key}
+                      onClick={(event) => {
+                        if (isInsertable && previewSrc && onStickerInsert) {
+                          onStickerInsert(previewSrc, event.currentTarget.matches(':focus-visible'));
+                        }
+                      }}
+                      draggable={isInsertable}
+                      onDragStart={(event) => event.dataTransfer.setData(STICKER_DRAG_TYPE, slot.key)}
+                      disabled={!isInsertable}
                       style={{
-                        padding: '8px 16px',
-                        fontSize: '14px',
-                        fontWeight: 'bold',
-                        border: 'var(--border-width) solid var(--linear-neutral-500)'
+                        aspectRatio: '1',
+                        border: 'none',
+                        background: 'transparent',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: isInsertable ? 'pointer' : 'not-allowed',
+                        padding: '0',
+                        opacity: isInsertable ? 1 : 0.5,
                       }}
                     >
-                      ← 스티커 종류
-                    </button>
-                    <h3 style={{ margin: 0, fontSize: '16px', flex: 1, color: 'var(--linear-neutral-50)' }}>
-                      {STICKER_CATEGORIES.find(c => c.id === selectedStickerCategory)?.label}
-                    </h3>
-                  </div>
-                  <div
-                    style={{
-                      ...stickerScrollAreaStyle,
-                      display: "grid",
-                      gridTemplateColumns: "repeat(3, 1fr)",
-                      gap: "8px",
-                      alignContent: "start",
-                    }}
-                  >
-                    {STICKER_CATEGORIES.find(c => c.id === selectedStickerCategory)?.stickers
-                      .filter((slot) => (stickerPreviewIndexes[slot.key] ?? 0) < slot.candidates.length)
-                      .map((slot, stickerIndex) => {
-                      const currentIndex = stickerPreviewIndexes[slot.key] ?? 0;
-                      const previewSrc = slot.candidates[currentIndex];
-                      const isReady = currentIndex < slot.candidates.length && Boolean(previewSrc);
-                      const isInsertable = isReady && loadedStickerPreviews[slot.key] === true;
-
-                      return (
-                        <button
-                          key={slot.key}
-                          onClick={(event) => {
-                            if (isInsertable && previewSrc && onStickerInsert) {
-                              onStickerInsert(previewSrc, event.currentTarget.matches(':focus-visible'));
-                            }
-                          }}
-                          draggable={isInsertable}
-                          onDragStart={(event) => event.dataTransfer.setData(STICKER_DRAG_TYPE, slot.key)}
-                          disabled={!isInsertable}
+                      {!isReady ? null : (
+                        <img
+                          src={previewSrc}
+                          alt={getStickerAltText(selectedStickerCategoryItem.label, getStickerSlotNumber(slot.key) - 1)}
+                          loading="lazy"
+                          draggable={false} // 그림 파일이 아니라 버튼이 스티커 이름을 담아 끌립니다
+                          onLoad={() => handleStickerPreviewLoad(slot.key)}
+                          onError={() => handleStickerPreviewError(slot.key, slot.candidates.length)}
                           style={{
-                            aspectRatio: '1',
-                            border: 'none',
-                            background: 'transparent',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            cursor: isInsertable ? 'pointer' : 'not-allowed',
-                            padding: '0',
-                            opacity: isInsertable ? 1 : 0.5,
+                            width: '100%',
+                            height: '100%',
+                            objectFit: 'contain'
                           }}
-                        >
-                          {!isReady ? null : (
-                            <img
-                              src={previewSrc}
-                              alt={getStickerAltText(STICKER_CATEGORIES.find(c => c.id === selectedStickerCategory)?.label ?? '', stickerIndex)}
-                              loading="lazy"
-                              draggable={false} // 그림 파일이 아니라 버튼이 스티커 이름을 담아 끌립니다
-                              onLoad={() => handleStickerPreviewLoad(slot.key)}
-                              onError={() => handleStickerPreviewError(slot.key, slot.candidates.length)}
-                              style={{
-                                width: '100%',
-                                height: '100%',
-                                objectFit: 'contain'
-                              }}
-                            />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
 
               {renderStickerDeleteButton(getDeletableSticker({ panelTab: 'sticker', selectedSticker }))}
             </div>
@@ -1166,6 +1078,16 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
               {cutoutSection.images.length === 0 ? (
                 <>
                   <p style={{ fontSize: 'var(--linear-text-sm)' }}>{cutoutSection.photoAdd ? CUTOUT_COPY.noPhoto : CUTOUT_COPY.needsLayout}</p>
+                  {!cutoutSection.photoAdd && cutoutSection.onPickFrame && (
+                    <button
+                      type="button"
+                      className="linear-button linear-button--primary"
+                      onClick={cutoutSection.onPickFrame}
+                      style={{ minHeight: '44px', flexShrink: 0 }}
+                    >
+                      {CUTOUT_COPY.pickFrame}
+                    </button>
+                  )}
                   {cutoutSection.photoAdd && (
                     <>
                       {cutoutSection.photoAdd.failedLines && (
@@ -1220,6 +1142,8 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                   )}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--linear-space-2)', flex: isShortLandscape ? 1 : undefined, minWidth: 0 }}>
                     <h4>{cutoutSection.showSubjectChoice ? '② ' : ''}{CUTOUT_COPY.stepPhoto}</h4>
+                    {/* [오리기]가 넣은 사진을 잘라 낸다고 읽히지 않게 알립니다 */}
+                    <p style={{ fontSize: 'var(--linear-text-sm)' }}>{CUTOUT_COPY.keepsPhoto}</p>
                     {cutoutSection.errorMessage && (
                       <p className="linear-status--warning">{cutoutSection.errorMessage}</p>
                     )}

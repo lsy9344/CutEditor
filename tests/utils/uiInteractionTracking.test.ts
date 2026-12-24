@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { createRageClickDetector, getSafeErrorDescription, getUiKind, getUiLabel } from "../../src/utils/uiInteractionTracking.ts";
+import { createRageClickDetector, getSafeErrorDescription, getUiKind, getUiLabel, isRepeatClickExpected } from "../../src/utils/uiInteractionTracking.ts";
 
 test("버튼 이름은 data-analytics-label > aria-label > 글자 > title > 그림 설명 순으로 고른다", () => {
   assert.equal(getUiLabel({ analyticsLabel: "저장", ariaLabel: "사진 저장", text: "저장하기" }), "저장");
@@ -36,6 +36,23 @@ test("같은 곳을 1초 안에 3번 누르면 한 번만 알린다", () => {
   assert.equal(detect("panel|저장"), null); // 시간이 지나면 다시 센다
   currentTime = 3100;
   assert.equal(detect("panel|닫기"), null); // 다른 곳으로 바뀌면 처음부터
+});
+
+test("글 칸·숫자 칸·목록과 여러 번 눌러 쓰는 버튼은 잇달아 눌러도 연타로 세지 않는다", () => {
+  for (const targetTagName of ["TEXTAREA", "INPUT", "SELECT", "OPTION"]) {
+    assert.equal(isRepeatClickExpected({ targetTagName, isRepeatControl: false }), true, targetTagName);
+  }
+  assert.equal(isRepeatClickExpected({ targetTagName: "BUTTON", isRepeatControl: true }), true);
+  assert.equal(isRepeatClickExpected({ targetTagName: "BUTTON", isRepeatControl: false }), false);
+  assert.equal(isRepeatClickExpected({ targetTagName: "P", isRepeatControl: false }), false); // 입력 칸 밖의 label 글자
+
+  const trackingSource = readFileSync("src/utils/uiInteractionTracking.ts", "utf8");
+  assert.ok(
+    trackingSource.indexOf('sendAnalyticsEvent("ui_click", description);') < trackingSource.indexOf("if (isRepeatClickExpected("),
+    "클릭 자체는 그대로 세고 연타만 뺍니다",
+  );
+  const canvasSource = readFileSync("src/canvas/CanvasStage.tsx", "utf8");
+  assert.equal(canvasSource.split("data-analytics-repeat").length - 1, 2, "되돌리기·다시 하기 두 버튼에만 붙입니다");
 });
 
 test("클릭이 어느 영역에서 났는지 알 수 있게 큰 영역마다 이름이 있다", () => {

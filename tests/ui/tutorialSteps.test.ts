@@ -12,6 +12,7 @@ import {
   getTutorialTooltipTransition,
   isTutorialCardTargetShown,
   isTutorialDemoTarget,
+  shouldOpenTutorialOnLoad,
 } from "../../src/ui/tutorialSteps.ts";
 import { CUTOUT_COPY } from "../../src/photo/cutoutCopy.ts";
 
@@ -378,4 +379,18 @@ test("튜토리얼 말풍선은 움직임 줄이기 설정과 창 크기가 바�
   ]) {
     assert.ok(overlaySource.includes(part), `${part}가 없다`);
   }
+});
+
+test("사용법 안내는 매장 PC와 매장 기계(Boothy)에서만 저절로 뜨고, 휴대폰에서는 [사용법 보기]를 눌러야 뜬다", () => {
+  assert.equal(shouldOpenTutorialOnLoad({ isMobileLayout: false, isBoothLaunch: false }), true);
+  assert.equal(shouldOpenTutorialOnLoad({ isMobileLayout: false, isBoothLaunch: true }), true);
+  assert.equal(shouldOpenTutorialOnLoad({ isMobileLayout: true, isBoothLaunch: true }), true);
+  assert.equal(shouldOpenTutorialOnLoad({ isMobileLayout: true, isBoothLaunch: false }), false);
+
+  const appSource = readFileSync("src/App.tsx", "utf8");
+  assert.match(appSource, /useState<number \| null>\(\(\) => \(\s*shouldOpenTutorialOnLoad\(\{ isMobileLayout: isResponsiveMobile, isBoothLaunch: parseLaunchContextFromLocation\(\) !== null \}\) \? 0 : null\s*\)\)/);
+  // 저절로 뜨지 않는 화면에는 처음 화면에 [사용법 보기]가 있습니다.
+  assert.match(appSource, /onOpenTutorial=\{isMobileEditor \? handleTutorialOpen : undefined\}/);
+  const gallerySource = readFileSync("src/canvas/FrameGallery.tsx", "utf8");
+  assert.match(gallerySource, /\{onOpenTutorial && \([\s\S]*?onClick=\{onOpenTutorial\}[\s\S]*?사용법 보기/);
 });

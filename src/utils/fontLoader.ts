@@ -18,6 +18,16 @@ export const DEFAULT_FONT: FontSource = {
   path: "/font/Aritaburi.ttf",
 };
 
+// 손님이 많이 고른 글씨체(2026-12-18~24 사용 기록). 목록 맨 앞에 이 순서로 보여 줍니다.
+// 나머지는 fonts.json 순서 그대로인데, 그 순서는 만드는 PC의 언어 설정에 따라 한글 이름이 맨 뒤로 가기도 합니다.
+export const POPULAR_FONT_NAMES = ["온글잎 위씨리스트", "Aritaburi", "온글잎 박다현체", "GowunBatang-Regular", "MemomentKkukkukk"];
+
+export const orderPopularFontsFirst = <TFont extends { name: string }>(fonts: TFont[]): TFont[] => {
+  // 한글 파일 이름은 자모가 풀린 꼴(NFD)로 올 수 있어 합친 꼴로 맞춰 견줍니다.
+  const popularFonts = POPULAR_FONT_NAMES.flatMap((popularName) => fonts.filter((font) => font.name.normalize("NFC") === popularName));
+  return [...popularFonts, ...fonts.filter((font) => !popularFonts.includes(font))];
+};
+
 type FontLoaderDeps<TFace extends FontFaceHandle> = {
   createFace: (family: string, url: string) => TFace;
   addFace: (face: TFace) => void;

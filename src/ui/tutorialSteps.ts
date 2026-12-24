@@ -46,6 +46,12 @@ export const getTutorialSteps = ({ hasCutoutMenu, photoEditSections, frameColorL
   return steps.map(({ target, name, description }, index) => ({ target, title: `${STEP_NUMBERS[index]} ${name}`, description }));
 };
 
+// 편집기를 열자마자 사용법 안내를 띄울지 정합니다.
+// 매장 기계(Boothy로 열었거나 큰 화면)는 손님마다 처음이라 띄웁니다.
+// 휴대폰은 화면을 다 가리는 안내에서 떠나는 손님이 많아(2026-12 사용 기록) 띄우지 않고, 첫 화면의 [사용법 보기]로 엽니다.
+export const shouldOpenTutorialOnLoad = ({ isMobileLayout, isBoothLaunch }: { isMobileLayout: boolean; isBoothLaunch: boolean }): boolean =>
+  isBoothLaunch || !isMobileLayout;
+
 // 다음 단계. 마지막이면 null(닫힘)입니다.
 export const getNextTutorialStep = ({ step, stepCount }: { step: number; stepCount: number }): number | null =>
   step + 1 >= stepCount ? null : step + 1;

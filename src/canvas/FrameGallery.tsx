@@ -8,6 +8,9 @@ interface FrameGalleryProps {
     options: FrameOption[];
     onSelectFrame: (frame: FrameType, isKeyboardFocused: boolean) => void;
     onSelectCategory: (category: string, isKeyboardFocused: boolean) => void;
+    onOpenCalendar: () => void; // 처음 화면에서 달력 메뉴 열기
+    onOpenTutorial?: () => void; // 사용법 안내가 저절로 뜨지 않는 화면(휴대폰)에서만 넘깁니다
+    browserNotice?: string; // 저장이 어려운 브라우저(앱 안 화면)에서 미리 알릴 말
 }
 
 export const FrameGallery: React.FC<FrameGalleryProps> = ({
@@ -16,6 +19,9 @@ export const FrameGallery: React.FC<FrameGalleryProps> = ({
     options,
     onSelectFrame,
     onSelectCategory,
+    onOpenCalendar,
+    onOpenTutorial,
+    browserNotice,
 }) => {
     const [loadedImages, setLoadedImages] = useState<Record<string, boolean>>({});
     const [previewSources, setPreviewSources] = useState<Record<string, string>>({});
@@ -54,6 +60,11 @@ export const FrameGallery: React.FC<FrameGalleryProps> = ({
                 textAlign: 'center',
                 backgroundColor: 'var(--linear-neutral-700)',
             }}>
+                {browserNotice && (
+                    <p className="linear-status--warning" style={{ marginBottom: '16px', padding: '8px 12px', fontSize: 'var(--linear-text-sm)' }}>
+                        {browserNotice}
+                    </p>
+                )}
                 <div style={{ fontSize: '48px', marginBottom: '16px' }}>🖼️</div>
                 <h2 style={{
                     fontSize: 'var(--linear-text-xl)',
@@ -79,6 +90,31 @@ export const FrameGallery: React.FC<FrameGalleryProps> = ({
                             {category}
                         </button>
                     ))}
+                </div>
+                {/* 달력은 메뉴 버튼을 찾아야만 보였습니다. 처음 화면에서 바로 갈 수 있게 합니다.
+                    작은 휴대폰(360×640)에서 아래 툴바에 가리지 않게 설명 줄 없이 버튼만 둡니다. */}
+                <div
+                    className="linear-flex"
+                    style={{ flexWrap: 'wrap', justifyContent: 'center', gap: '12px', marginTop: '24px' }}
+                >
+                    <button
+                        type="button"
+                        className="linear-button linear-button--secondary"
+                        onClick={onOpenCalendar}
+                        style={{ minHeight: '48px', minWidth: '88px', fontSize: '16px' }}
+                    >
+                        달력 만들기
+                    </button>
+                    {onOpenTutorial && (
+                        <button
+                            type="button"
+                            className="linear-button linear-button--secondary"
+                            onClick={onOpenTutorial}
+                            style={{ minHeight: '48px', minWidth: '88px', fontSize: '16px' }}
+                        >
+                            사용법 보기
+                        </button>
+                    )}
                 </div>
             </div>
         );

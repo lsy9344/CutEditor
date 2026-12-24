@@ -92,6 +92,13 @@ export const getCalendarPicker = (catalog: unknown): CalendarMonthsOption[] => {
     .filter((option) => option.designs.length > 0);
 };
 
+// 달력 패널을 처음 열 때 펴 둘 개월 수: 손님 넷 중 셋이 고른 12개월(2026-12 사용 기록), 없으면 첫 개월 수.
+// 개월 수를 누르기 전에도 디자인 카드가 보이게 합니다(빈 패널에서 떠나는 손님이 많았음).
+const DEFAULT_MONTHS_PER_PAGE = 12;
+export const getDefaultMonthsPerPage = (calendarPicker: CalendarMonthsOption[]): number | null => (
+  calendarPicker.find((option) => option.monthsPerPage === DEFAULT_MONTHS_PER_PAGE) ?? calendarPicker[0]
+)?.monthsPerPage ?? null;
+
 // 디자인 카드를 누르면 열릴 장: 가장 이른 달에서 시작하는 장입니다(12월 시작 장이 있으면 그 장).
 export const getFirstCalendarPage = (design: CalendarDesign): CalendarPage =>
   design.pages.reduce((first, page) => (compareCalendarPages(page, first) < 0 ? page : first));

@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { FRAME_LAYOUTS, type FrameType, type FrameOption } from "../types/frame";
 import { getCategorySelectionOutcome } from "../utils/frameChangeFlow";
 import { isActivationKey } from "../canvas/keyboardShortcuts";
-import { getCalendarMonthRangeLabel, getFirstCalendarPage, type CalendarMonthsOption, type CalendarPage } from "../templates/calendarCatalog";
+import { getCalendarMonthRangeLabel, getDefaultMonthsPerPage, getFirstCalendarPage, type CalendarMonthsOption, type CalendarPage } from "../templates/calendarCatalog";
 
 export type SidebarLeftProps = {
   selectedFrame: FrameType | null;
@@ -168,7 +168,8 @@ export const SidebarLeft: React.FC<SidebarLeftProps> = ({
   // 달력: 질문 제목 → 개월 수 버튼 줄 → 월 범위 버튼 줄 → 디자인 카드 2열. 프레임 패널과 같은 구조·클래스입니다(스펙 '메뉴와 패널').
   if (panel === 'calendar') {
     // 다시 열면 지금 고른 달력 장의 개월 수, 디자인, 월 범위가 골라진 채로 보입니다.
-    const activeMonthsPerPage = chosenMonthsPerPage ?? selectedCalendarPage?.monthsPerPage ?? null;
+    // 아직 고른 것이 없으면 가장 많이 고르는 개월 수를 펴 두어 디자인 카드가 바로 보입니다.
+    const activeMonthsPerPage = chosenMonthsPerPage ?? selectedCalendarPage?.monthsPerPage ?? getDefaultMonthsPerPage(calendarPicker ?? []);
     const activeMonthsOption = calendarPicker?.find((option) => option.monthsPerPage === activeMonthsPerPage) ?? null;
     // 월 범위 버튼은 지금 디자인의 장들(날짜순, 12월 시작 장이 맨 앞)입니다. 장이 하나뿐인 디자인에는 없습니다.
     const selectedDesign = activeMonthsOption?.monthsPerPage === selectedCalendarPage?.monthsPerPage

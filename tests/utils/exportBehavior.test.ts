@@ -1,9 +1,12 @@
 import {
   getExportExperience,
+  getExportSaveGuide,
   getMobileExportLimits,
   getMobileSaveFallback,
   isShareAbortError,
   getExportRenderPlan,
+  isAndroidInAppBrowser,
+  shouldDownloadBeforeShare,
   shouldShowManualSaveHintImmediately,
 } from "../../src/utils/exportBehavior.ts";
 
@@ -59,14 +62,51 @@ assertEqual(
   "사용 가능한 저장 API가 없으면 다운로드로 폴백해야 한다",
 );
 
-assertEqual(
-  getMobileSaveFallback({
-    userAgent: "Mozilla/5.0 (Linux; Android 14; SAMSUNG SM-S921N) AppleWebKit/537.36 SamsungBrowser/24.0 Chrome/120.0 Mobile Safari/537.36",
-    isStandalone: false,
-  }),
-  "manual-preview",
-  "안드로이드 계열 모바일 브라우저는 자동 다운로드 대신 수동 미리보기를 우선해야 한다",
-);
+const SAMSUNG_INTERNET = "Mozilla/5.0 (Linux; Android 14; SAMSUNG SM-S921N) AppleWebKit/537.36 SamsungBrowser/24.0 Chrome/120.0 Mobile Safari/537.36";
+const ANDROID_CHROME = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+const ANDROID_KAKAOTALK = "Mozilla/5.0 (Linux; Android 14; SM-S921N Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 KAKAOTALK/11.2.0 (INAPP)";
+const ANDROID_INSTAGRAM = "Mozilla/5.0 (Linux; Android 14; SM-S921N Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 Instagram 359.0.0.59.89 Android";
+const IPHONE_SAFARI = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1";
+const IPHONE_KAKAOTALK = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 KAKAOTALK/11.2.0 (INAPP)";
+
+for (const userAgent of [SAMSUNG_INTERNET, ANDROID_CHROME]) {
+  assertEqual(isAndroidInAppBrowser(userAgent), false, "Android의 삼성 인터넷·Chrome은 앱 안 화면이 아니다");
+  assertEqual(
+    getMobileSaveFallback({ userAgent, isStandalone: false }),
+    "download",
+    "Android의 삼성 인터넷·Chrome은 한 번 눌러 내려받아야 한다",
+  );
+  assertEqual(
+    shouldDownloadBeforeShare({ userAgent, isStandalone: false }),
+    true,
+    "Android의 공유 화면에는 사진 저장이 없어 내려받기를 먼저 해야 한다",
+  );
+  assertEqual(
+    shouldDownloadBeforeShare({ userAgent, isStandalone: true }),
+    false,
+    "홈 화면에 깐 앱은 지금 흐름(공유 → 길게 눌러 저장)을 그대로 둔다",
+  );
+}
+
+for (const userAgent of [ANDROID_KAKAOTALK, ANDROID_INSTAGRAM]) {
+  assertEqual(isAndroidInAppBrowser(userAgent), true, "카카오톡·인스타그램 안에서 열린 Android 화면을 알아봐야 한다");
+  assertEqual(
+    getMobileSaveFallback({ userAgent, isStandalone: false }),
+    "manual-preview",
+    "앱 안 화면은 내려받기가 조용히 실패하므로 길게 눌러 저장하게 해야 한다",
+  );
+  assertEqual(
+    shouldShowManualSaveHintImmediately({ userAgent, isStandalone: false }),
+    true,
+    "앱 안 화면은 저장 화면이 열리자마자 길게 눌러 저장 안내를 보여야 한다",
+  );
+  assertEqual(shouldDownloadBeforeShare({ userAgent, isStandalone: false }), false, "앱 안 화면은 내려받기를 먼저 하지 않는다");
+}
+
+for (const userAgent of [IPHONE_SAFARI, IPHONE_KAKAOTALK]) {
+  assertEqual(isAndroidInAppBrowser(userAgent), false, "iPhone은 Android 앱 안 화면으로 보지 않는다");
+  assertEqual(shouldDownloadBeforeShare({ userAgent, isStandalone: false }), false, "iPhone은 공유 화면의 [이미지 저장]을 그대로 쓴다");
+}
 
 assertEqual(
   getMobileSaveFallback({
@@ -87,12 +127,15 @@ assertEqual(
 );
 
 assertEqual(
-  shouldShowManualSaveHintImmediately({
-    userAgent: "Mozilla/5.0 (Linux; Android 14; SAMSUNG SM-S921N) AppleWebKit/537.36 SamsungBrowser/24.0 Chrome/120.0 Mobile Safari/537.36",
-    isStandalone: false,
-  }),
+  shouldShowManualSaveHintImmediately({ userAgent: SAMSUNG_INTERNET, isStandalone: false }),
+  false,
+  "삼성 인터넷은 [사진에 저장]으로 내려받을 수 있어 처음부터 길게 누르라고 하지 않는다",
+);
+
+assertEqual(
+  shouldShowManualSaveHintImmediately({ userAgent: SAMSUNG_INTERNET, isStandalone: true }),
   true,
-  "갤럭시 계열 모바일 브라우저는 저장 시트가 열릴 때 즉시 수동 저장 안내를 보여야 한다",
+  "홈 화면에 깐 앱은 저장 화면이 열리자마자 길게 눌러 저장 안내를 보여야 한다",
 );
 
 assertEqual(
@@ -103,6 +146,22 @@ assertEqual(
   false,
   "iPhone Safari는 저장 시트 진입 직후에는 공유 저장 흐름을 유지할 수 있어야 한다",
 );
+
+assertEqual(
+  getExportSaveGuide({ hasDownloadStarted: false, isManualSaveRequired: false }),
+  "[사진에 저장]을 누르면 사진 앱에 넣을 수 있어요.",
+  "처음에는 [사진에 저장]을 누르라고 안내한다",
+);
+assertEqual(
+  getExportSaveGuide({ hasDownloadStarted: false, isManualSaveRequired: true }),
+  "아래 사진을 길게 눌러 저장해 주세요.",
+  "버튼으로 저장할 수 없는 화면은 길게 누르라고 안내한다",
+);
+for (const isManualSaveRequired of [false, true]) {
+  const downloadedGuide = getExportSaveGuide({ hasDownloadStarted: true, isManualSaveRequired });
+  assertEqual(downloadedGuide.includes("다운로드 앨범"), true, "내려받은 뒤에는 사진이 어디에 있는지 알려 준다");
+  assertEqual(downloadedGuide.includes("길게 눌러"), true, "내려받기가 안 됐을 때 쓸 길게 눌러 저장을 함께 알려 준다");
+}
 
 const iosMobileExportLimits = getMobileExportLimits({
   userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1",

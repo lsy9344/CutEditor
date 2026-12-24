@@ -72,6 +72,12 @@ export const createRageClickDetector = (now: () => number = Date.now) => {
   };
 };
 
+// 잇달아 누르는 것이 정상인 곳은 연타로 세지 않는다: 글 칸·숫자 칸·목록(커서 옮기기, 세 번 눌러 모두 고르기, 화살표로 숫자 올리기)과
+// 되돌리기·다시 하기처럼 여러 번 눌러 쓰는 버튼(data-analytics-repeat).
+const REPEAT_CLICK_TAGS = ["INPUT", "TEXTAREA", "SELECT", "OPTION"];
+export const isRepeatClickExpected = ({ targetTagName, isRepeatControl }: { targetTagName: string; isRepeatControl: boolean }): boolean =>
+  isRepeatControl || REPEAT_CLICK_TAGS.includes(targetTagName);
+
 const getElementLabel = (element: Element): string => {
   // 고정 이름이 있으면 화면 글자(innerText, 레이아웃 계산이 든다)를 읽지 않는다.
   const fixedLabel = normalizeLabel(element.getAttribute("data-analytics-label") || element.getAttribute("aria-label"));
@@ -186,6 +192,7 @@ export const installUiInteractionTracking = () => {
     }
     const description = describeElement(clickable);
     sendAnalyticsEvent("ui_click", description);
+    if (isRepeatClickExpected({ targetTagName: target?.tagName ?? "", isRepeatControl: clickable.hasAttribute("data-analytics-repeat") })) return;
     const rageClickCount = detectRageClick(`${description.ui_area}|${description.ui_label}`);
     if (rageClickCount) sendAnalyticsEvent("rage_click", { ...description, click_count: rageClickCount });
   }, { capture: true });

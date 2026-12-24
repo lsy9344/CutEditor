@@ -31,7 +31,8 @@ test("P2-1b 휴대폰 되돌리기 줄이 60px 안에 들도록 비교 버튼 �
   const compareButtonStart = source.lastIndexOf("<button", compareLabelIndex);
   const compareButtonEnd = source.indexOf("</button>", compareLabelIndex);
   const compareButton = source.slice(compareButtonStart, compareButtonEnd);
-  assert.match(compareButton, />\s*원래 사진\s*$/, "보이는 글자는 '원래 사진'이어야 합니다(좁은 줄에서 4줄로 접히지 않게)");
+  // 휴대폰 세로는 짧은 '원래 사진'(좁은 줄에서 4줄로 접히지 않게), 넓은 화면은 누르고 있어야 한다는 것을 알리는 '꾹 눌러 비교'
+  assert.match(compareButton, /\{isMobilePortraitLayout \? '원래 사진' : '꾹 눌러 비교'\}\s*$/);
   assert.doesNotMatch(compareButton, />\s*누르는 동안 원래 사진\s*$/);
 });
 

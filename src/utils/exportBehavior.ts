@@ -55,6 +55,14 @@ const isAndroidLikeUserAgent = (normalizedUserAgent: string): boolean => (
   normalizedUserAgent.includes("android") || normalizedUserAgent.includes("samsungbrowser")
 );
 
+// 카카오톡·인스타그램 같은 앱 안에서 열린 Android 화면(WebView). 내려받기가 조용히 실패하는 곳이라 따로 다룹니다.
+const IN_APP_BROWSER_MARKS = ["; wv)", "kakaotalk", "naver(inapp", "instagram", "fban", "fbav", "line/"];
+
+export const isAndroidInAppBrowser = (userAgent: string): boolean => {
+  const normalizedUserAgent = userAgent.toLowerCase();
+  return isAndroidLikeUserAgent(normalizedUserAgent) && IN_APP_BROWSER_MARKS.some((mark) => normalizedUserAgent.includes(mark));
+};
+
 const isIosLikeUserAgent = (normalizedUserAgent: string): boolean => (
   normalizedUserAgent.includes("iphone")
   || normalizedUserAgent.includes("ipad")
@@ -121,11 +129,8 @@ export function getMobileSaveFallback({
     return "manual-preview";
   }
 
-  const normalizedUserAgent = userAgent.toLowerCase();
-  const isAndroidLikeBrowser = isAndroidLikeUserAgent(normalizedUserAgent);
-  const isIosLikeBrowser = isIosLikeUserAgent(normalizedUserAgent);
-
-  if (isAndroidLikeBrowser || isIosLikeBrowser) {
+  // Android의 Chrome·삼성 인터넷은 내려받기가 되므로 한 번 눌러 저장합니다. 앱 안 화면과 iPhone은 길게 눌러 저장합니다.
+  if (isAndroidInAppBrowser(userAgent) || isIosLikeUserAgent(userAgent.toLowerCase())) {
     return "manual-preview";
   }
 
@@ -136,11 +141,29 @@ export function shouldShowManualSaveHintImmediately({
   userAgent = "",
   isStandalone,
 }: MobileSaveFallbackArgs): boolean {
-  if (isStandalone) {
-    return true;
-  }
+  return isStandalone || isAndroidInAppBrowser(userAgent);
+}
 
-  return isAndroidLikeUserAgent(userAgent.toLowerCase());
+// Android의 공유 화면에는 [사진에 저장]이 없어, 공유보다 내려받기를 먼저 합니다(홈 화면에 깐 앱과 앱 안 화면은 빼고).
+export function shouldDownloadBeforeShare({
+  userAgent = "",
+  isStandalone,
+}: MobileSaveFallbackArgs): boolean {
+  return !isStandalone && isAndroidLikeUserAgent(userAgent.toLowerCase()) && !isAndroidInAppBrowser(userAgent);
+}
+
+// 휴대폰 저장 화면('사진이 준비됐어요')의 한 줄 안내.
+export function getExportSaveGuide({
+  hasDownloadStarted,
+  isManualSaveRequired,
+}: { hasDownloadStarted: boolean; isManualSaveRequired: boolean }): string {
+  if (hasDownloadStarted) {
+    return "내려받았어요. 갤러리의 다운로드 앨범에서 볼 수 있어요. 안 보이면 아래 사진을 길게 눌러 저장해 주세요.";
+  }
+  if (isManualSaveRequired) {
+    return "아래 사진을 길게 눌러 저장해 주세요.";
+  }
+  return "[사진에 저장]을 누르면 사진 앱에 넣을 수 있어요.";
 }
 
 export function getMobileExportLimits({

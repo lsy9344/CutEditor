@@ -77,3 +77,34 @@ test("튜토리얼의 Tab·Shift+Tab·Esc 처리는 그대로 두고 새 단축�
   assert.ok(overlaySource.includes("Escape") && overlaySource.includes("Tab"), "튜토리얼 키 처리가 바뀌었습니다");
   assert.equal(appSource.split('window.addEventListener("keydown", onKeyDown);').length - 1, 1, "되돌리기 단축키 리스너가 하나가 아닙니다");
 });
+
+test("처음 화면에서 메뉴를 찾지 않아도 달력을 만들러 갈 수 있다", () => {
+  const gallerySource = readFileSync("src/canvas/FrameGallery.tsx", "utf8");
+  const appSource = readFileSync("src/App.tsx", "utf8");
+
+  assert.match(gallerySource, /onClick=\{onOpenCalendar\}[\s\S]*?달력 만들기/);
+  assert.match(appSource, /onOpenCalendar=\{handleGalleryCalendarOpen\}/);
+  // 메뉴 버튼으로 연 것과 구분해 셉니다.
+  assert.match(appSource, /const handleGalleryCalendarOpen = \(\) => \{[\s\S]*?trackMenuOpen\('calendar', [^)]*'gallery'\);[\s\S]*?openCalendarMenu\(\);/);
+});
+
+test("달력 메뉴를 열면 개월 수를 고르기 전에도 12개월 달력 디자인이 바로 보인다", () => {
+  const sidebarSource = readFileSync("src/ui/SidebarLeft.tsx", "utf8");
+
+  assert.match(sidebarSource, /chosenMonthsPerPage \?\? selectedCalendarPage\?\.monthsPerPage \?\? getDefaultMonthsPerPage\(calendarPicker \?\? \[\]\)/);
+});
+
+test("내 사진 스티커는 메뉴를 열지 않아도 고른 사진에서 바로 만들 수 있고, 넣은 사진이 그대로라고 알려 준다", () => {
+  const canvasSource = readFileSync("src/canvas/CanvasStage.tsx", "utf8");
+  const appSource = readFileSync("src/App.tsx", "utf8");
+  const panelSource = readFileSync("src/ui/EditorPanel.tsx", "utf8");
+
+  assert.match(canvasSource, /\{selectedImage && cutoutEdit\.onCreate && \(\s*<button[\s\S]*?onClick=\{\(\) => cutoutEdit\.onCreate\?\.\(selectedImage\.id\)\}[\s\S]*?\{CUTOUT_COPY\.fromPhoto\}/);
+  // 패널의 [오리기]와 같은 처리기를 씁니다(기능이 꺼져 있으면 버튼도 없음).
+  assert.match(appSource, /onCreate: PHOTO_EDIT_FEATURES\.cutout \? handleCutoutCreateFromPhoto : null,/);
+  assert.match(appSource, /onCreate: handleCutoutCreateFromPhoto,/);
+  assert.match(panelSource, /<p style=\{\{ fontSize: 'var\(--linear-text-sm\)' \}\}>\{CUTOUT_COPY\.keepsPhoto\}<\/p>/);
+  // 틀을 아직 안 고른 휴대폰 시트에는 고르러 가는 버튼이 있습니다.
+  assert.match(panelSource, /\{!cutoutSection\.photoAdd && cutoutSection\.onPickFrame && \(/);
+  assert.match(appSource, /onPickFrame: isMobileEditor \? \(\) => setMobilePanel\(null\) : null,/);
+});

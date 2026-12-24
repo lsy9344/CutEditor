@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { closeSync, existsSync, openSync, readFileSync, readSync } from "node:fs";
 
-import { findCalendarProblems, getCalendarMonthRangeLabel, getCalendarPageNames, getCalendarPicker, getFirstCalendarPage, toCalendarEditorLayout } from "../../src/templates/calendarCatalog.ts";
+import { findCalendarProblems, getCalendarMonthRangeLabel, getCalendarPageNames, getCalendarPicker, getDefaultMonthsPerPage, getFirstCalendarPage, toCalendarEditorLayout } from "../../src/templates/calendarCatalog.ts";
 import { makeSaveFilename } from "../../src/state/saveFlow.ts";
 
 // 실제 배포되는 catalog와 달력 장을 그대로 읽어 시험합니다.
@@ -81,6 +81,20 @@ const tinyCatalog = (overrides: { template?: string; styles?: unknown[] } = {}) 
       styles: [{ id: "01-Crayon", name: "크레용", pages: [{ startMonth: 1, endMonth: 12, template: overrides.template ?? "/a.json", preview: "/a.jpg" }] }],
     },
   ],
+});
+
+test("달력 패널을 처음 열면 12개월을 펴 두고, 12개월이 없으면 첫 개월 수, 목록이 비면 아무것도 펴지 않는다", () => {
+  const picker = getCalendarPicker(CATALOG);
+
+  assert.equal(getDefaultMonthsPerPage(picker), 12);
+  assert.equal(getDefaultMonthsPerPage(picker.filter((option) => option.monthsPerPage !== 12)), 3);
+  assert.equal(getDefaultMonthsPerPage([]), null);
+});
+
+test("달력 패널은 고른 개월 수 → 지금 달력 장의 개월 수 → 기본 개월 수 순으로 디자인 카드를 편다", () => {
+  const sidebarSource = readFileSync("src/ui/SidebarLeft.tsx", "utf8");
+
+  assert.ok(sidebarSource.includes("chosenMonthsPerPage ?? selectedCalendarPage?.monthsPerPage ?? getDefaultMonthsPerPage(calendarPicker ?? [])"));
 });
 
 test("디자인이 없는 개월 수는 고르기 목록에서 빠진다", () => {

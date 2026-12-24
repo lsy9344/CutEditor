@@ -20,7 +20,9 @@ export const USAGE_PATHS = [
   "/done/cutout", // 내 사진 스티커가 붙었다
   "/f/adjust", // 사진 보정(분위기·밝기 등)을 바꿨다
   "/f/erase", // 얼룩 지우기 획을 그었다
+  "/photo/add", // 사진을 넣었다(틀을 고른 사람 중 편집을 시작한 사람)
   "/save/start", // 저장을 시작했다
+  "/save/preview", // 휴대폰 저장 화면('사진이 준비됐어요')까지 갔다. 길게 눌러 저장한 사람은 여기까지만 셀 수 있다
   "/save/done", // 저장(또는 휴대폰 사진 저장·공유)을 마쳤다
   "/save/failed", // 저장이 실패했다
   "/tutorial/done", // 사용법 안내를 끝까지 봤다
@@ -31,7 +33,7 @@ export type UsagePath = (typeof USAGE_PATHS)[number];
 
 // GA 이벤트 이름과 함께 보내는 매개변수. 이름을 바꾸면 GA 보고서의 과거 기록과 이어지지 않는다.
 export const USAGE_EVENT_NAMES = [
-  "menu_open", // menu, menu_place(rail·toolbar)
+  "menu_open", // menu, menu_place(rail·toolbar·gallery: 처음 화면의 [달력 만들기])
   "category_pick", // category
   "layout_select", // layout_kind, layout_id, design_id, months_per_page
   "photo_add", // file_type, file_size_mb
@@ -62,6 +64,7 @@ export const USAGE_EVENT_NAMES = [
   "undo",
   "redo",
   "save_start", // save_route
+  "save_preview", // 휴대폰 저장 화면이 열렸다
   "save_done", // save_location, duration_ms, missing_sticker_count, photo_count, text_count, sticker_count, layout_kind, layout_id
   "save_failed", // fail_reason
   "save_cancelled",
@@ -97,8 +100,12 @@ export const getVercelUsagePath = (eventName: UsageEventName, params: AnalyticsP
       return "/f/adjust";
     case "photo_erase":
       return "/f/erase";
+    case "photo_add":
+      return "/photo/add";
     case "save_start":
       return "/save/start";
+    case "save_preview":
+      return "/save/preview";
     case "save_done":
       return "/save/done";
     case "save_failed":

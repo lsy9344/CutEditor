@@ -78,7 +78,8 @@ const clickButton = (name) => {
 const openAutoCenterResult = async ({ width, height, isTouch }, frameName = "4컷 세로 1") => {
   const { port } = server.httpServer.address();
   const page = await browser.openPage({ url: `http://127.0.0.1:${port}/`, width, height, isTouch });
-  for (const name of ["건너뛰기", frameName.slice(0, 2), frameName, "사진 스티커"]) await page.waitFor(`[${name}]`, clickButton, name);
+  const tutorialSteps = isTouch ? [] : ["건너뛰기"]; // 휴대폰 배치에서는 튜토리얼이 저절로 뜨지 않습니다
+  for (const name of [...tutorialSteps, frameName.slice(0, 2), frameName, "사진 스티커"]) await page.waitFor(`[${name}]`, clickButton, name);
   await page.waitFor("사진 넣는 자리", (selector) => document.querySelector(selector) !== null, PANEL_PHOTO_INPUT);
   await page.setFile(PANEL_PHOTO_INPUT, PHOTO);
   await page.waitFor("[오리기]", clickButton, "1번째 사진으로");

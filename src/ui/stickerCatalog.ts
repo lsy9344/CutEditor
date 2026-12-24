@@ -12,11 +12,10 @@ export type StickerSlot = {
 export type StickerCategory = {
   id: string;
   label: string;
-  description: string;
+  tabLabel: string; // 패널 위 탭에 쓰는 짧은 이름
   assetPrefix: string;
   slotCount: number;
-  previewCandidates: string[];
-  stickers: StickerSlot[];
+  stickers: StickerSlot[]; // 보이는 순서(많이 붙인 것이 앞)
 };
 
 function buildStickerPath(key: string, extensions: readonly string[] = STICKER_EXTENSIONS): string[] {
@@ -42,34 +41,49 @@ export function buildStickerSlots(prefix: string, slotCount: number): StickerSlo
   });
 }
 
-// Temporary mock categories for the new UI
+// 손님이 많이 붙인 스티커 번호(2026-12-18~24 사용 기록). 종류마다 맨 앞에 보여 굴리지 않고 고르게 합니다.
+const POPULAR_STICKER_NUMBERS: Record<string, number[]> = {
+  "1s": [36, 28, 37, 41, 27, 38],
+  "2s": [10, 19, 12],
+  "3s": [9],
+};
+
+// 스티커 이름(예: 1s_36ss)에 든 번호. 보이는 순서가 바뀌어도 스티커를 같은 번호로 부릅니다.
+export const getStickerSlotNumber = (key: string): number => Number(key.match(/_(\d+)ss$/)?.[1] ?? 0);
+
+// 많이 붙인 스티커를 적힌 순서대로 앞에 두고, 나머지는 원래 순서를 지킵니다.
+export function orderPopularFirst(slots: StickerSlot[], popularNumbers: number[]): StickerSlot[] {
+  const popularSlots = popularNumbers.flatMap((popularNumber) => slots.filter((slot) => getStickerSlotNumber(slot.key) === popularNumber));
+  return [...popularSlots, ...slots.filter((slot) => !popularSlots.includes(slot))];
+}
+
+const buildCategoryStickers = (prefix: string, slotCount: number): StickerSlot[] =>
+  orderPopularFirst(buildStickerSlots(prefix, slotCount), POPULAR_STICKER_NUMBERS[prefix] ?? []);
+
 export const STICKER_CATEGORIES: StickerCategory[] = [
   {
     id: "basic",
     label: "기본 스티커",
-    description: "다양한 기본 도형과 기호",
+    tabLabel: "기본",
     assetPrefix: "1s",
     slotCount: 49,
-    previewCandidates: buildStickerPath("1s"),
-    stickers: buildStickerSlots("1s", 49),
+    stickers: buildCategoryStickers("1s", 49),
   },
   {
     id: "deco",
     label: "레터링 스티커",
-    description: "해피 벌스데이, 기념일, 특별한 순간 메세지",
+    tabLabel: "레터링",
     assetPrefix: "2s",
     slotCount: 31,
-    previewCandidates: buildStickerPath("2s"),
-    stickers: buildStickerSlots("2s", 31),
+    stickers: buildCategoryStickers("2s", 31),
   },
   {
     id: "point",
     label: "말풍선/화살표",
-    description: "말풍선과 손그림 포인트 장식",
+    tabLabel: "말풍선",
     assetPrefix: "3s",
     slotCount: 31,
-    previewCandidates: buildStickerPath("3s"),
-    stickers: buildStickerSlots("3s", 31),
+    stickers: buildCategoryStickers("3s", 31),
   }
 ];
 

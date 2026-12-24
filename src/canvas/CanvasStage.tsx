@@ -127,6 +127,7 @@ export type CanvasCutoutEditProps = {
   isCenterCutout: boolean; // 고른 스티커가 사람을 못 찾아 자동으로 사진 가운데 것을 오린 것인지
   errorMessage: string | null;
   onRegenerate: (stickerId: string, changes: CutoutChanges) => void;
+  onCreate: ((imageId: string) => void) | null; // 고른 사진으로 바로 내 사진 스티커 만들기(기능이 꺼져 있으면 null)
   onSave: ((stickerId: string, opener: HTMLElement) => void) | null;
   pick: CanvasCutoutPick | null; // 첫 고르기(stickerId null)·다시 고르기 중일 때
   onPick: (point: { x: number; y: number }) => void;
@@ -3016,6 +3017,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               type="button"
               className="linear-button linear-button--secondary"
               onClick={historyControls.onUndo}
+              data-analytics-repeat // 여러 번 눌러 쓰는 버튼이라 연타(rage_click)로 세지 않습니다
               disabled={!historyControls.canUndo}
               style={{ flex: 1, minHeight: '44px', minWidth: 'min-content', padding: HISTORY_BUTTON_PADDING, fontSize: '14px', border: 'var(--border-width) solid var(--linear-neutral-500)', opacity: historyControls.canUndo ? 1 : 0.5 }}
               title="마지막 변경을 되돌립니다 (Ctrl+Z)"
@@ -3026,6 +3028,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               type="button"
               className="linear-button linear-button--secondary"
               onClick={historyControls.onRedo}
+              data-analytics-repeat // 여러 번 눌러 쓰는 버튼이라 연타(rage_click)로 세지 않습니다
               disabled={!historyControls.canRedo}
               style={{ flex: 1, minHeight: '44px', minWidth: '44px', padding: HISTORY_BUTTON_PADDING, fontSize: '14px', border: 'var(--border-width) solid var(--linear-neutral-500)', opacity: historyControls.canRedo ? 1 : 0.5 }}
               title="되돌린 변경을 다시 합니다 (Ctrl+Shift+Z)"
@@ -3069,7 +3072,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   userSelect: 'none'
                 }}
               >
-                원래 사진
+                {/* 누르고 있어야 보인다는 것을 글자로 알립니다. 휴대폰 세로는 줄이 좁아 짧은 글자를 그대로 씁니다(60px 안, UX6-4). */}
+                {isMobilePortraitLayout ? '원래 사진' : '꾹 눌러 비교'}
               </button>
             )}
           </div>
@@ -3479,6 +3483,18 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               )}
               {/* 기본 컬러 인풋 제거: 커스텀 원형 팔레트 사용 */}
             </div>
+          )}
+
+          {/* 내 사진 스티커는 메뉴를 열어야만 보였습니다. 사진을 고른 자리에서 바로 만들 수 있게 합니다. */}
+          {selectedImage && cutoutEdit.onCreate && (
+            <button
+              type="button"
+              className="linear-button linear-button--secondary"
+              onClick={() => cutoutEdit.onCreate?.(selectedImage.id)}
+              style={{ ...PHOTO_PANEL_BUTTON_STYLE, width: '100%', marginTop: '8px' }}
+            >
+              {CUTOUT_COPY.fromPhoto}
+            </button>
           )}
 
           {/* 사진 빼기 버튼 */}

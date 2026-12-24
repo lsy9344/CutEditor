@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { fontLoader } from '../utils/fontLoader';
+import { fontLoader, orderPopularFontsFirst } from '../utils/fontLoader';
 
 export interface FontInfo {
   name: string;
@@ -69,7 +69,7 @@ export const useFonts = () => {
         });
 
       fontLoader.register(fontInfos);
-      return fontInfos;
+      return orderPopularFontsFirst(fontInfos);
     } catch (err) {
       throw new Error(`폰트를 불러오는데 실패했습니다: ${err}`);
     }

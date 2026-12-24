@@ -1,0 +1,104 @@
+/* global document, window, HTMLAnchorElement -- 아래 화면 함수들은 브라우저 안에서 돕니다 */
+import test, { after, before } from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import react from "@vitejs/plugin-react";
+import { createServer } from "vite";
+
+import { findBrowser, launchBrowser } from "../helpers/browserPage.mjs";
+
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const ANDROID_CHROME = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+const ANDROID_KAKAOTALK = "Mozilla/5.0 (Linux; Android 14; SM-S921N Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 KAKAOTALK/11.2.0 (INAPP)";
+const IPHONE_SAFARI = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
+const LONG_PRESS_GUIDE = "아래 사진을 길게 눌러 저장해 주세요.";
+const TAP_SAVE_GUIDE = "[사진에 저장]을 누르면 사진 앱에 넣을 수 있어요.";
+
+const browserPath = findBrowser();
+const skip = browserPath ? false : "Chromium이 없습니다(CHROME_PATH로 알려 줄 수 있음)";
+let server;
+let browser;
+
+before(async () => {
+  if (!browserPath) return;
+  server = await createServer({
+    root: ROOT,
+    configFile: false,
+    logLevel: "error",
+    cacheDir: "node_modules/.vite-browser-test-save", // 다른 화면 시험과 같은 때 돌아도 미리 묶은 파일이 겹치지 않게
+    plugins: [react()],
+    server: { host: "127.0.0.1", port: 0, hmr: false, watch: null },
+  });
+  await server.listen();
+  browser = await launchBrowser(browserPath);
+});
+
+after(async () => {
+  await browser?.close();
+  await server?.close();
+});
+
+// 프레임 카드는 이름표(aria-label)로, 나머지 버튼은 보이는 글자로 찾습니다.
+const clickButton = (name) => {
+  const button = [...document.querySelectorAll('button, [role="button"]')]
+    .find((item) => item.getClientRects().length > 0 && !item.disabled && (item.getAttribute("aria-label") ?? item.textContent).trim() === name);
+  button?.click();
+  return Boolean(button);
+};
+
+// 공유 화면(손님이 취소함)과 내려받기를 가짜로 바꿔, 무엇을 불렀는지만 적습니다.
+const recordSaveCalls = () => {
+  window.saveCalls = [];
+  navigator.canShare = () => true;
+  navigator.share = async () => {
+    window.saveCalls.push("share");
+    throw new DOMException("cancelled", "AbortError");
+  };
+  const clickLink = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function click() {
+    if (!this.download) return clickLink.call(this);
+    window.saveCalls.push("download");
+    return undefined;
+  };
+};
+
+const readSaveGuide = () => document.querySelector('[aria-labelledby="export-overlay-title"] p[role="status"]')?.textContent.trim() ?? null;
+
+// 프레임 그림이 아직 오는 중이면 앱이 저장을 미루므로, [다시 저장하기]가 보이면 눌러 가며 저장 화면의 안내를 기다립니다.
+const openSaveGuide = () => {
+  [...document.querySelectorAll("button")].find((item) => item.textContent.trim() === "다시 저장하기")?.click();
+  return document.querySelector('[aria-labelledby="export-overlay-title"] p[role="status"]')?.textContent.trim() ?? null;
+};
+
+// 휴대폰 저장 화면을 열고 [사진에 저장]을 누른 앞뒤의 안내와 부른 저장 방법을 돌려줍니다.
+const saveOnPhone = async (userAgent) => {
+  const { port } = server.httpServer.address();
+  const page = await browser.openPage({ url: `http://127.0.0.1:${port}/`, width: 390, height: 844, isTouch: true, userAgent });
+  for (const name of ["4컷", "4컷 세로 1", "저장", "빈 칸 그대로 저장하기"]) await page.waitFor(`[${name}]`, clickButton, name);
+  const guideBefore = await page.waitFor("저장 화면의 안내", openSaveGuide);
+  await page.evaluate(recordSaveCalls); // 화면이 다 뜬 뒤에 바꿔야 처음 불러올 때의 새로 고침에 지워지지 않습니다
+  await page.waitFor("[사진에 저장]", clickButton, "사진에 저장");
+  const saveCalls = await page.waitFor("저장 방법", () => (window.saveCalls.length > 0 ? window.saveCalls : null));
+  return { guideBefore, guideAfter: await page.evaluate(readSaveGuide), saveCalls };
+};
+
+test("Android Chrome: [사진에 저장]을 누르면 공유 화면 없이 내려받고, 어디에 있는지와 길게 눌러 저장을 알려 준다", { skip }, async () => {
+  const { guideBefore, guideAfter, saveCalls } = await saveOnPhone(ANDROID_CHROME);
+  assert.equal(guideBefore, TAP_SAVE_GUIDE);
+  assert.deepEqual(saveCalls, ["download"]);
+  assert.match(guideAfter, /다운로드 앨범/);
+  assert.match(guideAfter, /길게 눌러 저장/);
+});
+
+test("앱 안에서 열린 Android 화면: 처음부터 길게 눌러 저장을 알리고, 공유를 취소해도 그 안내가 남는다", { skip }, async () => {
+  const { guideBefore, guideAfter, saveCalls } = await saveOnPhone(ANDROID_KAKAOTALK);
+  assert.equal(guideBefore, LONG_PRESS_GUIDE);
+  assert.deepEqual(saveCalls, ["share"]);
+  assert.equal(guideAfter, LONG_PRESS_GUIDE);
+});
+
+test("iPhone Safari: 지금처럼 공유 화면([이미지 저장])을 연다", { skip }, async () => {
+  const { guideBefore, saveCalls } = await saveOnPhone(IPHONE_SAFARI);
+  assert.equal(guideBefore, TAP_SAVE_GUIDE);
+  assert.deepEqual(saveCalls, ["share"]);
+});

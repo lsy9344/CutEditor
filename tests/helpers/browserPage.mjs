@@ -56,13 +56,15 @@ export const launchBrowser = async (browserPath) => {
     socket.send(JSON.stringify({ id: lastId, method, params, sessionId }));
   });
 
-  const openPage = async ({ url, width, height, isTouch }) => {
+  // userAgent를 주면 그 브라우저인 척합니다(휴대폰 종류에 따라 갈리는 저장 흐름 시험용).
+  const openPage = async ({ url, width, height, isTouch, userAgent }) => {
     const { browserContextId } = await send("Target.createBrowserContext");
     const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
     const call = (method, params) => send(method, params, sessionId);
     await call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: isTouch ? 2 : 1, mobile: isTouch });
     await call("Emulation.setTouchEmulationEnabled", { enabled: isTouch });
+    if (userAgent) await call("Emulation.setUserAgentOverride", { userAgent });
     await call("Page.navigate", { url });
 
     const evaluate = async (pageFunction, ...args) => {

@@ -58,9 +58,12 @@ import type { BrushSize, LayoutMediaMatches, PhotoToolMode } from './photo/photo
 import { LAYOUT_MEDIA_QUERIES, shouldEndPhotoEraseOnLayoutChange, shouldKeepCutoutPickMode, shouldKeepPhotoEraseMode } from './photo/photoTool'
 import { PHOTO_WORKING_MAX_SIDE } from './photo/photoRender'
 import {
+  getExportSaveGuide,
   getMobileExportLimits,
   getMobileSaveFallback,
+  isAndroidInAppBrowser,
   isShareAbortError,
+  shouldDownloadBeforeShare,
   shouldShowManualSaveHintImmediately,
 } from './utils/exportBehavior'
 import { exportStageToBlob } from './utils/stageExport'
@@ -93,7 +96,7 @@ import { getMenuAfterSelect, getSelectedMenu } from './ui/editorMenu'
 import { getAnalyticsScreen, getSafeImageFileType, getStickerAnalyticsId, trackUsage, trackUsageThrottled } from './utils/usageTracking'
 import { getCurrentScreenId, setAnalyticsUserProperties, trackScreen, type AnalyticsParams } from './utils/googleAnalytics'
 import type { TutorialCardTarget, TutorialMenuTarget, TutorialScreen, TutorialTarget } from './ui/tutorialSteps'
-import { getNextTutorialStep, getTutorialSteps, isTutorialCardTarget } from './ui/tutorialSteps'
+import { getNextTutorialStep, getTutorialSteps, isTutorialCardTarget, shouldOpenTutorialOnLoad } from './ui/tutorialSteps'
 import { getInlineStatusView, getNoticeView, splitPhotosByLayout } from './state/appNotice'
 import type { AppNotice, ImportRequestSource, InlineStatus, NoticeActionId, NoticeTone } from './state/appNotice'
 import type { FocusReturnOrigin, PickFocusTarget } from './state/modalFocus'
@@ -242,6 +245,8 @@ const TUTORIAL_STEPS_FRAME_COLOR_LOCKED = getTutorialSteps({ ...TUTORIAL_STEP_OP
 const TUTORIAL_STEPS_CALENDAR = getTutorialSteps({ ...TUTORIAL_STEP_OPTIONS, frameColorLock: 'calendar' })
 // 저장 버튼이 막혔을 때 알려 주는 문구(스펙 '편집기의 고른 틀')
 const SAVE_NEEDS_LAYOUT_MESSAGE = '먼저 프레임이나 달력을 골라 주세요';
+// 카카오톡·인스타그램 안에서 열리면 만든 사진을 내려받지 못하는 일이 있어, 꾸미기 전에 알립니다.
+const IN_APP_BROWSER_NOTICE = '앱 안에서 열린 화면이라 사진 저장이 안 될 수 있어요. 메뉴에서 [다른 브라우저로 열기]를 눌러 주세요.';
 const FONT_LOAD_FAILED_MESSAGE = '글씨체를 받지 못해 저장하지 않았습니다. 인터넷 연결을 확인한 뒤 다시 저장해 주세요.';
 // 저장할 때 폰트를 기다리는 상한. 넘으면 받기 실패와 같게 저장을 멈춘다.
 const SAVE_FONT_WAIT_LIMIT_MS = 30_000;
@@ -862,6 +867,7 @@ function App() {
   const [exportObjectUrl, setExportObjectUrl] = useState<string | null>(null);
   const [exportFilename, setExportFilename] = useState<string>("");
   const [exportManualSaveRequired, setExportManualSaveRequired] = useState<boolean>(false);
+  const [hasExportDownloadStarted, setHasExportDownloadStarted] = useState(false); // [사진에 저장]으로 내려받기를 시작했는지(어디에 있는지 안내)
   const [exportMissingStickerCount, setExportMissingStickerCount] = useState(0); // 모바일 미리보기에 보여 줄 빠진 스티커 수
   const [isStickerExportPreview, setIsStickerExportPreview] = useState(false); // 공유 화면에 스티커를 보이는지(긴 그림 높이 제한)
   const [viewportWidth, setViewportWidth] = useState<number>(() => (
@@ -872,12 +878,15 @@ function App() {
       ? window.matchMedia('(pointer: coarse)').matches
       : false
   ));
+  const isResponsiveMobile = useMemo(() => {
+    return viewportWidth <= 768 || (hasCoarsePointer && viewportWidth <= 1024);
+  }, [hasCoarsePointer, viewportWidth]);
   // 제어판·캔버스 배치 미디어 조건은 change 이벤트로 따라가 회전 직후 첫 렌더부터 맞는 값을 씁니다(보정표 D-13).
   const [layoutMedia, setLayoutMedia] = useState<LayoutMediaMatches>(readLayoutMediaMatches);
   const [mobilePanel, setMobilePanel] = useState<EditorMenu | null>(null);
   const [desktopPanel, setDesktopPanel] = useState<EditorMenu | null>(null);
   // 손님이 메뉴 버튼으로 패널을 열 때만 셉니다(닫을 때와 캔버스에서 고른 대상으로 패널이 바뀔 때는 빼고).
-  const trackMenuOpen = (panel: EditorMenu, openPanel: EditorMenu | null, menuPlace: 'rail' | 'toolbar') => {
+  const trackMenuOpen = (panel: EditorMenu, openPanel: EditorMenu | null, menuPlace: 'rail' | 'toolbar' | 'gallery') => {
     if (openPanel !== panel) trackUsage('menu_open', { menu: panel, menu_place: menuPlace });
   };
   // 달력 메뉴를 처음 열 때 catalog를 받습니다. 받는 중에 패널을 닫으면 다음에 열 때 다시 받습니다.
@@ -902,7 +911,10 @@ function App() {
       isCancelled = true;
     };
   }, [isCalendarMenuOpen, calendarPicker, isCalendarCatalogFailed]);
-  const [tutorialStep, setTutorialStep] = useState<number | null>(0);
+  // 열자마자 안내를 띄울지는 처음 한 번만 정합니다(휴대폰은 띄우지 않고 첫 화면의 [사용법 보기]로 엽니다).
+  const [tutorialStep, setTutorialStep] = useState<number | null>(() => (
+    shouldOpenTutorialOnLoad({ isMobileLayout: isResponsiveMobile, isBoothLaunch: parseLaunchContextFromLocation() !== null }) ? 0 : null
+  ));
   const railFrameButtonRef = useRef<HTMLButtonElement>(null);
   const railCalendarButtonRef = useRef<HTMLButtonElement>(null);
   const railTextButtonRef = useRef<HTMLButtonElement>(null);
@@ -1035,9 +1047,6 @@ function App() {
     };
   }, []);
 
-  const isResponsiveMobile = useMemo(() => {
-    return viewportWidth <= 768 || (hasCoarsePointer && viewportWidth <= 1024);
-  }, [hasCoarsePointer, viewportWidth]);
   // 저장하는 동안에는 화면 폭이 바뀌어도 고정한 배치를 씁니다. 그래야 캔버스가 다시 마운트되지 않습니다(UX4-1).
   const isMobileEditor = resolveMobileEditor({ lockedMobileLayout, isResponsiveMobile });
 
@@ -2522,20 +2531,24 @@ function App() {
       isStandalone: isStandaloneDisplayMode(),
     });
     setExportManualSaveRequired(isManualSaveHintImmediate);
+    setHasExportDownloadStarted(false);
     // 길게 눌러 직접 저장하는 화면은 저장했는지 알 수 없어, 저장할 사진까지 보였는지를 따로 남깁니다.
-    if (!isSticker) hasSavePreviewRef.current = true;
+    if (!isSticker) {
+      hasSavePreviewRef.current = true;
+      trackUsage('save_preview');
+    }
     setExportMissingStickerCount(overlayMissingStickerCount);
     setExportOverlayOpen(true);
   };
 
   const handleMobileSaveToPhotos = async () => {
     if (!exportBlob) return;
-    setExportManualSaveRequired(false);
+    const saveEnvironment = { userAgent: getCurrentUserAgent(), isStandalone: isStandaloneDisplayMode() };
 
     try {
       const file = new File([exportBlob], exportFilename || makeSaveFilename(new Date(), calendarFileNamePart), { type: 'image/png' });
       const nav = navigator as unknown as { canShare?: (data: { files: File[] }) => boolean; share?: (data: { files: File[]; title: string }) => Promise<void> };
-      if (canShareExportFile(file) && 'share' in navigator) {
+      if (!shouldDownloadBeforeShare(saveEnvironment) && canShareExportFile(file) && 'share' in navigator) {
         await nav.share?.({ files: [file], title: '우리 사진' });
         if (!isStickerExportPreview) trackSaveDone({ save_location: 'share' }); // 스티커만 저장은 세지 않습니다
         // 공유 완료 후 오버레이 닫기
@@ -2551,12 +2564,7 @@ function App() {
       console.warn('Web Share API 실패 또는 미지원');
     }
 
-    const mobileSaveFallback = getMobileSaveFallback({
-      userAgent: getCurrentUserAgent(),
-      isStandalone: isStandaloneDisplayMode(),
-    });
-
-    if (mobileSaveFallback === 'manual-preview') {
+    if (getMobileSaveFallback(saveEnvironment) === 'manual-preview') {
       setExportManualSaveRequired(true);
       return;
     }
@@ -2570,6 +2578,7 @@ function App() {
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
+      setHasExportDownloadStarted(true);
       if (!isStickerExportPreview) trackSaveDone({ save_location: 'download' });
       return;
     } catch {
@@ -2668,6 +2677,24 @@ function App() {
     }
   };
 
+  // 메뉴 버튼 밖(안내의 [달력 고르기], 처음 화면의 [달력 만들기])에서 달력 메뉴를 엽니다.
+  // 닫힐 때 포커스가 돌아갈 달력 메뉴 버튼을 돌려줍니다.
+  const openCalendarMenu = (): HTMLButtonElement | null => {
+    const calendarButton = (isMobileEditor ? toolbarCalendarButtonRef : railCalendarButtonRef).current;
+    if (!isMobileEditor) {
+      setDesktopPanel('calendar');
+      return calendarButton;
+    }
+    mobileSheetOpenerRef.current = calendarButton;
+    setMobilePanel('calendar');
+    return calendarButton;
+  };
+
+  const handleGalleryCalendarOpen = () => {
+    trackMenuOpen('calendar', isMobileEditor ? mobilePanel : desktopPanel, 'gallery');
+    openCalendarMenu();
+  };
+
   const handleNoticeAction = (actionId: NoticeActionId) => {
     const currentNotice = notice;
     if (actionId === 'retry-save' && currentNotice?.kind === 'save-failed' && isSaveWaitingForImages()) {
@@ -2692,14 +2719,7 @@ function App() {
       return;
     }
     if (actionId === 'pick-calendar') {
-      const calendarButton = (isMobileEditor ? toolbarCalendarButtonRef : railCalendarButtonRef).current;
-      noticeOpenerRef.current = calendarButton;
-      if (!isMobileEditor) {
-        setDesktopPanel('calendar');
-        return;
-      }
-      mobileSheetOpenerRef.current = calendarButton;
-      setMobilePanel('calendar');
+      noticeOpenerRef.current = openCalendarMenu();
     }
     // 'close'는 닫기만 합니다. retrySaveRef는 비우지 않습니다(결정 F, 설계 4.5).
   };
@@ -2901,6 +2921,10 @@ function App() {
   const selectedText = selectedTextId ? texts.find(t => t.id === selectedTextId) : undefined;
   const selectedSticker = selectedStickerId ? stickers.find(s => s.id === selectedStickerId) : undefined;
 
+  // 패널의 [오리기]와 사진 편집 카드의 [이 사진으로 스티커 만들기]가 함께 씁니다.
+  const handleCutoutCreateFromPhoto = (imageId: string) => {
+    void handleCutoutCreate(imageId, PHOTO_EDIT_FEATURES.cutoutSubjectChoice ? cutoutSubject : "person");
+  };
   const cutoutCandidateImages = selectedLayout
     ? selectedLayout.slots
         .map((slot) => editorState.userImages.find((image) => image.slotId === slot.id))
@@ -2939,7 +2963,9 @@ function App() {
         failedLines: isImportFailureInPanel ? getInlineStatusView(inlineStatus, true).lines : null,
       },
       errorMessage: cutoutError && cutoutCandidateImages.some((image) => image.id === cutoutError.targetId) ? cutoutError.message : null,
-      onCreate: (imageId: string) => { void handleCutoutCreate(imageId, PHOTO_EDIT_FEATURES.cutoutSubjectChoice ? cutoutSubject : "person"); },
+      onCreate: handleCutoutCreateFromPhoto,
+      // 휴대폰에서는 시트가 프레임 고르기 화면을 덮습니다. 시트를 닫아 바로 고르게 합니다(데스크톱은 옆에 이미 보임).
+      onPickFrame: isMobileEditor ? () => setMobilePanel(null) : null,
       onPreload: () => { void preloadSegmentation().catch(() => undefined); },
       subject: cutoutSubject,
       showSubjectChoice: PHOTO_EDIT_FEATURES.cutoutSubjectChoice,
@@ -2961,6 +2987,9 @@ function App() {
       options={availableOptions}
       onSelectFrame={handleFrameSelect}
       onSelectCategory={handleCategoryPick}
+      onOpenCalendar={handleGalleryCalendarOpen}
+      onOpenTutorial={isMobileEditor ? handleTutorialOpen : undefined}
+      browserNotice={isAndroidInAppBrowser(getCurrentUserAgent()) ? IN_APP_BROWSER_NOTICE : undefined}
     />
   ) : (
     <CanvasStage
@@ -2995,6 +3024,7 @@ function App() {
         isCenterCutout: selectedStickerId !== null && selectedStickerId === centerCutoutId,
         errorMessage: cutoutError && cutoutError.targetId === editorState.selection ? cutoutError.message : null,
         onRegenerate: (stickerId: string, changes: CutoutChanges) => { void handleCutoutRegenerate(stickerId, changes); },
+        onCreate: PHOTO_EDIT_FEATURES.cutout ? handleCutoutCreateFromPhoto : null,
         pick: photoToolMode === "pick-point" && cutoutPick ? { sourceImageId: cutoutPick.sourceImageId, stickerId: cutoutPick.stickerId, message: cutoutPick.message } : null,
         onPick: handleCutoutPickPoint,
         onPickStart: enterCutoutReplacePick,
@@ -3509,10 +3539,8 @@ function App() {
                 닫기
               </button>
             </div>
-            <p style={{ marginBottom: 12 }}>
-              {exportManualSaveRequired
-                ? '아래 사진을 길게 눌러 저장해 주세요.'
-                : '[사진에 저장]을 누르면 사진 앱에 넣을 수 있어요.'}
+            <p role="status" style={{ marginBottom: 12 }}>
+              {getExportSaveGuide({ hasDownloadStarted: hasExportDownloadStarted, isManualSaveRequired: exportManualSaveRequired })}
             </p>
             {exportMissingStickerCount > 0 && (
               <p className="linear-status--warning" style={{ marginBottom: 12 }}>{CUTOUT_COPY.missingStickers(exportMissingStickerCount)}</p>

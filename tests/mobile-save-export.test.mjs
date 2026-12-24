@@ -22,18 +22,39 @@ test("모바일 저장 시트의 이미지 열기 버튼도 공통 미리보기 
 test("모바일 다운로드 폴백 앵커는 현재 탭 이탈을 막기 위해 새 탭으로 연다", () => {
   const source = readFileSync("src/App.tsx", "utf8");
 
-  assert.match(source, /getMobileSaveFallback\(/);
+  assert.match(source, /if \(getMobileSaveFallback\(saveEnvironment\) === 'manual-preview'\) \{/);
   assert.match(source, /if \(mobileSaveFallback === 'manual-preview'\) \{/);
   assert.match(source, /setExportManualSaveRequired\(true\);/);
   assert.doesNotMatch(source, /a\.target = '_blank';/);
 });
 
-test("갤럭시 계열 모바일 저장 시트는 열리자마자 길게 눌러 저장 안내를 준비한다", () => {
+test("길게 눌러 저장해야 하는 화면(앱 안 화면·홈 화면에 깐 앱)은 열리자마자 그 안내를 준비한다", () => {
   const source = readFileSync("src/App.tsx", "utf8");
 
   assert.match(source, /shouldShowManualSaveHintImmediately/);
   assert.match(source, /const isManualSaveHintImmediate = shouldShowManualSaveHintImmediately\(\{[\s\S]*?setExportManualSaveRequired\(isManualSaveHintImmediate\);/);
-  assert.match(source, /아래 사진을 길게 눌러 저장해 주세요\./);
+  // 한 번 띄운 안내는 [사진에 저장]을 눌러도(공유를 취소해도) 지우지 않습니다.
+  assert.doesNotMatch(source, /if \(!exportBlob\) return;\s*setExportManualSaveRequired\(false\);/);
+});
+
+test("Android의 삼성 인터넷·Chrome은 [사진에 저장] 한 번으로 내려받고, 어디에 있는지 알려 준다", () => {
+  const source = readFileSync("src/App.tsx", "utf8");
+
+  // 공유 화면보다 내려받기가 먼저입니다(Android 공유 화면에는 사진 저장이 없음).
+  assert.match(source, /if \(!shouldDownloadBeforeShare\(saveEnvironment\) && canShareExportFile\(file\) && 'share' in navigator\) \{/);
+  // 내려받은 뒤에도 화면과 미리보기를 남겨, 실패했으면 길게 눌러 저장할 수 있습니다.
+  assert.match(source, /a\.click\(\);\s*document\.body\.removeChild\(a\);\s*setHasExportDownloadStarted\(true\);\s*if \(!isStickerExportPreview\) trackSaveDone\(\{ save_location: 'download' \}\);/);
+  assert.match(source, /setExportManualSaveRequired\(isManualSaveHintImmediate\);\s*setHasExportDownloadStarted\(false\);/);
+  assert.match(source, /<p role="status"[^>]*>\s*\{getExportSaveGuide\(\{ hasDownloadStarted: hasExportDownloadStarted, isManualSaveRequired: exportManualSaveRequired \}\)\}/);
+});
+
+test("앱 안에서 열린 Android 화면은 꾸미기 전에 다른 브라우저로 열라고 알린다", () => {
+  const source = readFileSync("src/App.tsx", "utf8");
+  const gallerySource = readFileSync("src/canvas/FrameGallery.tsx", "utf8");
+
+  assert.match(source, /browserNotice=\{isAndroidInAppBrowser\(getCurrentUserAgent\(\)\) \? IN_APP_BROWSER_NOTICE : undefined\}/);
+  assert.match(source, /const IN_APP_BROWSER_NOTICE = '[^']*\[다른 브라우저로 열기\][^']*';/);
+  assert.match(gallerySource, /\{browserNotice && \(\s*<p className="linear-status--warning"/);
 });
 
 test("공유 시트 취소는 후속 다운로드로 이어지지 않고 조용히 종료한다", () => {

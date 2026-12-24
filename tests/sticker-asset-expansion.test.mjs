@@ -97,3 +97,36 @@ test("모든 후보가 실패한 슬롯은 갤러리에서 렌더링하지 않�
   assert.match(panelSource, filterPattern, "EditorPanel 슬롯 필터");
   assert.match(gallerySource, filterPattern, "StickerGallery 슬롯 필터");
 });
+
+test("많이 붙인 스티커를 종류마다 맨 앞에 두고, 순서가 바뀌어도 같은 번호로 부른다", async () => {
+  const { STICKER_CATEGORIES, getStickerSlotNumber, orderPopularFirst } = await import("../src/ui/stickerCatalog.ts");
+
+  assert.equal(getStickerSlotNumber("1s_36ss"), 36);
+  assert.equal(getStickerSlotNumber("3s_9ss"), 9);
+  const slots = [1, 2, 3, 4].map((number) => ({ key: `1s_${number}ss`, candidates: [] }));
+  assert.deepEqual(orderPopularFirst(slots, [3, 1, 99]).map((slot) => slot.key), ["1s_3ss", "1s_1ss", "1s_2ss", "1s_4ss"]);
+  assert.deepEqual(orderPopularFirst(slots, []), slots);
+
+  const [basic, lettering, bubble] = STICKER_CATEGORIES;
+  assert.deepEqual(basic.stickers.slice(0, 6).map((slot) => getStickerSlotNumber(slot.key)), [36, 28, 37, 41, 27, 38]);
+  assert.deepEqual(lettering.stickers.slice(0, 3).map((slot) => getStickerSlotNumber(slot.key)), [10, 19, 12]);
+  assert.equal(getStickerSlotNumber(bubble.stickers[0].key), 9);
+  for (const category of STICKER_CATEGORIES) {
+    // 빠지거나 겹친 스티커 없이 자리만 바뀝니다.
+    assert.deepEqual(category.stickers.map((slot) => getStickerSlotNumber(slot.key)).sort((a, b) => a - b), Array.from({ length: category.slotCount }, (_, index) => index + 1));
+  }
+
+  const panelSource = readFileSync("src/ui/EditorPanel.tsx", "utf8");
+  assert.match(panelSource, /getStickerAltText\(selectedStickerCategoryItem\.label, getStickerSlotNumber\(slot\.key\) - 1\)/);
+});
+
+test("스티커 메뉴는 종류 카드를 거치지 않고 탭과 스티커 목록을 바로 보여 준다", () => {
+  const panelSource = readFileSync("src/ui/EditorPanel.tsx", "utf8");
+
+  assert.match(panelSource, /useState\(STICKER_CATEGORIES\[0\]\.id\)/);
+  assert.match(panelSource, /role="group" aria-label="스티커 종류"/);
+  assert.match(panelSource, /aria-pressed=\{isCategorySelected\}\s*aria-label=\{category\.label\}\s*onClick=\{\(\) => setSelectedStickerCategory\(category\.id\)\}/);
+  assert.doesNotMatch(panelSource, /← 스티커 종류/);
+  assert.doesNotMatch(catalogSource, /previewCandidates|description:/);
+  for (const tabLabel of ["기본", "레터링", "말풍선"]) assert.match(catalogSource, new RegExp(`tabLabel: "${tabLabel}",`));
+});

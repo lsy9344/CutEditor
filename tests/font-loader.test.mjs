@@ -345,3 +345,21 @@ test("목록을 받기 전에 등록한 기본 글꼴은 저장 대기가 파일
   assert.deepEqual(await waitForSave, []);
   assert.equal(fontLoader.isReady("Aritaburi"), true);
 });
+
+test("많이 고른 글씨체를 정한 순서대로 맨 앞에 두고 나머지는 원래 순서를 지킨다", async () => {
+  const { orderPopularFontsFirst, POPULAR_FONT_NAMES } = await loadTsModule("src/utils/fontLoader.ts");
+  const manifest = JSON.parse(readFileSync("public/font/fonts.json", "utf8")).map((fileName) => ({ name: fileName.replace(/\.ttf$/i, "") }));
+  const ordered = orderPopularFontsFirst(manifest).map((font) => font.name);
+
+  assert.deepEqual(ordered.slice(0, POPULAR_FONT_NAMES.length), POPULAR_FONT_NAMES, "많이 고른 글씨체는 모두 실제 목록에 있어야 합니다");
+  const restNames = manifest.map((font) => font.name).filter((name) => !POPULAR_FONT_NAMES.includes(name));
+  assert.deepEqual(ordered.slice(POPULAR_FONT_NAMES.length), restNames);
+  assert.equal(ordered.length, manifest.length);
+
+  // 자모가 풀린 한글 파일 이름(NFD)도 같은 글씨체로 알아봅니다.
+  const decomposed = [{ name: "Ycomputer" }, { name: "온글잎 위씨리스트".normalize("NFD") }];
+  assert.deepEqual(orderPopularFontsFirst(decomposed), [decomposed[1], decomposed[0]]);
+  assert.deepEqual(orderPopularFontsFirst([]), []);
+
+  assert.match(readFileSync("src/hooks/useFonts.ts", "utf8"), /return orderPopularFontsFirst\(fontInfos\);/);
+});
