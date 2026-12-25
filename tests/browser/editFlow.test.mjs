@@ -384,6 +384,29 @@ test("다른 메뉴를 열거나 되돌리면 자리 바꾸기가 끝나고, 비
   assert.notEqual(await page.evaluate(() => document.activeElement.tagName), "BODY", "사라진 칸 버튼에 있던 초점");
 });
 
+for (const screen of [SCREENS[1], SCREENS[2]]) {
+  test(`${screen.name}(${screen.width}×${screen.height}): 칸 목록 끝에서 Esc로 취소하면 초점이 돌아간 [자리 바꾸기]가 캔버스에 가려지지 않는다`, { skip }, async () => {
+    const page = await openSmallCalendar(screen);
+    await addPhoto(page, 1);
+    await page.waitFor("[자리 바꾸기]", () => {
+      const button = [...document.querySelectorAll("button")].find((item) => item.textContent.trim() === "자리 바꾸기");
+      button?.focus();
+      return Boolean(button);
+    });
+    await page.key("Enter");
+    await page.waitFor("첫 칸 초점", () => document.activeElement.textContent === "2번 칸으로 옮기기");
+    for (let count = 0; count < 4; count += 1) await page.key("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), "6번 칸으로 옮기기");
+    await page.key("Escape");
+    const result = await page.evaluate(() => {
+      const button = document.activeElement;
+      const { left, top, width, height } = button.getBoundingClientRect();
+      return { name: button.textContent.trim(), visible: [0.1, 0.5, 0.9].map((ratio) => button.contains(document.elementFromPoint(left + width / 2, top + height * ratio))) };
+    });
+    assert.deepEqual(result, { name: "자리 바꾸기", visible: [true, true, true] });
+  });
+}
+
 test("자리 바꾸기 중에 연 글씨체 창에서는 Esc와 초점을 그 창이 맡는다", { skip }, async () => {
   const page = await openEditor(SCREENS[0]);
   await addPhoto(page, 1);
