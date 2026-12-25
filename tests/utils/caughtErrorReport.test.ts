@@ -21,19 +21,28 @@ test("오류 자리는 stack 첫 줄에서 파일 이름·줄·칸만 읽는다"
   assert.deepEqual(getErrorPlace("글자"), {});
 });
 
-test("오류 안내 화면이 잡은 오류는 GA 예외로 한 번만, 문구 원문 없이 보낸다", () => {
+test("오류 안내 화면이 잡은 오류는 GA 예외로 한 번만, 문구 원문 없이 보낸다", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 10_000 });
   withFakeBrowser({ hostname: "127.0.0.1", search: "?ga_debug=1", origin: "http://127.0.0.1:4791" }, (fakeWindow) => {
     initGoogleAnalytics();
     const error = createError("TypeError: x\n    at App (http://127.0.0.1:4791/assets/index-abc.js:12:345)");
     reportCaughtError(error);
     reportCaughtError(error);
-    const exceptions = readGtagCommands(fakeWindow).filter((command) => command[1] === "exception");
+    const readExceptions = () => readGtagCommands(fakeWindow).filter((command) => command[1] === "exception");
+    const exceptions = readExceptions();
     assert.equal(exceptions.length, 1);
     assert.deepEqual(exceptions[0][2], {
       description: "TypeError | is not a function | index-abc.js:12:345",
       fatal: false,
       debug_mode: true,
     });
+    // 같은 오류 객체라도 1초가 지나 다시 던져지면 새로 센다
+    t.mock.timers.tick(999);
+    reportCaughtError(error);
+    assert.equal(readExceptions().length, 1);
+    t.mock.timers.tick(1);
+    reportCaughtError(error);
+    assert.equal(readExceptions().length, 2);
   });
 });
 

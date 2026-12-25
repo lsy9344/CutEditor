@@ -174,12 +174,15 @@ export const getErrorPlace = (error: unknown): Pick<ErrorReport, "fileName" | "l
 };
 
 // 같은 오류가 window와 오류 안내 화면 두 곳으로 와도(개발판 React) 한 번만 보낸다.
-const reportedErrors = new WeakSet<object>();
+// 같은 오류 객체가 나중에 다시 던져지면 새 오류이므로, 바로 이어 온 것만 거른다.
+const DUPLICATE_ERROR_MS = 1000;
+const reportedErrorTimes = new WeakMap<object, number>();
 
 const reportException = (report: ErrorReport) => {
   if (typeof report.error === "object" && report.error !== null) {
-    if (reportedErrors.has(report.error)) return;
-    reportedErrors.add(report.error);
+    const now = Date.now();
+    if (now - (reportedErrorTimes.get(report.error) ?? -Infinity) < DUPLICATE_ERROR_MS) return;
+    reportedErrorTimes.set(report.error, now);
   }
   sendAnalyticsEvent("exception", { description: getSafeErrorDescription(report), fatal: false });
 };
