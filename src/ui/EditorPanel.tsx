@@ -41,6 +41,8 @@ const DETAIL_BUTTON_STYLE = { minHeight: '32px', fontSize: '14px', padding: '0 8
 // 빈 이름이면 캔버스가 글꼴 지정을 무시해 글씨 크기를 바꿔도 글자가 커지지 않는다.
 const DEFAULT_FONT_FAMILY = DEFAULT_FONT.name;
 
+// 목록을 펼치지 않고 바로 누르는 추천 문구 수. 더 꺼내면 PC(1920×1080) 글씨 패널에 스크롤이 생깁니다.
+const QUICK_SUGGESTION_COUNT = 2;
 const LETTERING_SUGGESTIONS = Array.from(
   new Set([
     "다비야, 너의 1000일을 축하해 :)",
@@ -702,27 +704,42 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                     />
                   </label>
 
-                  <label>
-                    <p style={{ fontSize: "var(--linear-text-sm)" }}>추천 문구</p>
-                    <select
-                      className="linear-select"
-                      style={{ width: '100%', textOverflow: 'ellipsis', borderColor: 'var(--linear-neutral-300)', marginTop: 'var(--linear-space-1)' }}
-                      defaultValue=""
-                      onChange={(e) => {
-                        if (e.target.value) {
-                          handleDescriptionSelect(e.target.value);
-                          e.target.value = "";
-                        }
-                      }}
-                    >
-                      <option value="" disabled>눌러서 고르기</option>
-                      {LETTERING_SUGGESTIONS.map((suggestion) => (
-                        <option key={suggestion} value={suggestion}>
-                          {suggestion}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <div role="group" aria-label="추천 문구" className="linear-grid" style={{ gridTemplateColumns: 'minmax(0, 1fr)', gap: '6px', marginTop: '-8px' }}>
+                    <label className="linear-flex" style={{ alignItems: 'center', gap: '8px' }}>
+                      <p style={{ fontSize: "var(--linear-text-sm)", whiteSpace: 'nowrap' }}>추천 문구</p>
+                      <select
+                        className="linear-select"
+                        style={{ flex: 1, minWidth: 0, minHeight: '44px', textOverflow: 'ellipsis', borderColor: 'var(--linear-neutral-300)' }}
+                        defaultValue=""
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            handleDescriptionSelect(e.target.value);
+                            e.target.value = "";
+                          }
+                        }}
+                      >
+                        <option value="" disabled>더 보기</option>
+                        {LETTERING_SUGGESTIONS.slice(QUICK_SUGGESTION_COUNT).map((suggestion) => (
+                          <option key={suggestion} value={suggestion}>
+                            {suggestion}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {LETTERING_SUGGESTIONS.slice(0, QUICK_SUGGESTION_COUNT).map((suggestion) => (
+                      <button
+                        key={suggestion}
+                        type="button"
+                        className="linear-button linear-button--secondary"
+                        onClick={() => handleDescriptionSelect(suggestion)}
+                        style={{
+                          minHeight: '44px', padding: '0 4px', fontSize: '14px', lineHeight: 1.2, wordBreak: 'keep-all', textWrap: 'balance'
+                        }}
+                      >
+                        {suggestion}
+                      </button>
+                    ))}
+                  </div>
 
                   <div className="linear-flex linear-mt-4" style={{ gap: '6px' }}>
                     <button

@@ -206,3 +206,39 @@ test("칸이 하나뿐인 틀에는 [자리 바꾸기]가 없다", { skip }, asy
   await page.waitFor("[다른 사진으로 바꾸기]", (name) => document.body.textContent.includes(name), "다른 사진으로 바꾸기");
   assert.equal(await page.evaluate(() => document.body.textContent.includes("자리 바꾸기")), false);
 });
+
+for (const screen of SCREENS) {
+  test(`${screen.name}(${screen.width}×${screen.height}): 추천 문구 두 개는 바로 보이는 버튼이고, 누르면 글씨 칸에 들어간다`, { skip }, async () => {
+    const page = await openEditor(screen);
+    await page.waitFor("[글씨]", clickButton, "글씨");
+    const readSuggestions = () => {
+      const group = document.querySelector('[role="group"][aria-label="추천 문구"]');
+      if (!group || document.getAnimations().length > 0) return null;
+      let panel = group;
+      while (getComputedStyle(panel).overflowY !== "auto") panel = panel.parentElement;
+      const buttons = [...group.querySelectorAll("button")];
+      const controls = [...buttons, group.querySelector("select")];
+      return {
+        texts: buttons.map((button) => button.textContent),
+        isTouchSized: controls.every((button) => button.offsetWidth >= 44 && button.offsetHeight >= 44),
+        isTextInside: buttons.every((button) => button.scrollWidth <= button.clientWidth && button.scrollHeight <= button.clientHeight),
+        listed: [...group.querySelector("select").options].map((option) => option.value).filter(Boolean),
+        isPanelScrolling: panel.scrollHeight > panel.clientHeight,
+        isOverflowing: panel.scrollWidth > panel.clientWidth || document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      };
+    };
+    const { texts, listed, isPanelScrolling, ...layout } = await page.waitFor("추천 문구", readSuggestions);
+    assert.deepEqual(layout, { isTouchSized: true, isTextInside: true, isOverflowing: false });
+    assert.equal(texts.length, 2);
+    assert.ok(listed.length > 0 && !listed.some((text) => texts.includes(text)), "꺼내 놓은 문구가 목록에 또 있으면 안 됩니다");
+    if (!screen.isTouch) assert.equal(isPanelScrolling, false, "PC 글씨 패널은 굴리지 않고 다 보여야 합니다");
+    for (const text of texts) {
+      await page.waitFor(`[${text}]`, clickButton, text);
+      const isFilled = await page.evaluate((expected) => {
+        const input = document.querySelector("textarea");
+        return input.value === expected && document.activeElement === input;
+      }, text);
+      assert.equal(isFilled, true, text);
+    }
+  });
+}
