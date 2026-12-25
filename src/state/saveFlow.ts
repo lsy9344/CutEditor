@@ -143,10 +143,10 @@ export const makeSaveFilename = (date: Date, calendarFileNamePart: string | null
 // '이 스티커만 저장' 이름. 구분 말을 접두어 바로 뒤에 두어 잘려도 보이고 이름순으로 모입니다(설계 7.3).
 export const makeStickerSaveFilename = (date: Date): string => `컷사진_스티커_${makeSaveStamp(date)}.png`;
 
-// 비어 있지 않은 문자열인지. 시작 주소의 JSON은 타입 단언으로만 받아서(App `JSON.parse(…) as BoothyLaunchContext`) 숫자 같은 값이 올 수 있습니다.
+// 비어 있지 않은 문자열인지. 시작 주소의 값이라 숫자 같은 값이 와도 던지지 않습니다.
 const isFilledString = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
-// Boothy 세션 저장인지(설계 7.6). App의 메인 저장 경로와 '이 스티커만 저장' 숨김이 함께 씁니다.
+// Boothy 세션 저장에 필요한 값이 다 있는지(설계 7.6). 실제로 이어졌는지는 boothyLaunch.ts의 getStoreConnection이 함께 봅니다.
 // App이 렌더 때 부르므로, 필드 타입이 틀려도 던지지 않고 거짓을 돌려줍니다(Codex 2차 필수 8).
 export const isBoothySessionSave = ({
   saveUrl,

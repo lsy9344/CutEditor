@@ -34,10 +34,8 @@ test("저장 뒤 같은 사진으로 틀만 바꿔도 저장 안 한 작업이�
   assert.equal(hasUnsavedWork({ work: { document: EMPTY, layoutId: "4v_1" }, savedWork }), false);
 });
 
-test("App은 저장을 마친 자리 한 곳에서 저장한 상태를 적고, Boothy·iframe에서는 닫기 경고를 걸지 않는다", () => {
+test("App은 저장을 마친 자리 한 곳에서 저장한 상태를 적는다(닫기 경고 동작은 tests/browser/storeLaunch.test.mjs)", () => {
   const appSource = readFileSync("src/App.tsx", "utf8");
   assert.match(appSource, /const trackSaveDone = \(params: AnalyticsParams\) => \{\s*hasSavedRef\.current = true;\s*setSavedWork\(renderedWorkRef\.current\);/);
   assert.equal(appSource.match(/setSavedWork\(/g)?.length, 1);
-  assert.match(appSource, /const canWarnBeforeLeave = boothyLaunchContext === null && window\.parent === window;/);
-  assert.match(appSource, /if \(!canWarnBeforeLeave \|\| !isWorkUnsaved\) return;/);
 });

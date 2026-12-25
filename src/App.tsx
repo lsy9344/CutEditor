@@ -93,16 +93,17 @@ import { getCreateAttempts, getCutoutNotFoundMessage, getCutoutSubject, getPickC
 import { getPhotoEditSections, PHOTO_EDIT_FEATURES } from './photo/photoEditFeatures'
 import type { EditorMenu } from './ui/editorMenu'
 import { getMenuAfterSelect, getSelectedMenu } from './ui/editorMenu'
-import { findBoothyHost, findOpenerHost, findParentHost, isAllowedSaveUrl, isMessageFromHost } from './utils/boothyHost'
+import { getStoreConnection, toBoothyLaunchContext, type BoothyLaunchContext } from './state/boothyLaunch'
+import { findParentHost, isAllowedSaveUrl, isMessageFromHost } from './utils/boothyHost'
 import { getAnalyticsScreen, getSafeImageFileType, getStickerAnalyticsId, trackUsage, trackUsageThrottled } from './utils/usageTracking'
 import { getCurrentScreenId, setAnalyticsUserProperties, trackScreen, type AnalyticsParams } from './utils/googleAnalytics'
 import type { TutorialCardTarget, TutorialMenuTarget, TutorialScreen, TutorialTarget } from './ui/tutorialSteps'
 import { getNextTutorialStep, getTutorialSteps, isTutorialCardTarget, shouldOpenTutorialOnLoad } from './ui/tutorialSteps'
-import { getInlineStatusView, getNoticeView, splitPhotosByLayout } from './state/appNotice'
+import { getInlineStatusView, getNoticeView, splitPhotosByLayout, STORE_SAVE_MISSED_LINES } from './state/appNotice'
 import type { AppNotice, ImportRequestSource, InlineStatus, NoticeActionId, NoticeTone } from './state/appNotice'
 import type { FocusReturnOrigin, PickFocusTarget } from './state/modalFocus'
 import { getFocusReturnCandidates, getPickFocusTarget, getWrappedFocusIndex, isRectInViewport, pickFocusReturnIndex, setInertOutside, shouldCloseMobileSheet, shouldRefocusAfterLayoutChange } from './state/modalFocus'
-import { countEmptySlots, countMissingStickers, fetchStickerPng, getCanvasPreparation, getSaveRequestStep, getSaveRoute, isBoothySessionSave, makeSaveFilename, makeStickerSaveFilename, resolveMobileEditor, runSaveFlow } from './state/saveFlow'
+import { countEmptySlots, countMissingStickers, fetchStickerPng, getCanvasPreparation, getSaveRequestStep, getSaveRoute, makeSaveFilename, makeStickerSaveFilename, resolveMobileEditor, runSaveFlow } from './state/saveFlow'
 import type { DecorImagesState } from './state/decorImagesState'
 import type { FileSaveDeps, SaveRetry } from './state/saveFlow'
 import { hasUnsavedWork } from './state/unsavedWork'
@@ -136,24 +137,6 @@ type SaveFilePickerOptions = {
 
 // 첫 고르기(stickerId null)·다시 고르기 세션. 첫 고르기는 못 찾은 작업 캔버스를 다시 씁니다(설계 4.7).
 type CutoutPickSession = { sourceImageId: string; stickerId: string | null; layoutId: string | null; subject: CutoutSubject; workingCanvas: HTMLCanvasElement | null; message: string };
-
-type BoothyLaunchPhoto = {
-  assetId: string;
-  photoId: string;
-};
-
-type BoothyLaunchContext = {
-  launchId?: string;
-  sessionId?: string;
-  photos?: BoothyLaunchPhoto[];
-  initiallySelectedAssetIds?: string[];
-  completion?: {
-    saveUrl?: string;
-    cancelUrl?: string;
-    statusUrl?: string | null;
-    maxPayloadBytes?: number;
-  };
-};
 
 type BoothySaveRequestPayload = {
   completionStatus: 'saved';
@@ -330,10 +313,10 @@ function parseLaunchContextValue(rawValue: string): BoothyLaunchContext | null {
   }
 
   try {
-    return JSON.parse(normalizedValue) as BoothyLaunchContext;
+    return toBoothyLaunchContext(JSON.parse(normalizedValue));
   } catch {
     try {
-      return JSON.parse(decodeURIComponent(normalizedValue)) as BoothyLaunchContext;
+      return toBoothyLaunchContext(JSON.parse(decodeURIComponent(normalizedValue)));
     } catch {
       return null;
     }
@@ -350,9 +333,8 @@ function notifyBoothyHostReady(launchContext: BoothyLaunchContext | null) {
     sessionId: launchContext?.sessionId?.trim() || undefined,
   };
 
-  for (const host of [findParentHost(), findOpenerHost()]) {
-    host?.window.postMessage(message, host.origin);
-  }
+  const host = findParentHost();
+  host?.window.postMessage(message, host.origin);
 }
 
 async function createImportedFileFromDataUrl(dataUrl: string, photoId: string) {
@@ -1159,19 +1141,14 @@ function App() {
   }, [exportOverlayOpen, isExportInFlight, isNoticeOpen]);
 
   const boothyLaunchContext = useMemo(() => parseLaunchContextFromLocation(), []);
-  // Boothy 세션 저장인지. 메인 저장 경로와 '이 스티커만 저장' 숨김이 함께 씁니다(설계 7.6).
-  // 믿을 수 있는 창도 저장 주소도 없으면(꾸며 낸 주소로 열었을 때) 보통 저장처럼 손님 기기에 파일로 남깁니다.
-  const expectsBoothySessionSave = useMemo(() => isBoothySessionSave({
-    saveUrl: boothyLaunchContext?.completion?.saveUrl,
-    sessionId: boothyLaunchContext?.sessionId,
-    launchId: boothyLaunchContext?.launchId,
-  }) && (findParentHost() !== null || isAllowedSaveUrl(boothyLaunchContext?.completion?.saveUrl)), [boothyLaunchContext]);
-  const isBoothyImportBridgeAvailable = useMemo(() => {
-    return Boolean(
-      boothyLaunchContext?.sessionId?.trim()
-      && findBoothyHost(),
-    );
-  }, [boothyLaunchContext]);
+  // canSaveToStore는 메인 저장 경로와 '이 스티커만 저장' 숨김이 함께 씁니다(설계 7.6).
+  // 매장 실행인데 이어진 창도 저장 주소도 없으면(isStoreSaveMissed) 손님 기기에 파일로 남기고, 매장 목록에는 없다고 알립니다.
+  const { canSaveToStore: expectsBoothySessionSave, isManagedByStore, isStoreSaveMissed } = useMemo(() => getStoreConnection({
+    launchContext: boothyLaunchContext,
+    hasParentHost: findParentHost() !== null,
+    hasLocalSaveUrl: isAllowedSaveUrl(boothyLaunchContext?.completion?.saveUrl),
+  }), [boothyLaunchContext]);
+  const isBoothyImportBridgeAvailable = isManagedByStore;
 
   useEffect(() => {
     const readyTimer = window.setTimeout(() => {
@@ -1378,7 +1355,7 @@ function App() {
       return false;
     }
 
-    const boothyHost = findBoothyHost();
+    const boothyHost = findParentHost();
 
     if (!boothyHost) {
       return false;
@@ -1429,7 +1406,7 @@ function App() {
     let isDisposed = false;
 
     const handleMessage = (event: MessageEvent<BoothyImportResponseMessage>) => {
-      const boothyHost = findBoothyHost();
+      const boothyHost = findParentHost();
 
       if (!boothyHost || !isMessageFromHost(event, boothyHost)) {
         return;
@@ -2446,7 +2423,7 @@ function App() {
         return;
       }
       trackSaveDone({ save_location: result.location, duration_ms: performance.now() - saveStartedAt, missing_sticker_count: missingStickerCount });
-      setNotice({ kind: 'save-done', location: result.location, missingStickerCount });
+      setNotice({ kind: 'save-done', location: result.location, missingStickerCount, isStoreSaveMissed });
     } catch (error) {
       console.error('사진 저장 실패', error);
       trackUsage('save_failed', { fail_reason: 'exception' });
@@ -2652,7 +2629,7 @@ function App() {
         return;
       }
       if (stickerSaveResult.kind === 'done') {
-        setNotice({ kind: 'save-done', location: stickerSaveResult.location, missingStickerCount: 0 });
+        setNotice({ kind: 'save-done', location: stickerSaveResult.location, missingStickerCount: 0, isStoreSaveMissed });
         return;
       }
       // failed(스티커 PNG를 못 읽음, 뒤집기 그리기 실패). photos-not-ready·photos-failed는 준비가 늘 ready라 생기지 않습니다.
@@ -2875,18 +2852,17 @@ function App() {
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
   }, []);
   // 저장하지 않은 작업이 있을 때만 닫기·새로 고침 전에 브라우저가 묻게 합니다.
-  // Boothy는 창을 스스로 닫거나 편집 화면을 바꾸므로 막지 않습니다. 휴대폰 브라우저는 이 경고를 대부분 무시합니다.
-  const canWarnBeforeLeave = boothyLaunchContext === null && window.parent === window;
+  // 확인된 매장 창은 편집 화면을 스스로 닫거나 바꾸므로 그때만 막지 않습니다. 휴대폰 브라우저는 이 경고를 대부분 무시합니다.
   const isWorkUnsaved = hasUnsavedWork({ work: { document: currentDocument, layoutId: selectedLayout?.id ?? null }, savedWork });
   useEffect(() => {
-    if (!canWarnBeforeLeave || !isWorkUnsaved) return;
+    if (isManagedByStore || !isWorkUnsaved) return;
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = true; // 예전 Chrome은 이 값이 있어야 묻습니다
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [canWarnBeforeLeave, isWorkUnsaved]);
+  }, [isManagedByStore, isWorkUnsaved]);
   // 휴대폰 '길게 눌러 저장' 안내는 보이게 바뀌는 순간 한 번 셉니다(처음부터·사진에 저장·사진 크게 보기 어느 길이든).
   useEffect(() => {
     if (exportOverlayOpen && exportManualSaveRequired) trackUsage('notice_show', { notice_kind: 'manual-save-hint' });
@@ -3550,6 +3526,9 @@ function App() {
             </p>
             {exportMissingStickerCount > 0 && (
               <p className="linear-status--warning" style={{ marginBottom: 12 }}>{CUTOUT_COPY.missingStickers(exportMissingStickerCount)}</p>
+            )}
+            {isStoreSaveMissed && (
+              <p className="linear-status--warning" style={{ marginBottom: 12 }}>{STORE_SAVE_MISSED_LINES.join(' ')}</p>
             )}
             {exportObjectUrl && (
               <img

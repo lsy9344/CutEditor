@@ -36,6 +36,7 @@ const RULE_NOTICES: AppNotice[] = [
   { kind: "empty-slots", emptySlotCount: 3 },
   { kind: "save-progress" },
   ...SAVE_LOCATIONS.map((location): AppNotice => ({ kind: "save-done", location, missingStickerCount: 1 })),
+  { kind: "save-done", location: "downloads", missingStickerCount: 0, isStoreSaveMissed: true },
   { kind: "save-failed", hasPickedFile: false, isWaitingForPhotos: false },
   { kind: "save-failed", hasPickedFile: true, isWaitingForPhotos: false },
   { kind: "save-failed", hasPickedFile: false, isWaitingForPhotos: true },
@@ -214,6 +215,16 @@ test("저장 장소별 문장이 설계와 같고 쓰기 실패 뒤 다운로드
     assert.equal(view.title, "저장했어요", location);
     assert.equal(view.tone, "success", location);
   }
+});
+
+test("매장 실행인데 매장 창과 이어지지 않았으면 이 기기에만 저장했다고 알린다", () => {
+  const view = getNoticeView({ kind: "save-done", location: "downloads", missingStickerCount: 0, isStoreSaveMissed: true });
+
+  assert.equal(view.title, "이 기기에만 저장했어요");
+  assert.deepEqual(view.lines, ["다운로드 폴더에 저장했어요.", "매장 사진 목록에는 들어가지 않았어요.", "직원에게 알려 주세요."]);
+  assert.equal(view.tone, "warning");
+  // 고른 곳에 쓰지 못한 사실은 그대로 앞에 남긴다
+  assert.equal(getNoticeView({ kind: "save-done", location: "downloads-after-write-error", missingStickerCount: 0, isStoreSaveMissed: true }).title, "고른 곳에 저장하지 못했어요");
 });
 
 test("저장했어요 안내는 빠진 스티커가 있으면 기존 스티커 문장을 더한다", () => {

@@ -39,16 +39,9 @@ const readSameOrigin = (target: Window): string | null => {
 const toTrustedHost = (target: Window, origin: string | null | undefined): BoothyHost | null =>
   origin && isTrustedHostOrigin(origin, window.location.origin) ? { window: target, origin } : null;
 
-// 편집기를 iframe으로 띄운 창입니다. 저장은 이 창에만 부탁합니다.
+// 편집기를 iframe으로 띄운 창입니다. 준비 알림·가져오기·저장을 모두 이 창하고만 주고받습니다.
+// Boothy는 모든 실행 방식에서 편집기를 iframe에 띄우므로, 새 창으로 연 쪽(window.opener)은 보지 않습니다.
 export const findParentHost = (): BoothyHost | null => {
   if (typeof window === "undefined" || !window.parent || window.parent === window) return null;
   return toTrustedHost(window.parent, window.location.ancestorOrigins?.[0] ?? readSameOrigin(window.parent));
 };
-
-// 편집기를 새 창으로 연 창입니다. 다른 주소면 누구인지 알 수 없어 믿지 않습니다.
-export const findOpenerHost = (): BoothyHost | null => {
-  if (typeof window === "undefined" || !window.opener) return null;
-  return toTrustedHost(window.opener, readSameOrigin(window.opener));
-};
-
-export const findBoothyHost = (): BoothyHost | null => findParentHost() ?? findOpenerHost();

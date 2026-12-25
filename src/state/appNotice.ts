@@ -18,7 +18,8 @@ export type AppNotice =
   | { kind: "layout-change"; target: LayoutTarget; fromKind: LayoutKind; photoHandling: PhotoHandling }
   | { kind: "empty-slots"; emptySlotCount: number }
   | { kind: "save-progress" }
-  | { kind: "save-done"; location: SaveLocation; missingStickerCount: number }
+  // isStoreSaveMissed: 매장 실행인데 매장 창과 이어지지 않아 이 기기에만 저장함(boothyLaunch.ts)
+  | { kind: "save-done"; location: SaveLocation; missingStickerCount: number; isStoreSaveMissed?: boolean }
   // isWaitingForPhotos: [다시 저장하기]를 눌렀을 때 사진이 아직 준비 중이었음(결정 F, 설계 4.5).
   // saveTarget: '이 스티커만 저장'의 실패(설계 7.5). 없으면 메인 저장입니다.
   | { kind: "save-failed"; hasPickedFile: boolean; isWaitingForPhotos: boolean; saveTarget?: "sticker" }
@@ -51,6 +52,8 @@ const SAVE_LOCATION_LINES: Record<SaveLocation, string> = {
   "downloads-after-write-error": "대신 다운로드 폴더에 저장했어요.",
   boothy: "오늘 찍은 사진과 같은 곳에 저장했어요.",
 };
+// 매장 저장이 된 것처럼 보이지 않게 합니다. 저장 완료 안내와 휴대폰 저장 화면이 함께 씁니다.
+export const STORE_SAVE_MISSED_LINES = ["매장 사진 목록에는 들어가지 않았어요.", "직원에게 알려 주세요."];
 // 고른 파일 열기·쓰기·닫기가 실패하면 창이 이미 비운 파일이 남을 수 있습니다. 지우지 않고 알리기만 합니다(설계 5.1, 확정 결정 N2).
 const WRITE_ERROR_EMPTY_FILE_LINE = "고른 곳에는 빈 파일이 남았을 수 있어요.";
 
@@ -116,12 +119,13 @@ export const getNoticeView = (notice: AppNotice, droppedPhotoCount = 0): NoticeV
       const isWriteError = notice.location === "downloads-after-write-error";
       const lines = [SAVE_LOCATION_LINES[notice.location]];
       if (isWriteError) lines.push(WRITE_ERROR_EMPTY_FILE_LINE);
+      if (notice.isStoreSaveMissed) lines.push(...STORE_SAVE_MISSED_LINES);
       if (notice.missingStickerCount > 0) lines.push(CUTOUT_COPY.missingStickers(notice.missingStickerCount));
       if (SAVE_DONE_NEXT_STEP !== null) lines.push(SAVE_DONE_NEXT_STEP);
       return {
-        title: isWriteError ? "고른 곳에 저장하지 못했어요" : "저장했어요",
+        title: isWriteError ? "고른 곳에 저장하지 못했어요" : notice.isStoreSaveMissed ? "이 기기에만 저장했어요" : "저장했어요",
         lines,
-        tone: isWriteError ? "warning" : "success",
+        tone: isWriteError || notice.isStoreSaveMissed ? "warning" : "success",
         actions: [{ id: "close", label: "닫기", isPrimary: true }],
         isBusy: false,
         closeActionId: "close",

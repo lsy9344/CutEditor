@@ -1,0 +1,182 @@
+/* global document, window -- 아래 화면 함수들은 브라우저 안에서 돕니다 */
+// 매장 실행 주소로 열었을 때의 저장·안내·닫기 경고를 실제 화면에서 봅니다.
+import { after, before, describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import react from "@vitejs/plugin-react";
+import { createServer } from "vite";
+
+import { findBrowser, launchBrowser } from "../helpers/browserPage.mjs";
+
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const LAUNCH = {
+  launchId: "launch-1",
+  sessionId: "session-1",
+  initiallySelectedAssetIds: ["original:session-1:a.jpg"],
+  completion: { saveUrl: "editor-bridge://session-1/launch-1/save", cancelUrl: "editor-bridge://x", statusUrl: null, maxPayloadBytes: 1000 },
+};
+const NOT_IN_STORE = /매장 사진 목록에는 들어가지 않았어요/;
+
+const browserPath = findBrowser();
+const skip = browserPath ? false : "Chromium이 없습니다(CHROME_PATH로 알려 줄 수 있음)";
+let server;
+let browser;
+let baseUrl;
+
+// 편집기를 iframe으로 띄우고 저장 부탁을 받아 주는 가짜 매장 창입니다. 편집기와 같은 주소에서 엽니다.
+const hostPage = `<!doctype html><meta charset="utf-8"><body style="margin:0"><iframe style="border:0;width:100vw;height:100vh"></iframe><script>
+window.received = [];
+addEventListener("message", ({ data, source, origin }) => {
+  if (!String(data?.type).startsWith("editor.")) return;
+  received.push({ type: data.type, sessionId: data.sessionId, image: data.payload?.renderedImage.value.slice(0, 22) });
+  if (data.type === "editor.save_requested") source.postMessage({ type: "editor.save_succeeded", correlationId: data.correlationId }, origin);
+});
+document.querySelector("iframe").src = "/" + location.search;
+</script>`;
+const hostPagePlugin = {
+  name: "fake-store-window",
+  configureServer: ({ middlewares }) => {
+    middlewares.use("/fake-store", (_request, response) => {
+      response.setHeader("content-type", "text/html");
+      response.end(hostPage);
+    });
+  },
+};
+
+before(async () => {
+  if (!browserPath) return;
+  server = await createServer({
+    root: ROOT,
+    configFile: false,
+    logLevel: "error",
+    cacheDir: "node_modules/.vite-browser-test-store", // 다른 화면 시험과 같은 때 돌아도 미리 묶은 파일이 겹치지 않게
+    plugins: [react(), hostPagePlugin],
+    server: { host: "127.0.0.1", port: 0, hmr: false, watch: null },
+  });
+  await server.listen();
+  baseUrl = `http://127.0.0.1:${server.httpServer.address().port}`;
+  browser = await launchBrowser(browserPath);
+});
+
+after(async () => {
+  await browser?.close();
+  await server?.close();
+});
+
+const toSearch = (launch) => (launch === undefined ? "" : `?launchContext=${encodeURIComponent(JSON.stringify(launch))}`);
+const openEditor = ({ launch, isInStoreWindow = false, isPhone = false }) => browser.openPage({
+  url: `${baseUrl}${isInStoreWindow ? "/fake-store" : "/"}${toSearch(launch)}`,
+  width: isPhone ? 390 : 1920, height: isPhone ? 844 : 1080, isTouch: isPhone,
+});
+
+// 편집기 창은 이 화면이거나 가짜 매장 창 안의 iframe입니다.
+const clickButton = (name) => {
+  const editor = document.querySelector("iframe")?.contentWindow ?? window;
+  const button = [...editor.document.querySelectorAll('button, [role="button"]')]
+    .find((item) => item.getClientRects().length > 0 && !item.disabled && (item.getAttribute("aria-label") ?? item.textContent).trim() === name);
+  button?.click();
+  return Boolean(button);
+};
+
+// 위치 고르기 창은 사람이 있어야 하므로 없애고, 내려받기는 실제로 받지 않고 불렀는지만 적습니다.
+const recordDownloads = () => {
+  const editor = document.querySelector("iframe")?.contentWindow ?? window;
+  window.downloads = [];
+  editor.showSaveFilePicker = undefined;
+  editor.HTMLAnchorElement.prototype.click = function click() {
+    if (this.download) window.downloads.push(this.download);
+  };
+};
+// 프레임 그림이 아직 오는 중이면 앱이 저장을 미루므로 [다시 저장하기]를 눌러 가며 기다립니다.
+const readSaveResult = () => {
+  const { document: editorDocument } = document.querySelector("iframe")?.contentWindow ?? window;
+  [...editorDocument.querySelectorAll("button")].find((item) => item.textContent.trim() === "다시 저장하기")?.click();
+  const text = editorDocument.body.innerText;
+  return /저장했어요|저장하지 못했어요|사진이 준비됐어요/.test(text) ? text : null;
+};
+const saveEmptyFrame = async (page) => {
+  await page.waitFor("[4컷]", clickButton, "4컷");
+  await page.evaluate(recordDownloads);
+  for (const name of ["4컷 세로 1", "저장", "빈 칸 그대로 저장하기"]) await page.waitFor(`[${name}]`, clickButton, name);
+  return page.waitFor("저장 결과", readSaveResult);
+};
+
+// 창을 닫으려 할 때 브라우저가 물을지. 편집기가 막으면(preventDefault) 묻습니다.
+const readWarning = () => {
+  const editor = document.querySelector("iframe")?.contentWindow ?? window;
+  const event = new editor.Event("beforeunload", { cancelable: true });
+  editor.dispatchEvent(event);
+  return event.defaultPrevented;
+};
+const typeText = () => {
+  const editor = document.querySelector("iframe")?.contentWindow ?? window;
+  const input = [...editor.document.querySelectorAll("textarea")].find((item) => item.getClientRects().length > 0);
+  if (!input) return false;
+  Object.getOwnPropertyDescriptor(editor.HTMLTextAreaElement.prototype, "value").set.call(input, "우리 가족");
+  input.dispatchEvent(new editor.Event("input", { bubbles: true }));
+  return true;
+};
+// 글씨를 넣어 저장하지 않은 작업을 만든 앞뒤로, 경고가 걸려 있는지 돌려줍니다.
+const readWarnings = async (options) => {
+  const page = await openEditor(options);
+  for (const name of ["4컷", "4컷 세로 1"]) await page.waitFor(`[${name}]`, clickButton, name);
+  const isWarnedWhenEmpty = await page.evaluate(readWarning);
+  await page.waitFor("[글씨]", clickButton, "글씨");
+  await page.waitFor("글씨 칸", typeText);
+  await page.waitFor("[글씨 넣기]", clickButton, "글씨 넣기");
+  await page.evaluate(() => new Promise((resolve) => { setTimeout(resolve, 300); })); // 넣은 글씨가 편집 상태에 들어갈 때까지
+  return { isWarnedWhenEmpty, isWarnedWithWork: await page.evaluate(readWarning) };
+};
+
+// 저장 그림을 만드는 데 시험마다 몇 초씩 걸려 세 개씩 나란히 돌립니다. 화면은 시험마다 따로 엽니다.
+describe("매장 실행 주소로 연 편집기", { concurrency: 3 }, () => {
+  test("매장 창과 이어지지 않은 매장 실행: 이 기기에 저장하고 매장 목록에는 없다고 알린다", { skip }, async () => {
+    const page = await openEditor({ launch: LAUNCH });
+    const text = await saveEmptyFrame(page);
+    assert.match(text, /이 기기에만 저장했어요/);
+    assert.match(text, NOT_IN_STORE);
+    assert.match(text, /직원에게 알려 주세요/);
+    assert.doesNotMatch(text, /오늘 찍은 사진과 같은 곳에 저장했어요/);
+    assert.equal((await page.evaluate(() => window.downloads)).length, 1);
+  });
+
+  test("휴대폰에서 연 매장 실행: 저장 화면에서도 매장 목록에는 없다고 알린다", { skip }, async () => {
+    const text = await saveEmptyFrame(await openEditor({ launch: LAUNCH, isPhone: true }));
+    assert.match(text, /사진이 준비됐어요/);
+    assert.match(text, NOT_IN_STORE);
+  });
+
+  test("보통 주소와 자료형이 틀린 매장 주소: 오류 화면 없이 지금처럼 저장한다", { skip }, async () => {
+    const texts = await Promise.all([undefined, { ...LAUNCH, sessionId: 123 }].map(async (launch) => saveEmptyFrame(await openEditor({ launch }))));
+    for (const text of texts) {
+      assert.match(text, /다운로드 폴더에 저장했어요/);
+      assert.doesNotMatch(text, NOT_IN_STORE);
+    }
+  });
+
+  test("매장 창 안: 준비를 알리고 매장 목록에 저장한다", { skip }, async () => {
+    const page = await openEditor({ launch: LAUNCH, isInStoreWindow: true });
+    const text = await saveEmptyFrame(page);
+    assert.match(text, /오늘 찍은 사진과 같은 곳에 저장했어요/);
+    assert.doesNotMatch(text, NOT_IN_STORE);
+    const received = await page.evaluate(() => window.received);
+    assert.ok(received.some((message) => message.type === "editor.host_ready" && message.sessionId === "session-1"));
+    assert.deepEqual(received.filter((message) => message.type === "editor.save_requested").map((message) => message.image), ["data:image/png;base64,"]);
+    assert.deepEqual(await page.evaluate(() => window.downloads), []);
+  });
+
+  test("닫기 경고는 확인된 매장 창이 관리할 때만 끈다", { skip }, async () => {
+    const cases = [
+      { name: "보통 주소", options: {}, isWarned: true },
+      { name: "빈 실행 정보", options: { launch: {} }, isWarned: true },
+      { name: "자료형이 틀려 받지 않은 실행 정보", options: { launch: { ...LAUNCH, sessionId: 123 } }, isWarned: true },
+      { name: "매장 창과 이어지지 않은 매장 실행", options: { launch: LAUNCH }, isWarned: true },
+      { name: "매장과 무관한 iframe", options: { isInStoreWindow: true }, isWarned: true },
+      { name: "매장 창", options: { launch: LAUNCH, isInStoreWindow: true }, isWarned: false },
+    ];
+    const results = await Promise.all(cases.map(({ options }) => readWarnings(options)));
+    cases.forEach(({ name, isWarned }, index) => {
+      assert.deepEqual(results[index], { isWarnedWhenEmpty: false, isWarnedWithWork: isWarned }, name);
+    });
+  });
+});

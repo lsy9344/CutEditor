@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { isBoothySessionSave } from "../../src/state/saveFlow.ts";
-import { findBoothyHost, findParentHost, isAllowedSaveUrl, isMessageFromHost, isTrustedHostOrigin } from "../../src/utils/boothyHost.ts";
+import { findParentHost, isAllowedSaveUrl, isMessageFromHost, isTrustedHostOrigin } from "../../src/utils/boothyHost.ts";
 import type { BoothyHost } from "../../src/utils/boothyHost.ts";
 
 const EDITOR_ORIGIN = "https://editor.example";
@@ -76,14 +76,13 @@ test("메시지는 그 창과 그 주소에서 온 것만 받고, 비어 온 값
 test("띄운 창을 찾을 때 믿을 수 있는 창과 그 주소를 함께 돌려준다", () => {
   const crossOrigin = makeWindow(null);
   const sameOrigin = makeWindow(EDITOR_ORIGIN);
-  withWindow({}, () => assert.equal(findBoothyHost(), null));
+  withWindow({}, () => assert.equal(findParentHost(), null));
   withWindow({ parent: crossOrigin, ancestorOrigins: ["http://tauri.localhost"] }, () => {
     assert.equal(findParentHost()?.window, crossOrigin);
     assert.equal(findParentHost()?.origin, "http://tauri.localhost");
   });
-  withWindow({ parent: crossOrigin, ancestorOrigins: ["https://attacker.example"] }, () => assert.equal(findBoothyHost(), null));
-  withWindow({ parent: crossOrigin }, () => assert.equal(findBoothyHost(), null)); // 주소를 알 수 없는 브라우저
+  withWindow({ parent: crossOrigin, ancestorOrigins: ["https://attacker.example"] }, () => assert.equal(findParentHost(), null));
+  withWindow({ parent: crossOrigin }, () => assert.equal(findParentHost(), null)); // 주소를 알 수 없는 브라우저
   withWindow({ parent: sameOrigin }, () => assert.equal(findParentHost()?.origin, EDITOR_ORIGIN));
-  withWindow({ opener: sameOrigin }, () => assert.equal(findBoothyHost()?.window, sameOrigin));
-  withWindow({ opener: crossOrigin }, () => assert.equal(findBoothyHost(), null));
+  withWindow({ opener: sameOrigin }, () => assert.equal(findParentHost(), null)); // 새 창으로 연 쪽은 매장 창으로 보지 않는다
 });
