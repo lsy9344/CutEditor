@@ -29,6 +29,7 @@ export const abandonPendingSegmenters = () => {};
 export const waitForSegmenter = async () => true;
 export const segmentEveryone = findCenter;
 export const segmentAtPoint = findCenter;`;
+const SAVE_WAITING_LINE = "사진을 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요."; // appNotice.ts의 저장 대기 문장
 const NOT_IN_STORE = /매장 사진 목록에는 들어가지 않았어요/;
 
 const browserPath = findBrowser();
@@ -131,18 +132,22 @@ const recordDownloads = () => {
     if (this.download) window.downloads.push(this.download);
   };
 };
-// 프레임 그림이 아직 오는 중이면 앱이 저장을 미루므로 [다시 저장하기]를 눌러 가며 기다립니다.
-const readSaveResult = () => {
+// 그림이 아직 오는 중이면 앱이 저장을 미루고 실패 안내에 기다림 문장을 붙입니다. 그때만 [다시 저장하기]를 누르고 다음 화면을 봅니다.
+// 기다림 문장이 없는 실패 안내는 진짜 실패이므로 다시 누르지 않고 그대로 돌려줍니다.
+const readSaveResult = (waitingLine) => {
   const { document: editorDocument } = document.querySelector("iframe")?.contentWindow ?? window;
-  [...editorDocument.querySelectorAll("button")].find((item) => item.textContent.trim() === "다시 저장하기")?.click();
   const text = editorDocument.body.innerText;
+  if (text.includes(waitingLine)) {
+    [...editorDocument.querySelectorAll("button")].find((item) => item.textContent.trim() === "다시 저장하기")?.click();
+    return null;
+  }
   return /저장했어요|저장하지 못했어요|사진이 준비됐어요/.test(text) ? text : null;
 };
 const saveEmptyFrame = async (page) => {
   await page.waitFor("[4컷]", clickButton, "4컷");
   await page.evaluate(recordDownloads);
   for (const name of ["4컷 세로 1", "저장", "빈 칸 그대로 저장하기"]) await page.waitFor(`[${name}]`, clickButton, name);
-  return page.waitFor("저장 결과", readSaveResult);
+  return page.waitFor("저장 결과", readSaveResult, SAVE_WAITING_LINE);
 };
 
 // 창을 닫으려 할 때 브라우저가 물을지. 편집기가 막으면(preventDefault) 묻습니다.
@@ -200,7 +205,7 @@ describe("매장 실행 주소로 연 편집기", { concurrency: 3 }, () => {
       await page.waitFor("[오리기]", clickButton, "1번째 사진으로 내 사진 스티커 만들기");
       await page.evaluate(recordDownloads);
       await page.waitFor("[이 스티커만 저장]", clickButton, "이 스티커만 저장");
-      const text = await page.waitFor("스티커 저장 결과", readSaveResult);
+      const text = await page.waitFor("스티커 저장 결과", readSaveResult, SAVE_WAITING_LINE);
       return { text, isWarned: await page.evaluate(readWarning) };
     };
     const [desktop, phone] = await Promise.all([saveSticker(false), saveSticker(true)]);
