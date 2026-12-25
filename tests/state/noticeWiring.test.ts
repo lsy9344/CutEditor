@@ -69,7 +69,7 @@ test("확인창을 닫고 시트가 남으면 시트 안으로 포커스를 돌�
 test("가져오기를 시작할 때 지난 상태 줄을 지우되 요청을 보내지 않는 조기 반환에서는 지우지 않는다", () => {
   const importRequest = getFunctionBody("const handleBoothyImportRequest = useCallback(", "}, [boothyLaunchContext, isBoothyImportBridgeAvailable");
   const clearIndex = importRequest.indexOf("setInlineStatus(null)");
-  const lastEarlyReturnIndex = importRequest.indexOf("if (!targetWindow)");
+  const lastEarlyReturnIndex = importRequest.indexOf("if (!boothyHost)");
   const firstPostIndex = importRequest.indexOf("postMessage(");
 
   assert.ok(clearIndex >= 0, "상태 줄을 지우는 줄이 없습니다");

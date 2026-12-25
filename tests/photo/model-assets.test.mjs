@@ -69,12 +69,20 @@ test("vercel.json sets immutable only on the two hashed model URLs", () => {
   const text = readFileSync("vercel.json", "utf8");
   const config = JSON.parse(text);
   assert.deepEqual(Object.keys(config), ["headers"]);
-  assert.equal(config.headers.length, 2);
+  const [commonRule, ...modelRules] = config.headers;
+  assert.deepEqual(commonRule, {
+    source: "/(.*)",
+    headers: [
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+    ],
+  });
+  assert.equal(modelRules.length, 2);
   assert.deepEqual(
-    config.headers.map((rule) => rule.source),
+    modelRules.map((rule) => rule.source),
     readModelPaths(),
   );
-  for (const rule of config.headers) {
+  for (const rule of modelRules) {
     assert.deepEqual(rule.headers, [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }]);
     assert.doesNotMatch(rule.source, /[()[\]*+?:\\]/, rule.source);
   }

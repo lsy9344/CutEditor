@@ -93,6 +93,7 @@ import { getCreateAttempts, getCutoutNotFoundMessage, getCutoutSubject, getPickC
 import { getPhotoEditSections, PHOTO_EDIT_FEATURES } from './photo/photoEditFeatures'
 import type { EditorMenu } from './ui/editorMenu'
 import { getMenuAfterSelect, getSelectedMenu } from './ui/editorMenu'
+import { findBoothyHost, findOpenerHost, findParentHost, isAllowedSaveUrl, isMessageFromHost } from './utils/boothyHost'
 import { getAnalyticsScreen, getSafeImageFileType, getStickerAnalyticsId, trackUsage, trackUsageThrottled } from './utils/usageTracking'
 import { getCurrentScreenId, setAnalyticsUserProperties, trackScreen, type AnalyticsParams } from './utils/googleAnalytics'
 import type { TutorialCardTarget, TutorialMenuTarget, TutorialScreen, TutorialTarget } from './ui/tutorialSteps'
@@ -349,29 +350,9 @@ function notifyBoothyHostReady(launchContext: BoothyLaunchContext | null) {
     sessionId: launchContext?.sessionId?.trim() || undefined,
   };
 
-  if (window.parent && window.parent !== window) {
-    window.parent.postMessage(message, '*');
+  for (const host of [findParentHost(), findOpenerHost()]) {
+    host?.window.postMessage(message, host.origin);
   }
-
-  if (window.opener) {
-    window.opener.postMessage(message, '*');
-  }
-}
-
-function resolveBoothyHostTargetWindow() {
-  if (typeof window === 'undefined') {
-    return null;
-  }
-
-  if (window.parent && window.parent !== window) {
-    return window.parent;
-  }
-
-  if (window.opener) {
-    return window.opener;
-  }
-
-  return null;
 }
 
 async function createImportedFileFromDataUrl(dataUrl: string, photoId: string) {
@@ -392,7 +373,9 @@ async function createImportedFileFromDataUrl(dataUrl: string, photoId: string) {
 function trySaveToBoothyHost(
   payload: BoothySaveRequestPayload,
 ): Promise<boolean> {
-  if (typeof window === 'undefined' || !window.parent || window.parent === window) {
+  const host = findParentHost();
+
+  if (!host) {
     return Promise.resolve(false);
   }
 
@@ -417,7 +400,7 @@ function trySaveToBoothyHost(
     };
 
     const handleMessage = (event: MessageEvent<BoothySaveSucceededMessage | BoothySaveFailedMessage>) => {
-      if (event.source && event.source !== window.parent) {
+      if (!isMessageFromHost(event, host)) {
         return;
       }
 
@@ -446,14 +429,14 @@ function trySaveToBoothyHost(
     }, BOOTHY_HOST_SAVE_TIMEOUT_MS);
 
     window.addEventListener('message', handleMessage);
-    window.parent.postMessage(
+    host.window.postMessage(
       {
         correlationId,
         payload,
         sessionId: payload.sessionId,
         type: 'editor.save_requested',
       },
-      '*',
+      host.origin,
     );
   });
 }
@@ -1177,15 +1160,16 @@ function App() {
 
   const boothyLaunchContext = useMemo(() => parseLaunchContextFromLocation(), []);
   // Boothy 세션 저장인지. 메인 저장 경로와 '이 스티커만 저장' 숨김이 함께 씁니다(설계 7.6).
+  // 믿을 수 있는 창도 저장 주소도 없으면(꾸며 낸 주소로 열었을 때) 보통 저장처럼 손님 기기에 파일로 남깁니다.
   const expectsBoothySessionSave = useMemo(() => isBoothySessionSave({
     saveUrl: boothyLaunchContext?.completion?.saveUrl,
     sessionId: boothyLaunchContext?.sessionId,
     launchId: boothyLaunchContext?.launchId,
-  }), [boothyLaunchContext]);
+  }) && (findParentHost() !== null || isAllowedSaveUrl(boothyLaunchContext?.completion?.saveUrl)), [boothyLaunchContext]);
   const isBoothyImportBridgeAvailable = useMemo(() => {
     return Boolean(
       boothyLaunchContext?.sessionId?.trim()
-      && resolveBoothyHostTargetWindow(),
+      && findBoothyHost(),
     );
   }, [boothyLaunchContext]);
 
@@ -1394,9 +1378,9 @@ function App() {
       return false;
     }
 
-    const targetWindow = resolveBoothyHostTargetWindow();
+    const boothyHost = findBoothyHost();
 
-    if (!targetWindow) {
+    if (!boothyHost) {
       return false;
     }
 
@@ -1410,13 +1394,13 @@ function App() {
         slotId,
         requestedFrom,
       });
-      targetWindow.postMessage(
+      boothyHost.window.postMessage(
         {
           correlationId: pendingBoothyImport.correlationId,
           sessionId: boothyLaunchContext?.sessionId?.trim() || undefined,
           type: 'editor.import_requested',
         } satisfies BoothyImportRequestMessage,
-        '*',
+        boothyHost.origin,
       );
       return true;
     }
@@ -1432,7 +1416,7 @@ function App() {
       slotId,
       requestedFrom,
     });
-    targetWindow.postMessage(request, '*');
+    boothyHost.window.postMessage(request, boothyHost.origin);
 
     return true;
   }, [boothyLaunchContext, isBoothyImportBridgeAvailable, pendingBoothyImport]);
@@ -1445,9 +1429,9 @@ function App() {
     let isDisposed = false;
 
     const handleMessage = (event: MessageEvent<BoothyImportResponseMessage>) => {
-      const targetWindow = resolveBoothyHostTargetWindow();
+      const boothyHost = findBoothyHost();
 
-      if (event.source && targetWindow && event.source !== targetWindow) {
+      if (!boothyHost || !isMessageFromHost(event, boothyHost)) {
         return;
       }
 
@@ -2306,6 +2290,10 @@ function App() {
 
     if (savedViaHostMessage) {
       return true;
+    }
+
+    if (!isAllowedSaveUrl(saveUrl)) {
+      throw new Error('세션 저장 주소가 허용된 범위가 아닙니다.');
     }
 
     const response = await fetch(saveUrl, {

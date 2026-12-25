@@ -89,7 +89,7 @@ test("Boothy 내재화 편집기는 마운트 직후 host ready 메시지를 보
   const source = readFileSync("src/App.tsx", "utf8");
 
   assert.match(source, /type: 'editor\.host_ready'/);
-  assert.match(source, /window\.parent\.postMessage\(message, '\*'\);/);
+  assert.match(source, /host\?\.window\.postMessage\(message, host\.origin\);/);
   assert.match(source, /notifyBoothyHostReady\(boothyLaunchContext\);/);
 });
 
@@ -100,7 +100,7 @@ test("Boothy 가져오기 재시도는 남아 있는 같은 correlationId를 다
   assert.match(source, /correlationId: pendingBoothyImport\.correlationId,\s*\n\s*slotId,/);
   assert.match(
     source,
-    /targetWindow\.postMessage\(\s*\{\s*\n\s*correlationId: pendingBoothyImport\.correlationId,\s*\n\s*sessionId: boothyLaunchContext\?\.sessionId\?\.trim\(\) \|\| undefined,\s*\n\s*type: 'editor\.import_requested',/,
+    /boothyHost\.window\.postMessage\(\s*\{\s*\n\s*correlationId: pendingBoothyImport\.correlationId,\s*\n\s*sessionId: boothyLaunchContext\?\.sessionId\?\.trim\(\) \|\| undefined,\s*\n\s*type: 'editor\.import_requested',/,
   );
 });
 

@@ -1,0 +1,54 @@
+// 매장 프로그램(Boothy)과 주고받는 상대와 저장 주소를 정하는 규칙입니다. 허용 범위를 바꿀 때는 이 파일만 고칩니다.
+export type BoothyHost = { window: Window; origin: string };
+
+// 이 PC 안에서만 닿는 이름입니다. Boothy(Tauri) 창은 http://tauri.localhost, 개발 창은 http://localhost:1420 입니다.
+const LOCAL_HOSTNAMES = ["localhost", "127.0.0.1", "[::1]"];
+const LOCAL_HOSTNAME_SUFFIX = ".localhost";
+
+const parseLocalUrl = (value: string): URL | null => {
+  try {
+    const url = new URL(value);
+    const isWeb = url.protocol === "http:" || url.protocol === "https:";
+    const isLocal = LOCAL_HOSTNAMES.includes(url.hostname) || url.hostname.endsWith(LOCAL_HOSTNAME_SUFFIX);
+    return isWeb && isLocal && !url.username && !url.password ? url : null;
+  } catch {
+    return null;
+  }
+};
+
+// 완성 사진을 직접 보내도 되는 저장 주소인지. 주소 창의 실행 정보는 누구나 꾸밀 수 있어 이 PC 밖으로는 보내지 않습니다.
+// Boothy가 지금 주는 editor-bridge:// 주소는 여기서 거부되고, 실제 저장은 창 메시지로 합니다.
+export const isAllowedSaveUrl = (saveUrl: unknown): boolean => typeof saveUrl === "string" && parseLocalUrl(saveUrl.trim()) !== null;
+
+// 편집기를 띄운 창을 믿을지. 편집기와 같은 주소이거나 이 PC 안의 창만 믿습니다.
+export const isTrustedHostOrigin = (hostOrigin: string, editorOrigin: string): boolean =>
+  hostOrigin !== "null" && (hostOrigin === editorOrigin || parseLocalUrl(hostOrigin) !== null);
+
+// 받은 메시지가 그 창에서 온 것인지. Boothy 창에서는 source나 origin이 비어 올 때가 있어 빈 값은 correlationId 확인에 맡깁니다.
+export const isMessageFromHost = ({ source, origin }: Pick<MessageEvent, "source" | "origin">, host: BoothyHost): boolean =>
+  (!source || source === host.window) && (!origin || origin === host.origin);
+
+const readSameOrigin = (target: Window): string | null => {
+  try {
+    return target.location.origin;
+  } catch {
+    return null; // 다른 주소의 창은 읽을 수 없습니다
+  }
+};
+
+const toTrustedHost = (target: Window, origin: string | null | undefined): BoothyHost | null =>
+  origin && isTrustedHostOrigin(origin, window.location.origin) ? { window: target, origin } : null;
+
+// 편집기를 iframe으로 띄운 창입니다. 저장은 이 창에만 부탁합니다.
+export const findParentHost = (): BoothyHost | null => {
+  if (typeof window === "undefined" || !window.parent || window.parent === window) return null;
+  return toTrustedHost(window.parent, window.location.ancestorOrigins?.[0] ?? readSameOrigin(window.parent));
+};
+
+// 편집기를 새 창으로 연 창입니다. 다른 주소면 누구인지 알 수 없어 믿지 않습니다.
+export const findOpenerHost = (): BoothyHost | null => {
+  if (typeof window === "undefined" || !window.opener) return null;
+  return toTrustedHost(window.opener, readSameOrigin(window.opener));
+};
+
+export const findBoothyHost = (): BoothyHost | null => findParentHost() ?? findOpenerHost();
