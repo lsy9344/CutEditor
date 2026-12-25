@@ -104,6 +104,8 @@ import { getFocusReturnCandidates, getPickFocusTarget, getWrappedFocusIndex, isR
 import { countEmptySlots, countMissingStickers, fetchStickerPng, getCanvasPreparation, getSaveRequestStep, getSaveRoute, isBoothySessionSave, makeSaveFilename, makeStickerSaveFilename, resolveMobileEditor, runSaveFlow } from './state/saveFlow'
 import type { DecorImagesState } from './state/decorImagesState'
 import type { FileSaveDeps, SaveRetry } from './state/saveFlow'
+import { hasUnsavedWork } from './state/unsavedWork'
+import type { EditorWork } from './state/unsavedWork'
 import { getSelectedImageFromState } from './canvas/keyboardShortcuts'
 
 type FileSystemWritableFileStream = {
@@ -2395,6 +2397,7 @@ function App() {
             const stage = stageRef.current; // 기다린 뒤 한 번만 읽습니다. 이 캔버스를 확인하고 이 캔버스로 렌더합니다
             const preparation = readCanvasPreparation(stage);
             if (preparation.kind === 'ready') {
+              renderedWorkRef.current = { document: currentDocumentRef.current, layoutId: layout.id };
               // 준비 확인이 본 보고가 이 캔버스의 보고이므로, 누락 안내의 장수도 그 보고에서 셉니다(UX4-2). 누끼와 일반 스티커 실패를 합칩니다(UX5-4).
               missingStickerCount = countMissingStickers({
                 cutoutImagesState: cutoutImagesStateRef.current,
@@ -2868,8 +2871,11 @@ function App() {
   };
   const hasSavedRef = useRef(false);
   const hasSavePreviewRef = useRef(false); // 휴대폰 '사진이 준비됐어요' 화면까지 갔는지(직접 저장은 끝을 알 수 없음)
+  const [savedWork, setSavedWork] = useState<EditorWork | null>(null); // 마지막으로 저장을 마친 작업
+  const renderedWorkRef = useRef<EditorWork | null>(null); // 저장 그림에 담긴 작업. 저장을 마치면 savedWork가 됩니다
   const trackSaveDone = (params: AnalyticsParams) => {
     hasSavedRef.current = true;
+    setSavedWork(renderedWorkRef.current);
     trackUsage('save_done', { ...analyticsDocumentRef.current, ...params });
   };
   useEffect(() => {
@@ -2880,6 +2886,19 @@ function App() {
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
   }, []);
+  // 저장하지 않은 작업이 있을 때만 닫기·새로 고침 전에 브라우저가 묻게 합니다.
+  // Boothy는 창을 스스로 닫거나 편집 화면을 바꾸므로 막지 않습니다. 휴대폰 브라우저는 이 경고를 대부분 무시합니다.
+  const canWarnBeforeLeave = boothyLaunchContext === null && window.parent === window;
+  const isWorkUnsaved = hasUnsavedWork({ work: { document: currentDocument, layoutId: selectedLayout?.id ?? null }, savedWork });
+  useEffect(() => {
+    if (!canWarnBeforeLeave || !isWorkUnsaved) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true; // 예전 Chrome은 이 값이 있어야 묻습니다
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [canWarnBeforeLeave, isWorkUnsaved]);
   // 휴대폰 '길게 눌러 저장' 안내는 보이게 바뀌는 순간 한 번 셉니다(처음부터·사진에 저장·사진 크게 보기 어느 길이든).
   useEffect(() => {
     if (exportOverlayOpen && exportManualSaveRequired) trackUsage('notice_show', { notice_kind: 'manual-save-hint' });
