@@ -384,6 +384,40 @@ test("다른 메뉴를 열거나 되돌리면 자리 바꾸기가 끝나고, 비
   assert.notEqual(await page.evaluate(() => document.activeElement.tagName), "BODY", "사라진 칸 버튼에 있던 초점");
 });
 
+for (const isKeyboard of [true, false]) {
+  test(`자리 바꾸기 중에 ${isKeyboard ? "키보드로" : "눌러서"} 비교하면 자리 바꾸기가 끝나고 안내는 하나만 남는다(반대 순서도 같다)`, { skip }, async () => {
+    const page = await openEditor(SCREENS[0]);
+    await addPhoto(page, 2);
+    await addPhoto(page, 1);
+    await pressButton(page, "흑백");
+    const readGuides = () => ({
+      swap: document.body.textContent.includes("칸을 누르세요"),
+      compare: document.body.textContent.includes("꾹 누르고 있는 동안"),
+      slotButtons: document.querySelectorAll(".canvas-stage-area [data-swap-control] button").length,
+    });
+    await pressButton(page, "자리 바꾸기");
+    await page.waitFor("자리 바꾸기 안내", hasGuide);
+    if (isKeyboard) {
+      await page.key("Tab", { shift: true });
+      await page.key("Tab", { shift: true });
+      assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), COMPARE);
+      await page.key(" ");
+    } else await pressButton(page, COMPARE);
+    await page.waitFor("비교 안내", () => document.body.textContent.includes("꾹 누르고 있는 동안"));
+    assert.deepEqual(await page.evaluate(readGuides), { swap: false, compare: true, slotButtons: 0 }, "자리 바꾸기 → 비교");
+    if (isKeyboard) {
+      assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), COMPARE, "초점은 비교 버튼에 남는다");
+      await page.key("Tab");
+      await page.key("Tab");
+      await page.key("Enter");
+    } else await pressButton(page, "자리 바꾸기");
+    await page.waitFor("자리 바꾸기 안내", hasGuide);
+    const { swap, compare, slotButtons } = await page.evaluate(readGuides);
+    assert.deepEqual({ swap, compare }, { swap: true, compare: false }, "비교 → 자리 바꾸기");
+    assert.ok(slotButtons > 0);
+  });
+}
+
 for (const screen of [SCREENS[1], SCREENS[2]]) {
   test(`${screen.name}(${screen.width}×${screen.height}): 칸 목록 끝에서 Esc로 취소하면 초점이 돌아간 [자리 바꾸기]가 캔버스에 가려지지 않는다`, { skip }, async () => {
     const page = await openSmallCalendar(screen);

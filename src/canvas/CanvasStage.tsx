@@ -619,6 +619,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const [isCompareHintShown, setIsCompareHintShown] = useState(false);
   const startCompare = () => {
     compareStartedAtRef.current = Date.now();
+    setSwapStart(null); // 키보드로 누르면 click이 나지 않으므로 여기서 자리 바꾸기를 끝냅니다. 두 안내가 겹치지 않습니다
     setIsCompareHintShown(false);
     photoEdit.onCompareHeldChange(true);
   };
