@@ -80,7 +80,7 @@ test("loading 상태는 저장을 막고 로딩 안내 문구를 돌려준다", 
 test("failed 상태는 저장을 막고 사진을 다시 넣으라는 안내를 돌려준다", () => {
   assert.equal(
     getPhotoSaveBlockMessage({ kind: "failed", imageIds: ["img-1"] }),
-    "사진 한 장을 불러오지 못했어요. 그 사진을 지우고 다시 넣어 주세요.",
+    "사진 한 장을 불러오지 못했어요. 그 사진을 빼고 JPG나 PNG 사진을 넣어 주세요.",
   );
 });
 

@@ -157,7 +157,7 @@ export const SidebarLeft: React.FC<SidebarLeftProps> = ({
           다비스튜디오 컷편집기
         </h2>
         <p style={{ margin: "4px 0 0 0", fontSize: "var(--linear-text-sm)", color: "var(--linear-secondary-400)" }}>
-          2/4/6/9컷 편집, 레터링
+          사진 넣고 예쁘게 꾸미기
         </p>
       </div>
 

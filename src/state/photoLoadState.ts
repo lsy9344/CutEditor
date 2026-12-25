@@ -4,7 +4,7 @@ export type PhotoImagesState =
   | { kind: "failed"; imageIds: string[] };
 
 export const PHOTO_LOADING_SAVE_MESSAGE = "사진을 불러오는 중이에요. 잠시 후 저장해 주세요.";
-export const PHOTO_FAILED_SAVE_MESSAGE = "사진 한 장을 불러오지 못했어요. 그 사진을 지우고 다시 넣어 주세요.";
+export const PHOTO_FAILED_SAVE_MESSAGE = "사진 한 장을 불러오지 못했어요. 그 사진을 빼고 JPG나 PNG 사진을 넣어 주세요.";
 
 export type LoadedPhotoImage<TImage> = {
   url: string;

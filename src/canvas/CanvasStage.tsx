@@ -2696,7 +2696,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         });
                         const labelWidth = Math.min(180, slot.width - 16);
                         const labelX = slot.x + (slot.width - labelWidth) / 2;
-                        const labelY = slot.y + slot.height / 2 - 15;
+                        const labelHeight = labelText.includes("\n") ? 48 : 30; // 좁은 칸에서는 두 줄이 세 줄로 꺾입니다
+                        const labelY = slot.y + (slot.height - labelHeight) / 2;
 
                         return (
                           <Group listening={false}>
@@ -2704,7 +2705,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                               x={labelX}
                               y={labelY}
                               width={labelWidth}
-                              height={30}
+                              height={labelHeight}
                               fill="rgba(0, 0, 0, 0.7)"
                               cornerRadius={10}
                             />
@@ -2712,7 +2713,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                               x={labelX}
                               y={labelY}
                               width={labelWidth}
-                              height={30}
+                              height={labelHeight}
                               text={labelText}
                               fontSize={14}
                               fill="white"

@@ -12,7 +12,7 @@ const SWATCH_NAMES: Record<string, string> = {
 export const getSwatchName = (hex: string): string => SWATCH_NAMES[hex.toLowerCase()] ?? `다른 색 (${hex})`;
 
 export const getSlotLabel = ({ hasUserImage, loadFailed }: { hasUserImage: boolean; loadFailed: boolean }): string => {
-  if (loadFailed) return "사진을 못 불러왔어요";
+  if (loadFailed) return "사진을 못 불러왔어요\nJPG·PNG 고르기"; // HEIC·CR2·TIFF는 PC 브라우저가 열지 못합니다
   if (hasUserImage) return "사진 불러오는 중";
   return "눌러서 사진 넣기";
 };

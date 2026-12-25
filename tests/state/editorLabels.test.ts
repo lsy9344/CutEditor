@@ -32,7 +32,7 @@ test("getSwatchName은 표에 없는 색을 색 값과 함께 '다른 색'으로
 test("getSlotLabel은 빈 칸, 불러오는 중, 불러오기 실패를 구분한다", () => {
   assert.equal(getSlotLabel({ hasUserImage: false, loadFailed: false }), "눌러서 사진 넣기");
   assert.equal(getSlotLabel({ hasUserImage: true, loadFailed: false }), "사진 불러오는 중");
-  assert.equal(getSlotLabel({ hasUserImage: true, loadFailed: true }), "사진을 못 불러왔어요");
+  assert.equal(getSlotLabel({ hasUserImage: true, loadFailed: true }), "사진을 못 불러왔어요\nJPG·PNG 고르기");
 });
 
 test("getSlotButtonLabel은 칸 번호를 1부터 세고 사진 유무로 동사를 바꾼다", () => {
