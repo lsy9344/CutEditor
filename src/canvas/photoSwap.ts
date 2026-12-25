@@ -26,32 +26,46 @@ const getSlotOnPhoto = (photo: PhotoTransform, { slot, displaySize }: PhotoFitIn
   };
 };
 
-const isWithin = (center: number, reach: number, length: number): boolean => (
-  center - reach >= -COVER_TOLERANCE_PX && center + reach <= length + COVER_TOLERANCE_PX
-);
-const clampCenter = (center: number, reach: number, length: number): number => Math.min(Math.max(center, reach), length - reach);
+// 사진의 한 축에서 칸이 사진 밖으로 나가 비어 있는 폭을, 칸이 뻗는 길이에 대한 비율로 봅니다. 0이면 그 면은 차 있습니다.
+type EmptyRatios = { low: number; high: number };
+const getEmptyRatios = (center: number, reach: number, length: number): EmptyRatios => {
+  const toRatio = (gap: number) => (gap > COVER_TOLERANCE_PX ? gap / (reach * 2) : 0);
+  return { low: toRatio(reach - center), high: toRatio(center + reach - length) };
+};
+// 차 있던 면이 새 칸에서 비지 않으려면 사진이 적어도 이만큼 길어야 합니다. 양쪽이 다 비어 있었으면 상관없습니다.
+const getMinLength = ({ low, high }: EmptyRatios, reach: number): number => (low > 0 && high > 0 ? 0 : reach * 2 * (1 - low - high));
+// 비어 있던 면은 같은 비율로 비우고 차 있던 면은 채우는, 칸 한가운데의 자리입니다.
+const getCenterKeepingEmptySides = ({ low, high }: EmptyRatios, center: number, reach: number, length: number): number => {
+  if (low === 0 && high === 0) return Math.min(Math.max(center, reach), length - reach);
+  if (high === 0) return reach - low * reach * 2;
+  if (low === 0) return length - reach + high * reach * 2;
+  const emptyLength = reach * 2 - length;
+  if (emptyLength > 0) return reach - (emptyLength * low) / (low + high);
+  return length / 2 - (low - high) * reach; // 사진이 새 칸보다 길어 양쪽을 다 비울 수 없으면 치우친 정도만 지킵니다
+};
+
+const UNCHANGED_TOLERANCE = 1e-6; // 계산 끝자리 차이
 
 // 사진을 다른 칸으로 옮긴 뒤의 위치와 배율입니다. 칸 크기에 맞춰 사진이 커지거나 작아진 만큼 위치도 함께 늘리거나 줄여서
-// 칸 한가운데에 보이던 곳이 새 칸에서도 한가운데에 있습니다. 앞 칸을 빈틈없이 채우고 있었으면(돌린 사진도) 새 칸에서도
-// 가장자리가 비지 않게 꼭 필요한 만큼만 키우고 밀어 줍니다. 손님이 남긴 여백은 그대로 둡니다.
+// 칸 한가운데에 보이던 곳이 새 칸에서도 한가운데에 있습니다. 앞 칸에서 차 있던 면은(돌린 사진도) 새 칸에서도 비지 않게
+// 꼭 필요한 만큼만 키우고 밀어 주고, 손님이 비워 둔 면은 새 칸에서도 칸 크기에 대해 같은 비율로 비웁니다.
 export function getPhotoPlacementInNewSlot(photo: PhotoTransform, from: PhotoFitInSlot, to: PhotoFitInSlot): PhotoPlacement {
   const ratio = to.displaySize.width / from.displaySize.width;
   const moved = { ...photo, x: photo.x * ratio, y: photo.y * ratio };
-  const placement: PhotoPlacement = { x: moved.x, y: moved.y, scaleX: photo.scaleX, scaleY: photo.scaleY };
 
   const before = getSlotOnPhoto(photo, from);
-  const wasCovered = isWithin(before.center.x, before.reach.x, from.displaySize.width * photo.scaleX)
-    && isWithin(before.center.y, before.reach.y, from.displaySize.height * photo.scaleY);
-  if (!wasCovered) return placement;
+  const emptyX = getEmptyRatios(before.center.x, before.reach.x, from.displaySize.width * photo.scaleX);
+  const emptyY = getEmptyRatios(before.center.y, before.reach.y, from.displaySize.height * photo.scaleY);
 
   const { center, reach, cos, sin } = getSlotOnPhoto(moved, to);
   const [width, height] = [to.displaySize.width * photo.scaleX, to.displaySize.height * photo.scaleY];
-  const enlargement = Math.max(1, (reach.x * 2) / width, (reach.y * 2) / height);
+  const enlargement = Math.max(1, getMinLength(emptyX, reach.x) / width, getMinLength(emptyY, reach.y) / height);
   const nextCenter = {
-    x: clampCenter(center.x * enlargement, reach.x, width * enlargement),
-    y: clampCenter(center.y * enlargement, reach.y, height * enlargement),
+    x: getCenterKeepingEmptySides(emptyX, center.x * enlargement, reach.x, width * enlargement),
+    y: getCenterKeepingEmptySides(emptyY, center.y * enlargement, reach.y, height * enlargement),
   };
-  if (enlargement === 1 && nextCenter.x === center.x && nextCenter.y === center.y) return placement;
+  const isUnchanged = [enlargement - 1, nextCenter.x - center.x, nextCenter.y - center.y].every((change) => Math.abs(change) < UNCHANGED_TOLERANCE);
+  if (isUnchanged) return { x: moved.x, y: moved.y, scaleX: photo.scaleX, scaleY: photo.scaleY };
   return {
     x: to.displaySize.width / 2 - (nextCenter.x * cos - nextCenter.y * sin),
     y: to.displaySize.height / 2 - (nextCenter.x * sin + nextCenter.y * cos),
