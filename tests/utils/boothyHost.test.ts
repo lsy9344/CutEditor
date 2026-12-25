@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { isBoothySessionSave } from "../../src/state/saveFlow.ts";
-import { findParentHost, isAllowedSaveUrl, isMessageFromHost, isTrustedHostOrigin } from "../../src/utils/boothyHost.ts";
+import { findParentHost, getLocalSaveUrl, isMessageFromHost, isPhotoDataUrl, isTrustedHostOrigin } from "../../src/utils/boothyHost.ts";
 import type { BoothyHost } from "../../src/utils/boothyHost.ts";
 
 const EDITOR_ORIGIN = "https://editor.example";
@@ -30,8 +30,9 @@ const withWindow = (
 
 test("완성 사진은 이 PC 안의 http/https 주소로만 직접 보낸다", () => {
   for (const saveUrl of ["http://127.0.0.1:5193/save", " http://localhost:1420/save ", "https://localhost/save", "http://tauri.localhost/save", "http://[::1]:5193/save"]) {
-    assert.equal(isAllowedSaveUrl(saveUrl), true, saveUrl);
+    assert.equal(getLocalSaveUrl(saveUrl), saveUrl.trim(), saveUrl);
   }
+  assert.equal(getLocalSaveUrl("HTTP://LOCALHOST:1420/a/../save"), "http://localhost:1420/save"); // 검사한 해석 결과를 돌려준다
 });
 
 test("꾸며 낸 저장 주소는 거부한다", () => {
@@ -40,18 +41,26 @@ test("꾸며 낸 저장 주소는 거부한다", () => {
     "javascript:alert(1)", "data:text/plain,x", "file:///C:/save", "ftp://127.0.0.1/save", "//attacker.example/save", "/save", // 다른 스킴·상대 주소
     "http://user:pass@127.0.0.1/save", "http://user@localhost/save", // 계정 정보
     "http://localhost.attacker.example/save", "http://127.0.0.1.attacker.example/save", "http://localhost@attacker.example/save", "http://xlocalhost/save", "http://192.168.0.10/save", // 비슷한 이름
+    "http:localhost/save", "http:/localhost/save", "http:127.0.0.1:5193/save", "http:\\\\localhost/save", "http:///localhost/save", "ht\ntp://localhost/save", // fetch가 다르게 읽을 수 있는 꼴
     "", "   ", undefined, null, 5193, {},
   ];
-  for (const saveUrl of forgedUrls) assert.equal(isAllowedSaveUrl(saveUrl), false, String(saveUrl));
+  for (const saveUrl of forgedUrls) assert.equal(getLocalSaveUrl(saveUrl), null, String(saveUrl));
 });
 
 test("지금 Boothy가 주는 실행 정보는 세션 저장으로 통하고, 주소로 직접 보내지는 않는다", () => {
   const saveUrl = "editor-bridge://session-1/launch-1/save?launchId=launch-1&sessionId=session-1";
   assert.equal(isBoothySessionSave({ saveUrl, sessionId: "session-1", launchId: "launch-1" }), true);
-  assert.equal(isAllowedSaveUrl(saveUrl), false);
+  assert.equal(getLocalSaveUrl(saveUrl), null);
   assert.equal(isTrustedHostOrigin("http://tauri.localhost", EDITOR_ORIGIN), true); // 매장 창에서 바깥 주소의 편집기를 띄울 때
   assert.equal(isTrustedHostOrigin("http://tauri.localhost", "http://tauri.localhost"), true); // 프로그램에 든 편집기를 띄울 때
   assert.equal(isTrustedHostOrigin("http://localhost:1420", EDITOR_ORIGIN), true); // 개발 창
+});
+
+test("매장 창이 보낸 사진은 data:image 값만 받는다", () => {
+  for (const value of ["data:image/jpeg;base64,/9j/", "data:image/png;base64,iVBOR"]) assert.equal(isPhotoDataUrl(value), true, value);
+  for (const value of ["https://attacker.example/a.jpg", "/a.jpg", "blob:http://127.0.0.1/x", "data:text/html,x", "", undefined, 1]) {
+    assert.equal(isPhotoDataUrl(value), false, String(value));
+  }
 });
 
 test("편집기와 같은 주소나 이 PC 안의 창이 아니면 믿지 않는다", () => {

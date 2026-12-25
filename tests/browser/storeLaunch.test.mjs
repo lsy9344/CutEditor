@@ -2,6 +2,7 @@
 // 매장 실행 주소로 열었을 때의 저장·안내·닫기 경고를 실제 화면에서 봅니다.
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { createServer as createHttpServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { createServer } from "vite";
@@ -22,6 +23,9 @@ const skip = browserPath ? false : "Chromium이 없습니다(CHROME_PATH로 알�
 let server;
 let browser;
 let baseUrl;
+let saveServer;
+let saveServerHost;
+const posts = []; // 편집기 서버와 저장 서버에 실제로 닿은 POST(누가, 어느 주소로, 본문 크기, 저장 번호)
 
 // 편집기를 iframe으로 띄우고 저장 부탁을 받아 주는 가짜 매장 창입니다. 편집기와 같은 주소에서 엽니다.
 const hostPage = `<!doctype html><meta charset="utf-8"><body style="margin:0"><iframe style="border:0;width:100vw;height:100vh"></iframe><script>
@@ -33,9 +37,27 @@ addEventListener("message", ({ data, source, origin }) => {
 });
 document.querySelector("iframe").src = "/" + location.search;
 </script>`;
+const recordPost = async (serverName, request) => {
+  let body = "";
+  for await (const chunk of request) body += chunk;
+  const launchId = body.startsWith("{") ? JSON.parse(body).launchId : null;
+  posts.push({ serverName, path: request.url, launchId, hasImage: body.includes("data:image/png;base64,") });
+};
+// 이 PC의 저장 서버 흉내. /moved로 온 저장은 다른 주소로 넘깁니다.
+const answerSave = async (request, response) => {
+  response.setHeader("access-control-allow-origin", "*");
+  response.setHeader("access-control-allow-headers", "content-type");
+  if (request.method === "POST") await recordPost("save", request);
+  if (request.url === "/moved" && request.method === "POST") response.writeHead(307, { location: "/elsewhere" });
+  response.end();
+};
 const hostPagePlugin = {
   name: "fake-store-window",
   configureServer: ({ middlewares }) => {
+    middlewares.use((request, response, next) => {
+      if (request.method !== "POST") return next();
+      return recordPost("editor", request).then(() => response.end());
+    });
     middlewares.use("/fake-store", (_request, response) => {
       response.setHeader("content-type", "text/html");
       response.end(hostPage);
@@ -55,12 +77,16 @@ before(async () => {
   });
   await server.listen();
   baseUrl = `http://127.0.0.1:${server.httpServer.address().port}`;
+  saveServer = createHttpServer(answerSave);
+  await new Promise((resolve) => { saveServer.listen(0, "127.0.0.1", resolve); });
+  saveServerHost = `127.0.0.1:${saveServer.address().port}`;
   browser = await launchBrowser(browserPath);
 });
 
 after(async () => {
   await browser?.close();
   await server?.close();
+  saveServer?.close();
 });
 
 const toSearch = (launch) => (launch === undefined ? "" : `?launchContext=${encodeURIComponent(JSON.stringify(launch))}`);
@@ -163,6 +189,32 @@ describe("매장 실행 주소로 연 편집기", { concurrency: 3 }, () => {
     assert.ok(received.some((message) => message.type === "editor.host_ready" && message.sessionId === "session-1"));
     assert.deepEqual(received.filter((message) => message.type === "editor.save_requested").map((message) => message.image), ["data:image/png;base64,"]);
     assert.deepEqual(await page.evaluate(() => window.downloads), []);
+  });
+
+  // 저장 주소로 연 뒤 저장하고, 화면에 보인 말과 실제로 나간 POST를 함께 돌려줍니다.
+  const saveTo = async (launchId, saveUrl) => {
+    const text = await saveEmptyFrame(await openEditor({ launch: { ...LAUNCH, launchId, completion: { saveUrl } } }));
+    return { text, posts: posts.filter((post) => post.launchId === launchId) };
+  };
+
+  test("이 PC의 저장 주소: 검사한 그 주소로 완성 사진을 한 번 보낸다", { skip }, async () => {
+    const result = await saveTo("normal", `http://${saveServerHost}/save`);
+    assert.deepEqual(result.posts, [{ serverName: "save", path: "/save", launchId: "normal", hasImage: true }]);
+    assert.match(result.text, /오늘 찍은 사진과 같은 곳에 저장했어요/);
+  });
+
+  test("빗금이 빠진 저장 주소: 어디로도 보내지 않고 이 기기에 저장한다", { skip }, async () => {
+    const results = [await saveTo("no-slash", `http:${saveServerHost}/save`), await saveTo("one-slash", `http:/${saveServerHost}/save`)];
+    for (const result of results) {
+      assert.deepEqual(result.posts, []);
+      assert.match(result.text, NOT_IN_STORE);
+    }
+  });
+
+  test("저장 서버가 다른 주소로 넘기면: 따라가지 않고 저장 실패를 알린다", { skip }, async () => {
+    const { text, posts: sentPosts } = await saveTo("moved", `http://${saveServerHost}/moved`);
+    assert.deepEqual(sentPosts.map((post) => post.path), ["/moved"]);
+    assert.match(text, /사진을 저장하지 못했어요/);
   });
 
   test("닫기 경고는 확인된 매장 창이 관리할 때만 끈다", { skip }, async () => {

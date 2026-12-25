@@ -80,7 +80,7 @@ test("Boothy 내재화 저장은 saveUrl 브리지를 먼저 사용하고 파일
   assert.match(source, /type: 'editor\.save_requested'/);
   assert.match(source, /if \(savedViaHostMessage\) \{\s*return true;\s*}/);
   assert.match(source, /const saveUrl = boothyLaunchContext\?\.completion\?\.saveUrl\?\.trim\(\) \?\? '';/);
-  assert.match(source, /const response = await fetch\(saveUrl, \{/);
+  assert.match(source, /const response = await fetch\(localSaveUrl, \{\s*method: 'POST',\s*redirect: 'error',/);
   assert.match(source, /saveToBoothy: \(blob\) => saveToBoothySession\(\{ blob, layout \}\),/);
   assert.match(source, /const route = getSaveRoute\(\{\s*expectsBoothySessionSave,/);
 });

@@ -94,7 +94,7 @@ import { getPhotoEditSections, PHOTO_EDIT_FEATURES } from './photo/photoEditFeat
 import type { EditorMenu } from './ui/editorMenu'
 import { getMenuAfterSelect, getSelectedMenu } from './ui/editorMenu'
 import { getStoreConnection, toBoothyLaunchContext, type BoothyLaunchContext } from './state/boothyLaunch'
-import { findParentHost, isAllowedSaveUrl, isMessageFromHost } from './utils/boothyHost'
+import { findParentHost, getLocalSaveUrl, isMessageFromHost, isPhotoDataUrl } from './utils/boothyHost'
 import { getAnalyticsScreen, getSafeImageFileType, getStickerAnalyticsId, trackUsage, trackUsageThrottled } from './utils/usageTracking'
 import { getCurrentScreenId, setAnalyticsUserProperties, trackScreen, type AnalyticsParams } from './utils/googleAnalytics'
 import type { TutorialCardTarget, TutorialMenuTarget, TutorialScreen, TutorialTarget } from './ui/tutorialSteps'
@@ -338,6 +338,10 @@ function notifyBoothyHostReady(launchContext: BoothyLaunchContext | null) {
 }
 
 async function createImportedFileFromDataUrl(dataUrl: string, photoId: string) {
+  if (!isPhotoDataUrl(dataUrl)) {
+    throw new Error('세션 사진 데이터의 형식이 맞지 않습니다.');
+  }
+
   const response = await fetch(dataUrl);
 
   if (!response.ok) {
@@ -1146,7 +1150,7 @@ function App() {
   const { canSaveToStore: expectsBoothySessionSave, isManagedByStore, isStoreSaveMissed } = useMemo(() => getStoreConnection({
     launchContext: boothyLaunchContext,
     hasParentHost: findParentHost() !== null,
-    hasLocalSaveUrl: isAllowedSaveUrl(boothyLaunchContext?.completion?.saveUrl),
+    hasLocalSaveUrl: getLocalSaveUrl(boothyLaunchContext?.completion?.saveUrl) !== null,
   }), [boothyLaunchContext]);
   const isBoothyImportBridgeAvailable = isManagedByStore;
 
@@ -2269,12 +2273,14 @@ function App() {
       return true;
     }
 
-    if (!isAllowedSaveUrl(saveUrl)) {
+    const localSaveUrl = getLocalSaveUrl(saveUrl);
+    if (!localSaveUrl) {
       throw new Error('세션 저장 주소가 허용된 범위가 아닙니다.');
     }
 
-    const response = await fetch(saveUrl, {
+    const response = await fetch(localSaveUrl, {
       method: 'POST',
+      redirect: 'error', // 저장 서버가 다른 주소로 넘기면 완성 사진이 따라 나가므로 실패로 봅니다
       headers: {
         'content-type': 'application/json',
       },

@@ -5,20 +5,28 @@ export type BoothyHost = { window: Window; origin: string };
 const LOCAL_HOSTNAMES = ["localhost", "127.0.0.1", "[::1]"];
 const LOCAL_HOSTNAME_SUFFIX = ".localhost";
 
+// `http:localhost/save`처럼 빗금이 빠지거나 모자란 주소. new URL은 이 PC 주소로 읽지만 fetch는 편집기 서버의 상대 주소로 봅니다.
+const ABSOLUTE_WEB_URL = /^https?:\/\/[^/\\]/i;
+
 const parseLocalUrl = (value: string): URL | null => {
+  if (!ABSOLUTE_WEB_URL.test(value)) return null;
   try {
     const url = new URL(value);
-    const isWeb = url.protocol === "http:" || url.protocol === "https:";
     const isLocal = LOCAL_HOSTNAMES.includes(url.hostname) || url.hostname.endsWith(LOCAL_HOSTNAME_SUFFIX);
-    return isWeb && isLocal && !url.username && !url.password ? url : null;
+    return isLocal && !url.username && !url.password ? url : null;
   } catch {
     return null;
   }
 };
 
-// 완성 사진을 직접 보내도 되는 저장 주소인지. 주소 창의 실행 정보는 누구나 꾸밀 수 있어 이 PC 밖으로는 보내지 않습니다.
+// 완성 사진을 직접 보내도 되는 저장 주소. 주소 창의 실행 정보는 누구나 꾸밀 수 있어 이 PC 밖으로는 보내지 않습니다.
+// 검사한 주소와 보내는 주소가 달라지지 않도록, 보낼 때는 받은 글자가 아니라 여기서 돌려준 값만 씁니다.
 // Boothy가 지금 주는 editor-bridge:// 주소는 여기서 거부되고, 실제 저장은 창 메시지로 합니다.
-export const isAllowedSaveUrl = (saveUrl: unknown): boolean => typeof saveUrl === "string" && parseLocalUrl(saveUrl.trim()) !== null;
+export const getLocalSaveUrl = (saveUrl: unknown): string | null =>
+  typeof saveUrl === "string" ? parseLocalUrl(saveUrl.trim())?.href ?? null : null;
+
+// 매장 창이 보내 주는 사진 값인지. Boothy는 늘 data:image/jpeg·png로 보내므로 다른 주소는 받으러 가지 않습니다.
+export const isPhotoDataUrl = (value: unknown): value is string => typeof value === "string" && /^data:image\//i.test(value);
 
 // 편집기를 띄운 창을 믿을지. 편집기와 같은 주소이거나 이 PC 안의 창만 믿습니다.
 export const isTrustedHostOrigin = (hostOrigin: string, editorOrigin: string): boolean =>
