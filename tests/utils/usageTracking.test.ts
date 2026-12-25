@@ -12,6 +12,7 @@ import {
   getSafeImageFileType,
   getStickerAnalyticsId,
   getVercelUsagePath,
+  removeUrlDetails,
 } from "../../src/utils/usageTracking.ts";
 import type { UsagePath } from "../../src/utils/usageTracking.ts";
 
@@ -43,6 +44,20 @@ test("보내기가 실패해도 편집을 막지 않는다", () => {
   });
 
   assert.doesNotThrow(() => markUsage("/f/erase"));
+});
+
+test("Vercel로 보내는 주소에서 매장 실행 정보를 떼고 가상 경로는 그대로 둔다", () => {
+  const origin = "https://editor.dabistudio.app";
+  const launch = "launchContext=%7B%22sessionId%22%3A%22s1%22%7D";
+  const readUrl = (url: string) => removeUrlDetails({ type: "pageview" as const, url }).url;
+  for (const url of [`${origin}/?${launch}`, `${origin}/#/launch?${launch}`, `${origin}/?a=1#b\n${launch}`]) {
+    assert.equal(readUrl(url), `${origin}/`, url);
+  }
+  for (const path of USAGE_PATHS) assert.equal(readUrl(`${origin}${path}`), `${origin}${path}`);
+  assert.deepEqual(removeUrlDetails({ type: "vital" as const, url: `${origin}/?${launch}`, route: "/" }), { type: "vital", url: `${origin}/`, route: "/" });
+  // 두 분석 도구에 모두 걸려 있다
+  const mainSource = readFileSync("src/main.tsx", "utf8");
+  for (const tool of ["Analytics", "SpeedInsights"]) assert.ok(mainSource.includes(`<${tool} beforeSend={removeUrlDetails} />`), tool);
 });
 
 test("메뉴 열기 경로는 메뉴 이름을 그대로 쓴다", () => {

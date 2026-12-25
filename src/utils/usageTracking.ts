@@ -31,6 +31,10 @@ export const USAGE_PATHS = [
 
 export type UsagePath = (typeof USAGE_PATHS)[number];
 
+// Vercel로 보내기 직전에 주소의 쿼리·해시를 뗀다. 매장 실행 주소에는 세션 정보(launchContext)가 실려 있다.
+// 가상 페이지 경로는 쿼리가 없어 그대로 남는다.
+export const removeUrlDetails = <T extends { url: string }>(event: T): T => ({ ...event, url: event.url.replace(/[?#].*$/s, "") });
+
 // GA 이벤트 이름과 함께 보내는 매개변수. 이름을 바꾸면 GA 보고서의 과거 기록과 이어지지 않는다.
 export const USAGE_EVENT_NAMES = [
   "menu_open", // menu, menu_place(rail·toolbar·gallery: 처음 화면의 [달력 만들기])
