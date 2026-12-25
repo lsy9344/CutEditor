@@ -43,9 +43,11 @@ const posts = []; // 편집기 서버와 저장 서버에 실제로 닿은 POST(
 // 편집기를 iframe으로 띄우고 저장 부탁을 받아 주는 가짜 매장 창입니다. 편집기와 같은 주소에서 엽니다.
 const hostPage = `<!doctype html><meta charset="utf-8"><body style="margin:0"><iframe style="border:0;width:100vw;height:100vh"></iframe><script>
 window.received = [];
+window.importReplies = []; // 사진을 부탁받을 때마다 차례로 주는 값
 addEventListener("message", ({ data, source, origin }) => {
   if (!String(data?.type).startsWith("editor.")) return;
   received.push({ type: data.type, sessionId: data.sessionId, image: data.payload?.renderedImage.value.slice(0, 22) });
+  if (data.type === "editor.import_requested") source.postMessage({ type: "editor.import_selected", correlationId: data.correlationId, asset: { photoId: "SECRET-photo.jpg", previewDataUrl: importReplies.shift() } }, origin);
   if (data.type === "editor.save_requested") source.postMessage({ type: "editor.save_succeeded", correlationId: data.correlationId }, origin);
 });
 document.querySelector("iframe").src = "/" + location.search;
@@ -268,5 +270,62 @@ describe("매장 실행 주소로 연 편집기", { concurrency: 3 }, () => {
     cases.forEach(({ name, isWarned }, index) => {
       assert.deepEqual(results[index], { isWarnedWhenEmpty: false, isWarnedWithWork: isWarned }, name);
     });
+  });
+
+  // 한 가지 색으로 칠한 사진을 매장 창이 줄 값으로 넣어 둡니다. 색이 아니면 받은 글자 그대로 줍니다.
+  const queueImport = (value) => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 60, height: 80 });
+    const context = canvas.getContext("2d");
+    context.fillStyle = value;
+    context.fillRect(0, 0, 60, 80);
+    window.importReplies.push(value.startsWith("#") ? canvas.toDataURL("image/png") : value);
+  };
+  // 첫 칸 안쪽 한 점의 색이 [빨강, 초록, 파랑]과 같은지
+  const isFirstSlotColor = (expected) => {
+    const layers = [...document.querySelector("iframe").contentDocument.querySelectorAll(".canvas-stage-area canvas")];
+    const canvas = Object.assign(document.createElement("canvas"), { width: layers[0].width, height: layers[0].height });
+    const context = canvas.getContext("2d");
+    for (const layer of layers) context.drawImage(layer, 0, 0);
+    const { data } = context.getImageData(Math.round(canvas.width * 0.2), Math.round(canvas.height * 0.2), 1, 1);
+    return expected.every((value, index) => Math.abs(data[index] - value) <= 3);
+  };
+  const countFileChoosers = () => {
+    const editor = document.querySelector("iframe")?.contentWindow ?? window;
+    window.fileChooserCount = 0;
+    editor.HTMLInputElement.prototype.click = function click() { if (this.type === "file") window.fileChooserCount += 1; };
+  };
+
+  test("매장 창 안의 [다른 사진으로 바꾸기]: 매장 창에 사진을 부탁하고, 사진이 아닌 값이 오면 원래 사진을 그대로 둔다", { skip }, async () => {
+    const page = await openEditor({ launch: LAUNCH, isInStoreWindow: true });
+    const countRequests = () => page.evaluate(() => window.received.filter((message) => message.type === "editor.import_requested").length);
+    for (const name of ["4컷", "4컷 세로 1"]) await page.waitFor(`[${name}]`, clickButton, name);
+    await page.evaluate(countFileChoosers);
+    await page.evaluate(queueImport, "#d02020");
+    await page.waitFor("1번 칸", clickButton, "1번 칸에 사진 넣기");
+    await page.waitFor("처음 사진", isFirstSlotColor, [208, 32, 32]);
+    await page.evaluate(queueImport, "#2040d0");
+    await page.waitFor("[다른 사진으로 바꾸기]", clickButton, "다른 사진으로 바꾸기");
+    await page.waitFor("바꾼 사진", isFirstSlotColor, [32, 64, 208]);
+    assert.equal(await countRequests(), 2);
+
+    await page.evaluate(queueImport, `${baseUrl}/tutorial/erase-demo-still.png`);
+    await page.waitFor("[다른 사진으로 바꾸기]", clickButton, "다른 사진으로 바꾸기");
+    await page.waitFor("가져오기 실패 안내", () => document.querySelector("iframe").contentDocument.body.innerText.includes("사진을 불러오지 못했어요"));
+    assert.equal(await countRequests(), 3);
+    assert.equal(await page.evaluate(isFirstSlotColor, [32, 64, 208]), true, "원래 사진이 남는다");
+    assert.equal(await page.evaluate(() => window.fileChooserCount), 0, "파일 고르기는 열지 않는다");
+  });
+
+  test("매장 창과 이어지지 않았으면 [다른 사진으로 바꾸기]는 보통 파일 고르기를 연다", { skip }, async () => {
+    const counts = await Promise.all([undefined, LAUNCH].map(async (launch) => {
+      const page = await openEditor({ launch });
+      for (const name of ["4컷", "4컷 세로 1"]) await page.waitFor(`[${name}]`, clickButton, name);
+      await page.evaluate(countFileChoosers);
+      await page.waitFor("1번 칸", clickButton, "1번 칸에 사진 넣기");
+      await page.setFile('.linear-card > input[type="file"]', PHOTO);
+      await page.waitFor("[다른 사진으로 바꾸기]", clickButton, "다른 사진으로 바꾸기");
+      return page.evaluate(() => window.fileChooserCount);
+    }));
+    assert.deepEqual(counts, [2, 2]);
   });
 });

@@ -1,4 +1,4 @@
-/* global document, window, getComputedStyle, KeyboardEvent, PointerEvent, HTMLCanvasElement -- 아래 화면 함수들은 브라우저 안에서 돕니다 */
+/* global document, window, getComputedStyle, KeyboardEvent, PointerEvent, HTMLAnchorElement, HTMLCanvasElement -- 아래 화면 함수들은 브라우저 안에서 돕니다 */
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -72,9 +72,9 @@ const pressButton = async (page, name) => {
   await page.press(x, y);
 };
 
-const openEditor = async ({ width, height, isTouch }, frameName = "4컷 세로 1") => {
+const openEditor = async ({ width, height, isTouch, userAgent }, frameName = "4컷 세로 1") => {
   const { port } = server.httpServer.address();
-  const page = await browser.openPage({ url: `http://127.0.0.1:${port}/`, width, height, isTouch });
+  const page = await browser.openPage({ url: `http://127.0.0.1:${port}/`, width, height, isTouch, userAgent });
   const tutorialSteps = isTouch ? [] : ["건너뛰기"]; // 휴대폰 배치에서는 튜토리얼이 저절로 뜨지 않습니다
   for (const name of [...tutorialSteps, frameName.slice(0, 2), frameName]) await page.waitFor(`[${name}]`, clickButton, name);
   return page;
@@ -429,15 +429,21 @@ const openWithText = async (text) => {
   await page.evaluate(() => { const now = Date.now(); Date.now = () => now; });
   return page;
 };
+// 저장 위치 창 대신 쓰고 버리는 파일을 줍니다. window.saveOutcome으로 다음 저장을 취소("cancel")하거나, 그림을 만들지 못해 실패("fail")하게 합니다.
+const stubSave = () => {
+  const stream = { write: async () => {}, close: async () => {}, abort: async () => {} };
+  window.saveOutcome = "done";
+  window.showSaveFilePicker = async ({ suggestedName }) => {
+    if (window.saveOutcome === "cancel") throw new DOMException("취소", "AbortError");
+    return { name: suggestedName, createWritable: async () => stream };
+  };
+  HTMLCanvasElement.prototype.toBlob = function toBlob(done, type) { setTimeout(() => done(window.saveOutcome === "fail" ? null : new Blob(["png"], { type })), 0); }; // 큰 그림을 압축하는 시간만 줄입니다
+};
 const waitForTextSize = (page, size) => page.waitFor(`글씨 크기 ${size}`, (expected) => document.querySelector('input[aria-label="글씨 크기"]')?.value === expected, String(size));
 
 test("저장한 뒤에 바꾼 크기는 저장한 상태와 한 단계로 묶이지 않는다", { skip }, async () => {
   const page = await openWithText("a");
-  await page.evaluate(() => {
-    const stream = { write: async () => {}, close: async () => {}, abort: async () => {} };
-    window.showSaveFilePicker = async ({ suggestedName }) => ({ name: suggestedName, createWritable: async () => stream });
-    HTMLCanvasElement.prototype.toBlob = function toBlob(done, type) { setTimeout(() => done(new Blob(["png"], { type })), 0); }; // 큰 그림을 압축하는 시간만 줄입니다
-  });
+  await page.evaluate(stubSave);
   await pressButton(page, "글씨 크기 늘리기");
   await waitForTextSize(page, 20);
   await pressButton(page, "저장");
@@ -485,4 +491,98 @@ test("쉬지 않고 두 줄을 써도 되돌리기 한 번에는 둘째 줄만 �
   await pressButton(page, UNDO);
   await pressButton(page, UNDO);
   await waitForText("a");
+});
+
+// 창을 닫으려 할 때 브라우저가 물을지. 앞 조작이 화면에 반영될 때까지 잠깐 둔 뒤 봅니다.
+const assertLeaveWarning = async (page, expected, step) => {
+  const isWarned = await page.evaluate(async () => {
+    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  assert.equal(isWarned, expected, step);
+};
+const saveWithResult = async (page, outcome, resultText) => {
+  await page.evaluate((nextOutcome) => { window.saveOutcome = nextOutcome; }, outcome);
+  await pressButton(page, "저장");
+  await pressButton(page, "빈 칸 그대로 저장하기");
+  await page.waitFor(`저장 결과 "${resultText}"`, (text) => document.body.innerText.includes(text), resultText);
+};
+const saveAndClose = async (page) => {
+  await saveWithResult(page, "done", "저장했어요");
+  await pressButton(page, "닫기");
+};
+
+test("닫기 경고는 저장한 모습과 다를 때만 뜨고, 저장을 취소하거나 실패하면 앞서 저장한 모습을 기준으로 삼는다", { skip }, async () => {
+  const page = await openWithText("a");
+  await page.evaluate(stubSave);
+  const resizeTo = async (size) => { await pressButton(page, "글씨 크기 늘리기"); await waitForTextSize(page, size); };
+  const jumpTo = async (name, size) => { await pressButton(page, name); await waitForTextSize(page, size); };
+  await assertLeaveWarning(page, true, "저장하기 전");
+  await resizeTo(20);
+  await saveAndClose(page);
+  await assertLeaveWarning(page, false, "저장한 뒤");
+  await resizeTo(24);
+  await assertLeaveWarning(page, true, "저장한 뒤 고침");
+  await jumpTo(UNDO, 20);
+  await assertLeaveWarning(page, false, "저장한 모습으로 되돌림");
+  await jumpTo(REDO, 24);
+  await assertLeaveWarning(page, true, "다시 살림");
+
+  await saveWithResult(page, "cancel", "저장을 취소했어요");
+  await assertLeaveWarning(page, true, "저장 취소");
+  await jumpTo(UNDO, 20);
+  await assertLeaveWarning(page, false, "취소 뒤에도 앞서 저장한 모습이 기준");
+  await jumpTo(REDO, 24);
+  await saveWithResult(page, "fail", "저장하지 못했어요");
+  await pressButton(page, "닫기");
+  await assertLeaveWarning(page, true, "저장 실패");
+  await jumpTo(UNDO, 20);
+  await assertLeaveWarning(page, false, "실패 뒤에도 앞서 저장한 모습이 기준");
+  await jumpTo(UNDO, 16);
+  await assertLeaveWarning(page, true, "저장하기 전 모습은 저장한 것과 다름");
+});
+
+test("저장한 뒤 사진을 바꾸거나 자리만 바꿔도 닫기 경고가 켜지고, 되돌리면 꺼진다", { skip }, async () => {
+  const page = await openEditor(SCREENS[0]);
+  await page.evaluate(stubSave);
+  await addPhoto(page, 1);
+  await saveAndClose(page);
+  await assertLeaveWarning(page, false, "저장한 뒤");
+
+  await pressButton(page, "자리 바꾸기");
+  await pressButton(page, "2번 칸으로 옮기기");
+  await assertLeaveWarning(page, true, "자리만 바꿈");
+  await pressButton(page, UNDO);
+  await assertLeaveWarning(page, false, "자리를 되돌림");
+
+  await page.waitFor("[1번 칸 사진 바꾸기]", clickButton, "1번 칸 사진 바꾸기"); // 되돌리면 고른 것이 풀립니다
+  await page.setFile(SLOT_PHOTO_INPUT, PHOTO);
+  await assertLeaveWarning(page, true, "사진만 바꿈");
+  await pressButton(page, UNDO);
+  await assertLeaveWarning(page, false, "사진을 되돌림");
+});
+
+test("휴대폰: 저장 화면을 열었다 닫기만 하면 저장한 것으로 치지 않고, [사진에 저장]을 누르면 그 모습이 기준이 된다", { skip }, async () => {
+  const page = await openEditor({ ...SCREENS[1], userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36" });
+  await page.evaluate(stubSave);
+  await page.evaluate(() => { HTMLAnchorElement.prototype.click = () => {}; }); // 실제로 내려받지는 않습니다
+  await addPhoto(page, 1);
+  await saveWithResult(page, "done", "사진이 준비됐어요");
+  await pressButton(page, "닫기");
+  await assertLeaveWarning(page, true, "한 번도 저장하지 않고 닫음");
+
+  await saveWithResult(page, "done", "사진이 준비됐어요");
+  await pressButton(page, "사진에 저장");
+  await assertLeaveWarning(page, false, "내려받음");
+  await pressButton(page, "닫기");
+
+  await pressButton(page, "흑백");
+  await assertLeaveWarning(page, true, "저장한 뒤 고침");
+  await saveWithResult(page, "done", "사진이 준비됐어요");
+  await pressButton(page, "닫기");
+  await assertLeaveWarning(page, true, "고친 뒤 저장 화면만 열었다 닫음");
+  await pressButton(page, UNDO);
+  await assertLeaveWarning(page, false, "앞서 저장한 모습으로 되돌림");
 });
