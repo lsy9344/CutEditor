@@ -531,6 +531,8 @@ const isEditableElement = (target: EventTarget | null) => target instanceof HTML
   || target instanceof HTMLSelectElement
   || (target instanceof HTMLElement && target.isContentEditable);
 
+const countLines = (text: string) => text.split('\n').length;
+
 // 같은 대상·같은 종류의 이어지는 조작(타자, 옮기기·크기 버튼 연속 누름)은 한 단계로 묶고, 캔버스에서 끈 것은 한 번마다 한 단계로 남깁니다.
 const getHistoryRecordOptions = (isCanvasGesture: boolean) => ({
   isSame: isSameEditorDocument,
@@ -1771,6 +1773,9 @@ function App() {
   }>) => {
     const fields = Object.keys(updates).sort().join(','); // 바뀐 항목 이름만 보냅니다(글 내용은 보내지 않음)
     trackUsageThrottled('text_edit', { fields, font_family: updates.fontFamily }, fields);
+    // 줄 수가 바뀌면 앞줄까지를 한 단계로 남깁니다. 쉬지 않고 두 줄을 써도 되돌리기 한 번에 함께 사라지지 않습니다.
+    const currentText = texts.find((text) => text.id === textId)?.text;
+    if (updates.text !== undefined && currentText !== undefined && countLines(updates.text) !== countLines(currentText)) closeHistoryStep();
     setTexts(prev =>
       prev.map(text => {
         if (text.id !== textId) {
