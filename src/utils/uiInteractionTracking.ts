@@ -167,6 +167,26 @@ export const getSafeErrorDescription = ({ error, message, fileName, lineNumber, 
   return [errorName, knownPhrase, place].filter(Boolean).join(" | ");
 };
 
+// 오류가 난 우리 코드의 자리를 stack 첫 줄에서 읽는다(파일 이름·줄·칸만. 주소는 남기지 않는다).
+export const getErrorPlace = (error: unknown): Pick<ErrorReport, "fileName" | "lineNumber" | "columnNumber"> => {
+  const place = error instanceof Error ? error.stack?.match(/([^/\s?#()@]+\.[jt]sx?)(?:\?[^\s:]*)?:(\d+):(\d+)/) : null;
+  return place ? { fileName: place[1], lineNumber: Number(place[2]), columnNumber: Number(place[3]) } : {};
+};
+
+// 같은 오류가 window와 오류 안내 화면 두 곳으로 와도(개발판 React) 한 번만 보낸다.
+const reportedErrors = new WeakSet<object>();
+
+const reportException = (report: ErrorReport) => {
+  if (typeof report.error === "object" && report.error !== null) {
+    if (reportedErrors.has(report.error)) return;
+    reportedErrors.add(report.error);
+  }
+  sendAnalyticsEvent("exception", { description: getSafeErrorDescription(report), fatal: false });
+};
+
+// 오류 안내 화면이 잡은 오류. 운영판 React는 잡힌 오류를 window로 다시 던지지 않아 여기서 직접 보낸다.
+export const reportCaughtError = (error: unknown) => reportException({ error, ...getErrorPlace(error) });
+
 let isInstalled = false;
 
 export const installUiInteractionTracking = () => {
@@ -214,14 +234,13 @@ export const installUiInteractionTracking = () => {
   }, { capture: true });
 
   window.addEventListener("error", (event) => {
-    const description = getSafeErrorDescription({
+    reportException({
       error: event.error,
       message: event.message,
       fileName: event.filename,
       lineNumber: event.lineno,
       columnNumber: event.colno,
     });
-    sendAnalyticsEvent("exception", { description, fatal: false });
   });
   window.addEventListener("unhandledrejection", (event) => {
     sendAnalyticsEvent("exception", { description: `rejection | ${getSafeErrorDescription({ error: event.reason })}`, fatal: false });

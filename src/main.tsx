@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client'
 import { Analytics } from '@vercel/analytics/react'
 import { SpeedInsights } from '@vercel/speed-insights/react'
 import App from './App.tsx'
+import { AppErrorBoundary } from './ui/AppErrorBoundary'
 import { DEFAULT_FONT, fontLoader } from './utils/fontLoader'
 import { initGoogleAnalytics } from './utils/googleAnalytics'
 import { installUiInteractionTracking } from './utils/uiInteractionTracking'
@@ -17,7 +18,9 @@ installUiInteractionTracking()
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <App />
+    <AppErrorBoundary>
+      <App />
+    </AppErrorBoundary>
     <Analytics />
     <SpeedInsights />
   </React.StrictMode>,
