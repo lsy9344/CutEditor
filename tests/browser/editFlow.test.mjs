@@ -111,7 +111,8 @@ for (const screen of SCREENS) {
     const readRectWhen = (step, isRedoShown, isCompareShown) => page.waitFor(`${step}의 버튼`, (names, expected) => {
       const [undo, redo, compare] = names.map((name) => [...document.querySelectorAll("button")].find((item) => (item.getAttribute("aria-label") ?? item.textContent).trim() === name));
       const isShown = (button) => Boolean(button) && getComputedStyle(button).visibility === "visible";
-      if (document.getAnimations().some((animation) => animation.transitionProperty)) return null;
+      // 화면이 나타나는 효과가 끝나기 전에는 자리가 조금 어긋나 있습니다. 끝없이 도는 효과는 기다리지 않습니다.
+      if (document.getAnimations().some((animation) => animation.effect.getComputedTiming().iterations !== Infinity)) return null;
       if (isShown(redo) !== expected[0] || isShown(compare) !== expected[1]) return null;
       const { left, top, width, height } = undo.getBoundingClientRect();
       return [left, top, width, height];
