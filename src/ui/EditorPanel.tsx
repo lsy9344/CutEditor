@@ -41,6 +41,9 @@ const DETAIL_BUTTON_STYLE = { minHeight: '32px', fontSize: '14px', padding: '0 8
 // 빈 이름이면 캔버스가 글꼴 지정을 무시해 글씨 크기를 바꿔도 글자가 커지지 않는다.
 const DEFAULT_FONT_FAMILY = DEFAULT_FONT.name;
 
+// 목록을 펼치지 않고 바로 누르는 추천 문구. 누가 눌러도 그대로 쓸 수 있게 이름이 없는 짧은 문구만 둡니다.
+// 한 줄에 둘까지만 둡니다. 더 꺼내면 PC(1920×1080) 글씨 패널에 스크롤이 생깁니다.
+const QUICK_SUGGESTIONS = ["평생 함께 해♥", "너는 우리 행복 ♥"];
 const LETTERING_SUGGESTIONS = Array.from(
   new Set([
     "다비야, 너의 1000일을 축하해 :)",
@@ -680,7 +683,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
               {/* 텍스트 내용 작성 파트 */}
               <div>
                 <h3>사진에 글씨 쓰기</h3>
-                <div className="linear-grid linear-mt-4" style={{ gridTemplateColumns: "1fr" }}>
+                <div className="linear-grid linear-mt-4" style={{ gridTemplateColumns: "1fr", gap: '12px' }}>
                   <label>
                     <p style={{ fontSize: "var(--linear-text-sm)" }}>넣을 글씨를 써 주세요</p>
                     <textarea
@@ -702,27 +705,42 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                     />
                   </label>
 
-                  <label>
-                    <p style={{ fontSize: "var(--linear-text-sm)" }}>추천 문구</p>
-                    <select
-                      className="linear-select"
-                      style={{ width: '100%', textOverflow: 'ellipsis', borderColor: 'var(--linear-neutral-300)', marginTop: 'var(--linear-space-1)' }}
-                      defaultValue=""
-                      onChange={(e) => {
-                        if (e.target.value) {
-                          handleDescriptionSelect(e.target.value);
-                          e.target.value = "";
-                        }
-                      }}
-                    >
-                      <option value="" disabled>눌러서 고르기</option>
-                      {LETTERING_SUGGESTIONS.map((suggestion) => (
-                        <option key={suggestion} value={suggestion}>
-                          {suggestion}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <div role="group" aria-label="추천 문구" className="linear-grid" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '6px' }}>
+                    <label className="linear-flex" style={{ gridColumn: '1 / -1', alignItems: 'center', gap: '8px' }}>
+                      <p style={{ fontSize: "var(--linear-text-sm)", whiteSpace: 'nowrap' }}>추천 문구</p>
+                      <select
+                        className="linear-select"
+                        style={{ flex: 1, minWidth: 0, minHeight: '44px', textOverflow: 'ellipsis', borderColor: 'var(--linear-neutral-300)' }}
+                        defaultValue=""
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            handleDescriptionSelect(e.target.value);
+                            e.target.value = "";
+                          }
+                        }}
+                      >
+                        <option value="" disabled>더 보기</option>
+                        {LETTERING_SUGGESTIONS.map((suggestion) => (
+                          <option key={suggestion} value={suggestion}>
+                            {suggestion}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {QUICK_SUGGESTIONS.map((suggestion) => (
+                      <button
+                        key={suggestion}
+                        type="button"
+                        className="linear-button linear-button--secondary"
+                        onClick={() => handleDescriptionSelect(suggestion)}
+                        style={{
+                          minHeight: '44px', padding: '0 4px', fontSize: '14px', lineHeight: 1.2, wordBreak: 'keep-all', textWrap: 'balance'
+                        }}
+                      >
+                        {suggestion}
+                      </button>
+                    ))}
+                  </div>
 
                   <div className="linear-flex linear-mt-4" style={{ gap: '6px' }}>
                     <button

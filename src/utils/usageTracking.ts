@@ -45,6 +45,8 @@ export const USAGE_EVENT_NAMES = [
   "boothy_import_done",
   "photo_transform", // 칸 안에서 사진 옮기기·확대
   "photo_delete",
+  "photo_replace", // 사진이 있던 칸에 다른 사진을 넣었다(photo_add도 함께 센다)
+  "photo_swap", // is_empty_target(빈 칸으로 옮김). 두 칸의 자리를 바꿨다
   "photo_adjust", // preset_id
   "adjust_apply_all",
   "photo_tool_mode", // mode

@@ -1,4 +1,6 @@
-export type History<T> = { past: T[]; present: T; future: T[] };
+// group: 마지막 단계가 더 이어질 수 있는 조작일 때만 있습니다(historyGroup.ts). 되돌리기·다시 하기·다른 단계가 생기면 사라집니다.
+export type HistoryGroup = { key: string; lastEditAt: number };
+export type History<T> = { past: T[]; present: T; future: T[]; group?: HistoryGroup };
 
 export const HISTORY_LIMIT = 50;
 export const HISTORY_CAPTURE_DELAY_MS = 400;
@@ -32,7 +34,7 @@ export function mapHistory<T>(history: History<T>, mapValue: (value: T) => T): H
   const didChange = present !== history.present
     || past.some((value, index) => value !== history.past[index])
     || future.some((value, index) => value !== history.future[index]);
-  return didChange ? { past, present, future } : history;
+  return didChange ? { ...history, past, present, future } : history;
 }
 
 export function undoHistory<T>(history: History<T>): History<T> {

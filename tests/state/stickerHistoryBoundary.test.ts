@@ -198,7 +198,7 @@ test("App은 기록 경계를 호출 시점 문서로 고정해 같은 배치의
 
   assert.match(
     source,
-    /const documentToRecord = currentDocumentRef\.current;\s*setHistory\(\(previous\) => pushHistory\(previous, documentToRecord, isSameEditorDocument\)\);/,
+    /const documentToRecord = currentDocumentRef\.current;\s*const recordOptions = getHistoryRecordOptions\(isCanvasGestureRef\.current\);\s*setHistory\(\(previous\) => pushGroupedHistory\(previous, documentToRecord, recordOptions\)\);/,
   );
 });
 

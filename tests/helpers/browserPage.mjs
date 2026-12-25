@@ -93,7 +93,26 @@ export const launchBrowser = async (browserPath) => {
     const mouse = (type, x, y, isButtonDown = false) => call("Input.dispatchMouseEvent", {
       type, x, y, button: type === "mouseMoved" ? "none" : "left", buttons: isButtonDown ? 1 : 0, clickCount: type === "mouseMoved" ? 0 : 1,
     });
-    return { evaluate, waitFor, setFile, mouse };
+    // 그 자리를 진짜로 한 번 누르고 뗍니다. 손가락 화면은 터치, PC는 마우스입니다.
+    const press = async (x, y) => {
+      if (isTouch) {
+        await call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+        await call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        return;
+      }
+      await mouse("mouseMoved", x, y);
+      await mouse("mousePressed", x, y, true);
+      await mouse("mouseReleased", x, y);
+    };
+    // 진짜 키 입력. 글자는 그대로 쳐 넣고, Tab·Enter·Escape는 이름으로 받습니다.
+    const key = async (name, { ctrl = false, shift = false } = {}) => {
+      const [code, keyCode, text] = { Tab: ["Tab", 9, ""], Enter: ["Enter", 13, "\r"], Escape: ["Escape", 27, ""] }[name]
+        ?? [/[a-z]/i.test(name) ? `Key${name.toUpperCase()}` : "", name.toUpperCase().charCodeAt(0), name];
+      const event = { key: name, code, windowsVirtualKeyCode: keyCode, modifiers: (ctrl ? 2 : 0) + (shift ? 8 : 0) };
+      await call("Input.dispatchKeyEvent", { ...event, type: text && !ctrl ? "keyDown" : "rawKeyDown", ...(text && !ctrl ? { text } : {}) });
+      await call("Input.dispatchKeyEvent", { ...event, type: "keyUp" });
+    };
+    return { evaluate, waitFor, setFile, mouse, press, key };
   };
 
   const close = async () => {

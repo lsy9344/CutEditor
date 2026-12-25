@@ -6,6 +6,7 @@ import { EditorPanel } from './ui/EditorPanel'
 import { DesktopNavigationRail } from './ui/DesktopNavigationRail'
 import { TutorialOverlay } from './ui/TutorialOverlay'
 import { FrameGallery } from './canvas/FrameGallery'
+import type { PhotoSlotChange } from './canvas/photoSwap'
 import { createInitialState } from './state/store'
 import type { EditorState } from './state/store'
 import type { CanvasSticker, CanvasText, EditorDocument, TextAlign, TextDeleteRecord } from './state/editorDocument'
@@ -22,6 +23,7 @@ import {
   redoHistory,
   undoHistory,
 } from './state/history'
+import { closeHistoryGroup, getContinuousEditKey, pushGroupedHistory } from './state/historyGroup'
 import type { PhotoImagesState } from './state/photoLoadState'
 import { getPhotoSaveBlockMessage, PHOTO_FAILED_SAVE_MESSAGE, PHOTO_LOADING_SAVE_MESSAGE } from './state/photoLoadState'
 import {
@@ -494,6 +496,21 @@ function blobToDataUrl(blob: Blob) {
   });
 }
 
+// 글자를 치는 칸인지. 이 칸의 키 입력은 편집 기록·단축키가 가로채지 않습니다.
+const isEditableElement = (target: EventTarget | null) => target instanceof HTMLInputElement
+  || target instanceof HTMLTextAreaElement
+  || target instanceof HTMLSelectElement
+  || (target instanceof HTMLElement && target.isContentEditable);
+
+const countLines = (text: string) => text.split('\n').length;
+
+// 같은 대상·같은 종류의 이어지는 조작(타자, 옮기기·크기 버튼 연속 누름)은 한 단계로 묶고, 캔버스에서 끈 것은 한 번마다 한 단계로 남깁니다.
+const getHistoryRecordOptions = (isCanvasGesture: boolean) => ({
+  isSame: isSameEditorDocument,
+  getEditKey: isCanvasGesture ? () => null : getContinuousEditKey,
+  now: Date.now(),
+});
+
 function App() {
   const [editorState, setEditorState] = useState<EditorState>(createInitialState())
   // 고른 달력 장. 프레임을 고르면 비우고, 달력 장을 고르면 selectedFrame을 비웁니다.
@@ -600,12 +617,19 @@ function App() {
   const heldBoothyImportRef = useRef<{ file: File; slotId: string } | null>(null); // 잠금 중 도착한 Boothy 사진(마지막 한 건)
   const boothyReleasePendingRef = useRef(false); // 잠금 해제 때 Boothy 사진을 먼저 반영하고, 보류 스티커는 그다음 렌더로 미룸
   const isCutoutLocked = () => cutoutLockRef.current !== null; // 덮개가 떠 있으면 잠금. 옛 클로저의 비동기 콜백에서도 지금 값을 읽음
+  const isCanvasGestureRef = useRef(false); // 마지막 조작이 캔버스를 누른 것인지(끌기는 묶지 않음)
   const flushHistory = useCallback(() => {
     // 호출 시점의 문서를 고정한다. 같은 배치의 후속 setState가 updater 실행 전에 반영되어
     // 기록 경계가 다음 변경까지 함께 닫히는 일을 막는다.
     const documentToRecord = currentDocumentRef.current;
-    setHistory((previous) => pushHistory(previous, documentToRecord, isSameEditorDocument));
+    const recordOptions = getHistoryRecordOptions(isCanvasGestureRef.current);
+    setHistory((previous) => pushGroupedHistory(previous, documentToRecord, recordOptions));
   }, []);
+  // 지금 조작까지 기록하고, 다음 조작이 그 단계에 합쳐지지 않게 묶음을 닫는다.
+  const closeHistoryStep = useCallback(() => {
+    flushHistory();
+    setHistory(closeHistoryGroup);
+  }, [flushHistory]);
   const pointerPresenceRef = useRef(createPointerPresence());
   const [isPointerActive, setIsPointerActive] = useState(false);
   const heldStickerRef = useRef<HeldSticker[]>([]);
@@ -635,7 +659,10 @@ function App() {
     const onPointerDown = (event: PointerEvent) => {
       if (!beginPointer(presence, event.pointerId, event.isPrimary)) return;
       syncPointerActivity();
-      flushHistory();
+      const isCanvasTarget = event.target instanceof HTMLCanvasElement;
+      if (isCanvasTarget) closeHistoryStep();
+      else flushHistory();
+      isCanvasGestureRef.current = isCanvasTarget;
     };
     const onPointerEnd = (event: PointerEvent) => {
       if (!endPointer(presence, event.pointerId)) return;
@@ -650,13 +677,11 @@ function App() {
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.repeat) return;
-      const target = event.target;
-      const isEditableTarget = target instanceof HTMLInputElement
-        || target instanceof HTMLTextAreaElement
-        || target instanceof HTMLSelectElement
-        || (target instanceof HTMLElement && target.isContentEditable);
-      if (isEditableTarget) return;
-      flushHistory();
+      if (!isEditableElement(event.target) || isCanvasGestureRef.current) flushHistory();
+      isCanvasGestureRef.current = false;
+    };
+    const onFocusOut = (event: FocusEvent) => {
+      if (isEditableElement(event.target)) closeHistoryStep(); // 입력 칸을 떠나면 그때까지 친 글씨가 한 단계
     };
     window.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("pointerup", onPointerEnd, true);
@@ -664,6 +689,7 @@ function App() {
     window.addEventListener("blur", onPointerReset);
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("focusout", onFocusOut, true);
     return () => {
       window.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("pointerup", onPointerEnd, true);
@@ -671,8 +697,9 @@ function App() {
       window.removeEventListener("blur", onPointerReset);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("focusout", onFocusOut, true);
     };
-  }, [flushHistory]);
+  }, [flushHistory, closeHistoryStep]);
 
   useEffect(() => {
     if (isPointerActive) return;
@@ -788,6 +815,8 @@ function App() {
       userImages: nextDocument.userImages,
       frameColor: nextDocument.frameColor,
       selection: previous.selection && !hasEditorObject(nextDocument, previous.selection) ? null : previous.selection,
+      // 자리 바꾸기를 되돌리면 고른 칸도 고른 사진을 따라갑니다.
+      selectedSlot: nextDocument.userImages.find((image) => image.id === previous.selection)?.slotId ?? previous.selectedSlot,
     }));
     setTexts(nextDocument.texts);
     setStickers(nextDocument.stickers);
@@ -796,13 +825,16 @@ function App() {
     setPhotoToolMode((mode) => (mode === "erase-photo" ? mode : "none"));
   };
 
+  const [historyJumpCount, setHistoryJumpCount] = useState(0); // 되돌리거나 다시 살린 횟수
+
   const handleUndo = () => {
     if (isCutoutLocked()) return;
-    const flushed = pushHistory(history, currentDocument, isSameEditorDocument);
+    const flushed = pushGroupedHistory(history, currentDocument, getHistoryRecordOptions(isCanvasGestureRef.current));
     const next = undoHistory(flushed);
     if (next === flushed) return;
     trackUsage('undo');
     setHistory(next);
+    setHistoryJumpCount((count) => count + 1);
     applyEditorDocument(next.present);
   };
 
@@ -815,11 +847,12 @@ function App() {
 
   const handleRedo = () => {
     if (isCutoutLocked()) return;
-    const flushed = pushHistory(history, currentDocument, isSameEditorDocument);
+    const flushed = pushGroupedHistory(history, currentDocument, getHistoryRecordOptions(isCanvasGestureRef.current));
     const next = redoHistory(flushed);
     if (next === flushed) return;
     trackUsage('redo');
     setHistory(next);
+    setHistoryJumpCount((count) => count + 1);
     applyEditorDocument(next.present);
   };
 
@@ -917,12 +950,7 @@ function App() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (exportMode || isTutorialOpen) return;
-      const target = event.target;
-      const isEditableTarget = target instanceof HTMLInputElement
-        || target instanceof HTMLTextAreaElement
-        || target instanceof HTMLSelectElement
-        || (target instanceof HTMLElement && target.isContentEditable);
-      const command = getHistoryShortcut({ key: event.key, ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey, isEditableTarget });
+      const command = getHistoryShortcut({ key: event.key, ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey, isEditableTarget: isEditableElement(event.target) });
       if (!command) return;
       event.preventDefault();
       if (command === "undo") handleUndo();
@@ -1323,6 +1351,7 @@ function App() {
 
   const handleImageUpload = useCallback((file: File, slotId: string, { keepsSelection = false }: { keepsSelection?: boolean } = {}) => {
     trackUsage('photo_add', { file_type: getSafeImageFileType(file.type), file_size_mb: file.size / (1024 * 1024) });
+    if (currentDocumentRef.current.userImages.some((image) => image.slotId === slotId)) trackUsage('photo_replace');
     const imageId = `img-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
     const url = URL.createObjectURL(file);
 
@@ -1715,6 +1744,9 @@ function App() {
   }>) => {
     const fields = Object.keys(updates).sort().join(','); // 바뀐 항목 이름만 보냅니다(글 내용은 보내지 않음)
     trackUsageThrottled('text_edit', { fields, font_family: updates.fontFamily }, fields);
+    // 줄 수가 바뀌면 앞줄까지를 한 단계로 남깁니다. 쉬지 않고 두 줄을 써도 되돌리기 한 번에 함께 사라지지 않습니다.
+    const currentText = texts.find((text) => text.id === textId)?.text;
+    if (updates.text !== undefined && currentText !== undefined && countLines(updates.text) !== countLines(currentText)) closeHistoryStep();
     setTexts(prev =>
       prev.map(text => {
         if (text.id !== textId) {
@@ -2145,6 +2177,18 @@ function App() {
     }
   }
 
+  // 두 칸의 사진을 맞바꾸거나 빈 칸으로 옮깁니다. 사진 색·얼룩 지우기와 사진 id는 그대로라 그 사진으로 만든 스티커도 이어집니다.
+  const handlePhotoSwap = (changes: PhotoSlotChange[]) => {
+    trackUsage('photo_swap', { is_empty_target: changes.length === 1 });
+    const [movedPhoto] = changes;
+    setEditorState((previous) => ({
+      ...previous,
+      userImages: previous.userImages.map((image) => ({ ...image, ...changes.find((change) => change.id === image.id) })),
+      selection: movedPhoto.id,
+      selectedSlot: movedPhoto.slotId,
+    }));
+  };
+
   const handleImageDelete = (imageId: string) => {
     trackUsage('photo_delete');
     setEditorState(prev => {
@@ -2369,6 +2413,7 @@ function App() {
             const preparation = readCanvasPreparation(stage);
             if (preparation.kind === 'ready') {
               renderedWorkRef.current = { document: currentDocumentRef.current, layoutId: layout.id };
+              closeHistoryStep(); // 지금 문서가 저장할 그림입니다. 저장 뒤의 조작이 저장한 상태에 합쳐지지 않게 기록을 닫습니다
               // 준비 확인이 본 보고가 이 캔버스의 보고이므로, 누락 안내의 장수도 그 보고에서 셉니다(UX4-2). 누끼와 일반 스티커 실패를 합칩니다(UX5-4).
               missingStickerCount = countMissingStickers({
                 cutoutImagesState: cutoutImagesStateRef.current,
@@ -3042,6 +3087,8 @@ function App() {
       onTextMove={handleTextMove}
       onTextUpdate={handleTextUpdate}
       onImageDelete={handleImageDelete}
+      onPhotoSwap={handlePhotoSwap}
+      swapEndKey={`${notice?.kind}|${tutorialStep}|${historyJumpCount}`}
       onTextDelete={handleTextDelete}
       onStickerDelete={handleStickerDelete}
       onStickerDrop={(src, dropCenter) => handleStickerInsert(src, { dropCenter })}
