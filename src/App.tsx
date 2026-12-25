@@ -22,6 +22,7 @@ import {
   redoHistory,
   undoHistory,
 } from './state/history'
+import { closeHistoryGroup, getContinuousEditKey, pushGroupedHistory } from './state/historyGroup'
 import type { PhotoImagesState } from './state/photoLoadState'
 import { getPhotoSaveBlockMessage, PHOTO_FAILED_SAVE_MESSAGE, PHOTO_LOADING_SAVE_MESSAGE } from './state/photoLoadState'
 import {
@@ -523,6 +524,19 @@ function blobToDataUrl(blob: Blob) {
   });
 }
 
+// 글자를 치는 칸인지. 이 칸의 키 입력은 편집 기록·단축키가 가로채지 않습니다.
+const isEditableElement = (target: EventTarget | null) => target instanceof HTMLInputElement
+  || target instanceof HTMLTextAreaElement
+  || target instanceof HTMLSelectElement
+  || (target instanceof HTMLElement && target.isContentEditable);
+
+// 같은 대상·같은 종류의 이어지는 조작(타자, 옮기기·크기 버튼 연속 누름)은 한 단계로 묶고, 캔버스에서 끈 것은 한 번마다 한 단계로 남깁니다.
+const getHistoryRecordOptions = (isCanvasGesture: boolean) => ({
+  isSame: isSameEditorDocument,
+  getEditKey: isCanvasGesture ? () => null : getContinuousEditKey,
+  now: Date.now(),
+});
+
 function App() {
   const [editorState, setEditorState] = useState<EditorState>(createInitialState())
   // 고른 달력 장. 프레임을 고르면 비우고, 달력 장을 고르면 selectedFrame을 비웁니다.
@@ -629,12 +643,19 @@ function App() {
   const heldBoothyImportRef = useRef<{ file: File; slotId: string } | null>(null); // 잠금 중 도착한 Boothy 사진(마지막 한 건)
   const boothyReleasePendingRef = useRef(false); // 잠금 해제 때 Boothy 사진을 먼저 반영하고, 보류 스티커는 그다음 렌더로 미룸
   const isCutoutLocked = () => cutoutLockRef.current !== null; // 덮개가 떠 있으면 잠금. 옛 클로저의 비동기 콜백에서도 지금 값을 읽음
+  const isCanvasGestureRef = useRef(false); // 마지막 조작이 캔버스를 누른 것인지(끌기는 묶지 않음)
   const flushHistory = useCallback(() => {
     // 호출 시점의 문서를 고정한다. 같은 배치의 후속 setState가 updater 실행 전에 반영되어
     // 기록 경계가 다음 변경까지 함께 닫히는 일을 막는다.
     const documentToRecord = currentDocumentRef.current;
-    setHistory((previous) => pushHistory(previous, documentToRecord, isSameEditorDocument));
+    const recordOptions = getHistoryRecordOptions(isCanvasGestureRef.current);
+    setHistory((previous) => pushGroupedHistory(previous, documentToRecord, recordOptions));
   }, []);
+  // 지금 조작까지 기록하고, 다음 조작이 그 단계에 합쳐지지 않게 묶음을 닫는다.
+  const closeHistoryStep = useCallback(() => {
+    flushHistory();
+    setHistory(closeHistoryGroup);
+  }, [flushHistory]);
   const pointerPresenceRef = useRef(createPointerPresence());
   const [isPointerActive, setIsPointerActive] = useState(false);
   const heldStickerRef = useRef<HeldSticker[]>([]);
@@ -664,7 +685,10 @@ function App() {
     const onPointerDown = (event: PointerEvent) => {
       if (!beginPointer(presence, event.pointerId, event.isPrimary)) return;
       syncPointerActivity();
-      flushHistory();
+      const isCanvasTarget = event.target instanceof HTMLCanvasElement;
+      if (isCanvasTarget) closeHistoryStep();
+      else flushHistory();
+      isCanvasGestureRef.current = isCanvasTarget;
     };
     const onPointerEnd = (event: PointerEvent) => {
       if (!endPointer(presence, event.pointerId)) return;
@@ -679,13 +703,11 @@ function App() {
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.repeat) return;
-      const target = event.target;
-      const isEditableTarget = target instanceof HTMLInputElement
-        || target instanceof HTMLTextAreaElement
-        || target instanceof HTMLSelectElement
-        || (target instanceof HTMLElement && target.isContentEditable);
-      if (isEditableTarget) return;
-      flushHistory();
+      if (!isEditableElement(event.target) || isCanvasGestureRef.current) flushHistory();
+      isCanvasGestureRef.current = false;
+    };
+    const onFocusOut = (event: FocusEvent) => {
+      if (isEditableElement(event.target)) closeHistoryStep(); // 입력 칸을 떠나면 그때까지 친 글씨가 한 단계
     };
     window.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("pointerup", onPointerEnd, true);
@@ -693,6 +715,7 @@ function App() {
     window.addEventListener("blur", onPointerReset);
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("focusout", onFocusOut, true);
     return () => {
       window.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("pointerup", onPointerEnd, true);
@@ -700,8 +723,9 @@ function App() {
       window.removeEventListener("blur", onPointerReset);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("focusout", onFocusOut, true);
     };
-  }, [flushHistory]);
+  }, [flushHistory, closeHistoryStep]);
 
   useEffect(() => {
     if (isPointerActive) return;
@@ -827,7 +851,7 @@ function App() {
 
   const handleUndo = () => {
     if (isCutoutLocked()) return;
-    const flushed = pushHistory(history, currentDocument, isSameEditorDocument);
+    const flushed = pushGroupedHistory(history, currentDocument, getHistoryRecordOptions(isCanvasGestureRef.current));
     const next = undoHistory(flushed);
     if (next === flushed) return;
     trackUsage('undo');
@@ -844,7 +868,7 @@ function App() {
 
   const handleRedo = () => {
     if (isCutoutLocked()) return;
-    const flushed = pushHistory(history, currentDocument, isSameEditorDocument);
+    const flushed = pushGroupedHistory(history, currentDocument, getHistoryRecordOptions(isCanvasGestureRef.current));
     const next = redoHistory(flushed);
     if (next === flushed) return;
     trackUsage('redo');
@@ -946,12 +970,7 @@ function App() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (exportMode || isTutorialOpen) return;
-      const target = event.target;
-      const isEditableTarget = target instanceof HTMLInputElement
-        || target instanceof HTMLTextAreaElement
-        || target instanceof HTMLSelectElement
-        || (target instanceof HTMLElement && target.isContentEditable);
-      const command = getHistoryShortcut({ key: event.key, ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey, isEditableTarget });
+      const command = getHistoryShortcut({ key: event.key, ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey, isEditableTarget: isEditableElement(event.target) });
       if (!command) return;
       event.preventDefault();
       if (command === "undo") handleUndo();
