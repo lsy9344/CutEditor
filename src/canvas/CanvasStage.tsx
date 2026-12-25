@@ -261,6 +261,7 @@ const HISTORY_BUTTON_ONE_LINE_STYLE: React.CSSProperties = { whiteSpace: 'nowrap
 // 비교 버튼을 이보다 짧게 눌렀다 떼면 누르고 있어야 하는 줄 모르는 것으로 보고 안내를 잠깐 띄웁니다.
 const COMPARE_TAP_MAX_MS = 500;
 const COMPARE_HINT_DURATION_MS = 3000;
+const COMPARE_DESCRIPTION = '누르고 있는 동안 고치기 전 사진이 보여요';
 
 // 이보다 좁은 칸(휴대폰의 달력·9컷)에서는 [바꾸기] 글자가 잘리므로 점선 테두리만 보입니다.
 const SWAP_LABEL_MIN_SLOT_WIDTH_PX = 44;
@@ -633,6 +634,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   useLayoutEffect(() => {
     if (!historyControls.canRedo && document.activeElement === redoButtonRef.current) undoButtonRef.current?.focus();
   }, [historyControls.canRedo]);
+  // 비교 버튼도 마찬가지입니다. Ctrl+Z로 마지막 사진 고치기를 되돌리면 버튼이 사라집니다.
+  const compareButtonRef = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    if (hasEditedPhotos || document.activeElement !== compareButtonRef.current) return;
+    (historyControls.canUndo ? undoButtonRef.current : stageWrapperRef.current)?.focus({ preventScroll: true });
+  }, [hasEditedPhotos, historyControls.canUndo]);
 
   // 자리 바꾸기에서 옮길 사진. 다른 것을 고르거나 저장·지우기로 넘어가면 모드가 끝납니다.
   const [swapImageId, setSwapImageId] = useState<string | null>(null);
@@ -3189,6 +3196,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             </button>
             {photoEditSections.showBox && (
               <button
+                ref={compareButtonRef}
                 type="button"
                 className="linear-button linear-button--secondary"
                 onPointerDown={startCompare}
@@ -3208,8 +3216,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 }}
                 onBlur={endCompare}
                 aria-pressed={photoEdit.compareHeld}
-                aria-label="누르는 동안 원래 사진"
-                title="누르고 있는 동안 고치기 전 사진이 보여요"
+                aria-describedby="compare-description"
+                data-analytics-label="누르는 동안 원래 사진" // 화면 글자를 바꿔도 사용 기록이 이어지게 이름을 지킵니다
+                title={COMPARE_DESCRIPTION}
                 onContextMenu={(event) => event.preventDefault()}
                 style={{
                   visibility: hasEditedPhotos ? undefined : 'hidden',
@@ -3228,6 +3237,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 {isMobilePortraitLayout ? '전후 비교' : '꾹 눌러 비교'}
               </button>
             )}
+            <span id="compare-description" hidden>{COMPARE_DESCRIPTION}</span>
           </div>
           {/* 잘못 넣은 사진은 빼지 않고 바로 바꿉니다. 가장 자주 쓰는 사진 조작이라 맨 위에 두고, [이 사진 빼기]는 맨 아래에 떨어뜨립니다. */}
           {selectedImage && !isPhotoEraseMode && !isCutoutPickMode && (
