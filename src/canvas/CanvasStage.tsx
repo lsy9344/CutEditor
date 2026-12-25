@@ -619,6 +619,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const [isCompareHintShown, setIsCompareHintShown] = useState(false);
   const startCompare = () => {
     compareStartedAtRef.current = Date.now();
+    setSwapStart(null); // 키보드로 누르면 click이 나지 않으므로 여기서 자리 바꾸기를 끝냅니다. 두 안내가 겹치지 않습니다
     setIsCompareHintShown(false);
     photoEdit.onCompareHeldChange(true);
   };
@@ -1493,6 +1494,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   // 창이 뜨거나 되돌리면(swapEndKey가 바뀌면) 저절로 끝납니다.
   const [swapStart, setSwapStart] = useState<{ imageId: string; endKey: string } | null>(null);
   const isSwapStartedByKeyboardRef = useRef(false);
+  const isSwapCanceledByKeyboardRef = useRef(false);
   const swapButtonRef = useRef<HTMLButtonElement | null>(null);
   const firstSwapTargetRef = useRef<HTMLButtonElement | null>(null);
   const isSwapContinuing = !exportMode && photoEdit.toolMode === 'none' && swapStart !== null && swapStart.endKey === swapEndKey;
@@ -1501,13 +1503,19 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const swapSlots = selectedLayout && swapImage ? selectedLayout.slots : [];
   const firstSwapTargetId = swapSlots.find((slot) => slot.id !== swapImage?.slotId)?.id;
   useLayoutEffect(() => {
-    if (!isSwapMode) return;
+    if (!isSwapMode) {
+      // 목록 아래쪽에서 Esc로 취소하면 초점이 돌아간 버튼이 휴대폰의 붙박이 캔버스 뒤에 있을 수 있어, 목록이 접힌 뒤 보이게 굴립니다.
+      if (isSwapCanceledByKeyboardRef.current) swapButtonRef.current?.scrollIntoView({ block: 'nearest' });
+      isSwapCanceledByKeyboardRef.current = false;
+      return;
+    }
     if (isSwapStartedByKeyboardRef.current) firstSwapTargetRef.current?.focus({ preventScroll: true });
     // 포커스가 어디에 있든 Esc로 취소합니다. 다른 Esc 동작(고르기 풀기 등)보다 먼저 받습니다.
     const cancelOnEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
       event.stopPropagation();
+      isSwapCanceledByKeyboardRef.current = true;
       setSwapStart(null);
       swapButtonRef.current?.focus({ preventScroll: true });
     };

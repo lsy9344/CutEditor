@@ -33,7 +33,8 @@ const clampCenter = (center: number, reach: number, length: number): number => M
 
 // 사진을 다른 칸으로 옮긴 뒤의 위치와 배율입니다. 칸 크기에 맞춰 사진이 커지거나 작아진 만큼 위치도 함께 늘리거나 줄여서
 // 칸 한가운데에 보이던 곳이 새 칸에서도 한가운데에 있습니다. 앞 칸을 빈틈없이 채우고 있었으면(돌린 사진도) 새 칸에서도
-// 가장자리가 비지 않게 꼭 필요한 만큼만 키우고 밀어 줍니다. 손님이 남긴 여백은 그대로 둡니다.
+// 가장자리가 비지 않게 꼭 필요한 만큼만 키우고 밀어 줍니다. 앞 칸을 덜 채우던 사진은 확대 정도와
+// 칸 대비 위치만 옮기므로, 여백의 크기는 칸 모양에 따라 달라질 수 있습니다.
 export function getPhotoPlacementInNewSlot(photo: PhotoTransform, from: PhotoFitInSlot, to: PhotoFitInSlot): PhotoPlacement {
   const ratio = to.displaySize.width / from.displaySize.width;
   const moved = { ...photo, x: photo.x * ratio, y: photo.y * ratio };
