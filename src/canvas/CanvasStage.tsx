@@ -257,6 +257,9 @@ const SLOT_LIST_VISIBLE_STYLE: React.CSSProperties = { display: 'flex', flexDire
 // 버튼은 minWidth: min-content로 한 단어 글자가 버튼 밖으로 나가지 않게 합니다.
 const HISTORY_BUTTON_PADDING = '0 clamp(3px, calc(14px - (390px - 100vw) / 6), 16px)';
 // 넓은 화면(매장 PC)에서는 '다시 살리기'가 두 줄로 깨지지 않게 글자를 한 줄로 두고 버튼이 글자만큼 넓어집니다.
+// 제어판은 고른 것에 따라 왼쪽으로 넓어집니다. 오른쪽 끝은 그대로이므로, 줄 너비를 정해 오른쪽에 붙이면
+// 무엇을 되돌려 선택이 풀려도 [되돌리기]가 손 밑에서 움직이지 않습니다. 337px는 아무것도 고르지 않았을 때의 줄 너비입니다.
+const HISTORY_ROW_FIXED_STYLE: React.CSSProperties = { width: '337px', maxWidth: '100%', marginLeft: 'auto' };
 const HISTORY_BUTTON_ONE_LINE_STYLE: React.CSSProperties = { whiteSpace: 'nowrap', minWidth: 'min-content' };
 // 비교 버튼을 이보다 짧게 눌렀다 떼면 누르고 있어야 하는 줄 모르는 것으로 보고 안내를 잠깐 띄웁니다.
 const COMPARE_TAP_MAX_MS = 500;
@@ -3164,13 +3167,15 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             // 휴대폰 세로에서는 제어판을 스크롤 기준점에서 뺍니다. 그러지 않으면 '자세히'를 펼칠 때 문서가 밀려
             // 누른 버튼이 붙박이 캔버스 뒤로 들어갑니다(ST1-2).
             overflowAnchor: isMobilePortraitLayout ? 'none' : undefined,
+            // 스크롤바가 생기고 없어질 때 맨 위의 [되돌리기]가 옆으로 밀리지 않게 그 자리를 늘 비워 둡니다.
+            scrollbarGutter: isMobilePortraitLayout ? undefined : 'stable',
             minWidth: isPhotoEraseMode && erasePanelWidth !== null ? `${Math.min(erasePanelWidth, erasePanelAvailableWidth ?? erasePanelWidth)}px` : undefined,
             // 768px 이하 낮은 가로: 768px 이하용 CSS(전체 폭·가로 줄바꿈)를 되돌려 세로 목록으로 두고, 캔버스 몫을 남깁니다(Codex 필수 5).
             ...(isNarrowLandscapeLayout ? { width: 'auto', maxWidth: '50%', flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'stretch', justifyContent: 'flex-start' } : {}),
           }}
         >
           {/* [다시 살리기]와 비교 버튼은 쓸 수 있을 때만 보입니다. 자리는 비워 두어 [되돌리기]를 연달아 누르는 손 밑이 바뀌지 않습니다. */}
-          <div style={{ display: 'flex', gap: '6px', marginBottom: '8px' }}>
+          <div style={{ display: 'flex', gap: '6px', marginBottom: '8px', ...(isMobilePortraitLayout ? {} : HISTORY_ROW_FIXED_STYLE) }}>
             <button
               ref={undoButtonRef}
               type="button"
