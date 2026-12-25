@@ -29,6 +29,12 @@ const TEXT_MOVE_BUTTONS = [
   { label: '오른쪽으로 옮기기', delta: { x: KEYBOARD_MOVE_FAST_STEP, y: 0 } },
 ] as const;
 const TEXT_TILT_STEP = 15; // 글씨 기울이기 각도(설계 8.2)
+const TEXT_SIZE_STEP = 4; // 글씨 크기 −/+ 한 번에 바뀌는 크기. 누를 때마다 달라진 것이 눈에 보이는 폭입니다
+const TEXT_SIZE_MIN = 1;
+const TEXT_SIZE_MAX = 99;
+// 패널 오른쪽에 비워 두는 자리. PC에서는 스크롤바가 서는 자리(24px)이고, 휴대폰 시트는 스크롤바가 내용 위에 뜨므로 그림자가 잘리지 않을 만큼만 둡니다(components.css).
+const PANEL_RIGHT_ROOM = 'var(--panel-right-room, var(--linear-space-3))';
+const TEXT_SIZE_BUTTON_STYLE = { minWidth: '44px', minHeight: '44px', fontSize: '14px', border: 'var(--border-width) solid var(--linear-neutral-500)' } as const;
 const DETAIL_BUTTON_STYLE = { minHeight: '32px', fontSize: '14px', padding: '0 8px' } as const;
 
 // 폰트 목록이 오기 전에 넣은 글씨도 실제 폰트 이름을 갖게 한다.
@@ -503,8 +509,6 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
     ));
   };
 
-  const textDetailButtonStyle = { ...DETAIL_BUTTON_STYLE, opacity: selectedText ? 1 : 0.5 };
-
   const selectedStickerCategoryItem = STICKER_CATEGORIES.find((category) => category.id === selectedStickerCategory) ?? STICKER_CATEGORIES[0];
 
   const stickerScrollAreaStyle: React.CSSProperties = {
@@ -514,7 +518,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
     marginTop: '10px',
     paddingTop: '2px',
     paddingLeft: '2px',
-    paddingRight: 'var(--linear-space-3)',
+    paddingRight: PANEL_RIGHT_ROOM,
     marginLeft: '-2px',
   };
 
@@ -523,7 +527,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   const renderStickerDeleteButton = (targetSticker: { id: string } | undefined) => (
     <div
       className="linear-mt-4"
-      style={{ display: 'flex', justifyContent: 'center', paddingRight: 'var(--linear-space-3)' }}
+      style={{ display: 'flex', justifyContent: 'center', paddingRight: PANEL_RIGHT_ROOM }}
     >
       <button
         type="button"
@@ -533,7 +537,6 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
         }}
         disabled={!targetSticker}
         style={{
-          opacity: targetSticker ? 1 : 0.5,
           borderColor: 'var(--linear-neutral-500)',
           color: 'var(--linear-neutral-50)',
           minHeight: '44px',
@@ -671,7 +674,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                 overflowX: 'hidden',
                 minHeight: 0,
                 paddingBottom: '16px',
-                paddingRight: 'var(--linear-space-3)',
+                paddingRight: PANEL_RIGHT_ROOM,
               }}
             >
               {/* 텍스트 내용 작성 파트 */}
@@ -712,7 +715,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                         }
                       }}
                     >
-                      <option value="" disabled>눌러서 추천 문구 고르기</option>
+                      <option value="" disabled>눌러서 고르기</option>
                       {LETTERING_SUGGESTIONS.map((suggestion) => (
                         <option key={suggestion} value={suggestion}>
                           {suggestion}
@@ -727,9 +730,10 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                       className="linear-button linear-button--secondary"
                       onClick={handleTextDelete}
                       disabled={!selectedText}
+                      title={selectedText ? undefined : '지울 글씨를 사진에서 먼저 눌러 주세요'}
                       style={{
-                        opacity: selectedText ? 1 : 0.5, cursor: selectedText ? 'pointer' : 'not-allowed',
-                        fontSize: '14px', height: '48px', border: 'var(--border-width) solid var(--linear-neutral-500)', flex: 1
+                        fontSize: '14px', height: '48px', border: 'var(--border-width) solid var(--linear-neutral-500)', flex: 1,
+                        padding: '0 4px', whiteSpace: 'nowrap', minWidth: 0
                       }}
                     >
                       글씨 지우기
@@ -740,8 +744,8 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                       onClick={handleTextInsert}
                       disabled={!textInput.trim()}
                       style={{
-                        opacity: textInput.trim() ? 1 : 0.5, cursor: textInput.trim() ? 'pointer' : 'not-allowed',
-                        fontSize: '14px', height: '48px', border: 'var(--border-width) solid var(--linear-neutral-500)', flex: 1
+                        fontSize: '14px', height: '48px', border: 'var(--border-width) solid var(--linear-neutral-500)', flex: 1,
+                        padding: '0 4px', whiteSpace: 'nowrap', minWidth: 0
                       }}
                     >
                       글씨 넣기
@@ -808,31 +812,54 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                   </div>
                 </label>
 
-                {/* 크기 및 색상 (1fr 1fr) */}
-                <div className="linear-grid" style={{ gridTemplateColumns: "1fr 1fr", gap: "var(--linear-space-2)" }}>
-                  <label>
-                    <p style={{ fontSize: "var(--linear-text-sm)", marginBottom: "var(--linear-space-1)" }}>글씨 크기</p>
+                {/* 글씨 크기: 숫자를 쳐 넣지 않아도 −/+로 바꿉니다(사진 색 '자세히'와 같은 모양). label로 감싸면 글자를 눌렀을 때 −가 눌리므로 이름은 aria-label로 줍니다. */}
+                <div>
+                  <p style={{ fontSize: "var(--linear-text-sm)", marginBottom: "var(--linear-space-1)" }}>글씨 크기</p>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <button
+                      type="button"
+                      className="linear-button linear-button--secondary"
+                      aria-label="글씨 크기 줄이기"
+                      data-analytics-repeat // 여러 번 눌러 쓰는 버튼이라 연타(rage_click)로 세지 않습니다
+                      disabled={displayedTextSize <= TEXT_SIZE_MIN}
+                      onClick={() => handleTextSizeChange(Math.max(TEXT_SIZE_MIN, displayedTextSize - TEXT_SIZE_STEP))}
+                      style={TEXT_SIZE_BUTTON_STYLE}
+                    >
+                      −
+                    </button>
                     <input
                       type="number"
-                      className="linear-input"
-                      style={{ borderColor: 'var(--linear-neutral-300)', width: '100%' }}
+                      className="linear-input linear-input--number"
+                      aria-label="글씨 크기"
+                      style={{ borderColor: 'var(--linear-neutral-300)', flex: 1, minWidth: 0, minHeight: '44px' }}
                       value={displayedTextSize}
                       onChange={(e) => handleTextSizeChange(Number(e.target.value))}
-                      min="1" max="99" placeholder="16"
+                      min={TEXT_SIZE_MIN} max={TEXT_SIZE_MAX} placeholder="16"
                     />
-                  </label>
-
-                  <label>
-                    <p style={{ fontSize: "var(--linear-text-sm)", marginBottom: "var(--linear-space-1)" }}>글씨 색</p>
-                    <input
-                      type="color"
-                      className="linear-input"
-                      style={{ borderColor: 'var(--linear-neutral-300)', width: '100%', height: '36px', padding: '2px' }}
-                      value={displayedFontColor}
-                      onChange={(e) => handleFontColorChange(e.target.value)}
-                    />
-                  </label>
+                    <button
+                      type="button"
+                      className="linear-button linear-button--secondary"
+                      aria-label="글씨 크기 늘리기"
+                      data-analytics-repeat // 여러 번 눌러 쓰는 버튼이라 연타(rage_click)로 세지 않습니다
+                      disabled={displayedTextSize >= TEXT_SIZE_MAX}
+                      onClick={() => handleTextSizeChange(Math.min(TEXT_SIZE_MAX, displayedTextSize + TEXT_SIZE_STEP))}
+                      style={TEXT_SIZE_BUTTON_STYLE}
+                    >
+                      +
+                    </button>
+                  </div>
                 </div>
+
+                <label>
+                  <p style={{ fontSize: "var(--linear-text-sm)", marginBottom: "var(--linear-space-1)" }}>글씨 색</p>
+                  <input
+                    type="color"
+                    className="linear-input"
+                    style={{ borderColor: 'var(--linear-neutral-300)', width: '100%', height: '44px', padding: '2px' }}
+                    value={displayedFontColor}
+                    onChange={(e) => handleFontColorChange(e.target.value)}
+                  />
+                </label>
 
                 {/* 폰트 스타일 */}
                 <div>
@@ -892,7 +919,6 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                               title={TEXT_ALIGN_LABELS[align as keyof typeof TEXT_ALIGN_LABELS]}
                               style={{
                                 flex: 1, height: "36px", border: "var(--border-width) solid var(--linear-neutral-500)",
-                                opacity: selectedText ? 1 : 0.5, cursor: selectedText ? "pointer" : "not-allowed",
                                 display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 0
                               }}
                             >
@@ -932,25 +958,25 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                             className="linear-button linear-button--secondary"
                             onClick={() => moveSelectedTextBy(moveButton.delta)}
                             disabled={!selectedText}
-                            style={textDetailButtonStyle}
+                            style={DETAIL_BUTTON_STYLE}
                           >
                             {moveButton.label}
                           </button>
                         ))}
                       </div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                        <button type="button" className="linear-button linear-button--secondary" onClick={() => rotateSelectedTextBy(-TEXT_TILT_STEP)} disabled={!selectedText} style={textDetailButtonStyle}>
+                        <button type="button" className="linear-button linear-button--secondary" onClick={() => rotateSelectedTextBy(-TEXT_TILT_STEP)} disabled={!selectedText} style={DETAIL_BUTTON_STYLE}>
                           왼쪽으로 기울이기
                         </button>
-                        <button type="button" className="linear-button linear-button--secondary" onClick={() => rotateSelectedTextBy(TEXT_TILT_STEP)} disabled={!selectedText} style={textDetailButtonStyle}>
+                        <button type="button" className="linear-button linear-button--secondary" onClick={() => rotateSelectedTextBy(TEXT_TILT_STEP)} disabled={!selectedText} style={DETAIL_BUTTON_STYLE}>
                           오른쪽으로 기울이기
                         </button>
                       </div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                        <button type="button" className="linear-button linear-button--secondary" onClick={() => scaleSelectedTextBy(1 / KEYBOARD_SCALE_FACTOR)} disabled={!selectedText} style={textDetailButtonStyle}>
+                        <button type="button" className="linear-button linear-button--secondary" onClick={() => scaleSelectedTextBy(1 / KEYBOARD_SCALE_FACTOR)} disabled={!selectedText} style={DETAIL_BUTTON_STYLE}>
                           작게 하기
                         </button>
-                        <button type="button" className="linear-button linear-button--secondary" onClick={() => scaleSelectedTextBy(KEYBOARD_SCALE_FACTOR)} disabled={!selectedText} style={textDetailButtonStyle}>
+                        <button type="button" className="linear-button linear-button--secondary" onClick={() => scaleSelectedTextBy(KEYBOARD_SCALE_FACTOR)} disabled={!selectedText} style={DETAIL_BUTTON_STYLE}>
                           크게 하기
                         </button>
                       </div>
@@ -988,7 +1014,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                 스티커를 누르면 사진에 붙어요
               </p>
               {/* 스티커 종류: 한 번 더 들어가지 않고 위 탭으로 바꿉니다 */}
-              <div role="group" aria-label="스티커 종류" style={{ display: 'flex', gap: '6px', paddingRight: 'var(--linear-space-3)', flexShrink: 0 }}>
+              <div role="group" aria-label="스티커 종류" style={{ display: 'flex', gap: '6px', paddingRight: PANEL_RIGHT_ROOM, flexShrink: 0 }}>
                 {STICKER_CATEGORIES.map((category) => {
                   const isCategorySelected = category.id === selectedStickerCategory;
                   return (
@@ -1072,7 +1098,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
           )}
 
           {activeTab === 'cutout' && cutoutSection && PHOTO_EDIT_FEATURES.cutout && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--linear-space-2)', flex: 1, minHeight: 0, overflowY: 'auto', paddingRight: 'var(--linear-space-3)' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--linear-space-2)', flex: 1, minHeight: 0, overflowY: 'auto', paddingRight: PANEL_RIGHT_ROOM }}>
               {/* 낮은 가로에서는 시트 제목과 겹치는 제목을 빼서 사진을 스크롤 없이 보입니다 */}
               {!isShortLandscape && <h3>{CUTOUT_COPY.sectionTitle}</h3>}
               {cutoutSection.images.length === 0 ? (
@@ -1129,7 +1155,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                             className={`linear-button ${cutoutSection.subject === option.subject ? 'linear-button--primary' : 'linear-button--secondary'}`}
                             aria-pressed={cutoutSection.subject === option.subject}
                             onClick={() => cutoutSection.onSubjectChange(option.subject)}
-                            style={{ flex: 1, minHeight: '44px', fontSize: '14px' }}
+                            style={{ flex: '1 1 auto', minHeight: '44px', fontSize: '14px', whiteSpace: 'nowrap' }}
                           >
                             {option.label}
                           </button>
@@ -1223,7 +1249,9 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                     className="linear-button linear-button--secondary"
                     onClick={() => setFontPickerOpen(false)}
                     style={{
-                      fontSize: '14px'
+                      fontSize: '14px',
+                      minHeight: '44px',
+                      minWidth: '44px'
                     }}
                   >
                     닫기

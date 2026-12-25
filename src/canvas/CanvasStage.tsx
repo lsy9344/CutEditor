@@ -255,6 +255,8 @@ const SLOT_LIST_VISIBLE_STYLE: React.CSSProperties = { display: 'flex', flexDire
 // 화면이 1px 좁아질 때 여백을 1/6px씩 줄이면 줄이 패널 안쪽보다 항상 12px 좁습니다. 390px 이상은 16px 그대로이고 320px에서 약 4px입니다.
 // '되돌리기'는 minWidth: min-content로 한 단어 글자가 버튼 밖으로 나가지 않게 합니다.
 const HISTORY_BUTTON_PADDING = '0 clamp(4px, calc(16px - (390px - 100vw) / 6), 16px)';
+// 넓은 화면(매장 PC)에서는 '다시 하기'가 두 줄로 깨지지 않게 글자를 한 줄로 두고 버튼이 글자만큼 넓어집니다.
+const HISTORY_BUTTON_ONE_LINE_STYLE: React.CSSProperties = { whiteSpace: 'nowrap', minWidth: 'min-content' };
 
 type EditedPhotoDisplay = {
   key: string;
@@ -564,6 +566,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const photoEditSections = getPhotoEditSections(PHOTO_EDIT_FEATURES);
   const isPhotoEraseMode = Boolean(selectedImage) && photoEditSections.showErase && photoEdit.toolMode === "erase-photo";
   const hasEditedPhotos = userImages.some((image) => !isDefaultPhotoEdits(image.edits));
+  // 휴대폰 되돌리기 줄은 좁아 두 줄 글자를 그대로 둡니다(UX6-4).
+  const historyButtonOneLineStyle = isMobilePortraitLayout || isNarrowLandscapeLayout ? undefined : HISTORY_BUTTON_ONE_LINE_STYLE;
   const canResetStickerEdit = selectedSticker ? hasStickerEditChanges(selectedSticker) : false;
   const isCutoutCacheMissing = selectedSticker?.cutout ? !hasCutoutWorkingCanvas(selectedSticker.id) : false;
   // 공통 조작 높이: 누끼 다듬기 카드에서만 44, 일반 '스티커 편집' 카드는 지금처럼 32입니다(계획 4.1 #12).
@@ -2549,8 +2553,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     }
                   })()}
 
-                  {/* 각 슬롯별 빨간색 십자선 */}
-                  {selectedLayout.slots.map((slot) => (
+                  {/* 고른 사진의 칸에만 빨간색 십자선. 자리를 맞추는 동안만 보이고, 고르지 않은 칸의 얼굴은 가리지 않습니다. */}
+                  {selectedLayout.slots.filter((slot) => slot.id === selectedImageSlotId).map((slot) => (
                     <Group key={`guide-${slot.id}`}>
                       {/* 가로선 - 슬롯의 세로 중앙을 가로지름 */}
                       <Line
@@ -2940,6 +2944,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       {isSelected && !exportMode && (
                         <Transformer
                           id={`transformer-text-${textItem.id}`}
+                          padding={12} // 손잡이 절반. 안쪽 끝이 글씨 가장자리에 닿고 글자를 덮지 않습니다.
                           borderStroke="black"
                           borderStrokeWidth={3}
                           anchorSize={24}
@@ -3019,8 +3024,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               onClick={historyControls.onUndo}
               data-analytics-repeat // 여러 번 눌러 쓰는 버튼이라 연타(rage_click)로 세지 않습니다
               disabled={!historyControls.canUndo}
-              style={{ flex: 1, minHeight: '44px', minWidth: 'min-content', padding: HISTORY_BUTTON_PADDING, fontSize: '14px', border: 'var(--border-width) solid var(--linear-neutral-500)', opacity: historyControls.canUndo ? 1 : 0.5 }}
-              title="마지막 변경을 되돌립니다 (Ctrl+Z)"
+              style={{ flex: 1, minHeight: '44px', minWidth: 'min-content', padding: HISTORY_BUTTON_PADDING, fontSize: '14px', border: 'var(--border-width) solid var(--linear-neutral-500)' }}
+              title={historyControls.canUndo ? '마지막 변경을 되돌립니다 (Ctrl+Z)' : '아직 되돌릴 것이 없어요'}
             >
               되돌리기
             </button>
@@ -3030,8 +3035,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               onClick={historyControls.onRedo}
               data-analytics-repeat // 여러 번 눌러 쓰는 버튼이라 연타(rage_click)로 세지 않습니다
               disabled={!historyControls.canRedo}
-              style={{ flex: 1, minHeight: '44px', minWidth: '44px', padding: HISTORY_BUTTON_PADDING, fontSize: '14px', border: 'var(--border-width) solid var(--linear-neutral-500)', opacity: historyControls.canRedo ? 1 : 0.5 }}
-              title="되돌린 변경을 다시 합니다 (Ctrl+Shift+Z)"
+              style={{ flex: 1, minHeight: '44px', minWidth: '44px', padding: HISTORY_BUTTON_PADDING, fontSize: '14px', border: 'var(--border-width) solid var(--linear-neutral-500)', ...historyButtonOneLineStyle }}
+              title={historyControls.canRedo ? '되돌린 변경을 다시 합니다 (Ctrl+Shift+Z)' : '되돌리기를 누른 뒤에 쓸 수 있어요'}
             >
               다시 하기
             </button>
@@ -3058,7 +3063,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 onBlur={() => photoEdit.onCompareHeldChange(false)}
                 aria-pressed={photoEdit.compareHeld}
                 aria-label="누르는 동안 원래 사진"
-                title="누르는 동안 원래 사진"
+                title={hasEditedPhotos ? '누르는 동안 원래 사진' : '사진 색을 바꾸거나 얼룩을 지운 뒤에 쓸 수 있어요'}
                 onContextMenu={(event) => event.preventDefault()}
                 style={{
                   flex: 1.4,
@@ -3067,9 +3072,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   padding: HISTORY_BUTTON_PADDING,
                   fontSize: '14px',
                   border: 'var(--border-width) solid var(--linear-neutral-500)',
-                  opacity: hasEditedPhotos ? 1 : 0.5,
                   touchAction: 'none',
-                  userSelect: 'none'
+                  userSelect: 'none',
+                  ...historyButtonOneLineStyle
                 }}
               >
                 {/* 누르고 있어야 보인다는 것을 글자로 알립니다. 휴대폰 세로는 줄이 좁아 짧은 글자를 그대로 씁니다(60px 안, UX6-4). */}
@@ -3568,7 +3573,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
               {selectedSticker.cutout && (() => {
                 const cutout = selectedSticker.cutout;
-                const cutoutToolButtonStyle = { ...PHOTO_PANEL_BUTTON_STYLE, opacity: isCutoutCacheMissing ? 0.5 : 1 };
                 const outline = cutout.outline;
                 const pick = cutoutEdit.pick?.stickerId === selectedSticker.id ? cutoutEdit.pick : null;
 
@@ -3583,7 +3587,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       data-center-cutout-pick={isCenterNoticeShown ? '' : undefined}
                       onClick={() => cutoutEdit.onPickStart(selectedSticker.id)}
                       disabled={isCutoutPickDisabled}
-                      style={{ ...cutoutToolButtonStyle, opacity: isCutoutPickDisabled ? 0.5 : 1 }}
+                      style={PHOTO_PANEL_BUTTON_STYLE}
                     >
                       {CUTOUT_COPY.pickOne}
                     </button>
@@ -3596,7 +3600,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         className="linear-button linear-button--secondary"
                         onClick={() => cutoutEdit.onRegenerate(selectedSticker.id, { target: { kind: "everyone" } })}
                         disabled={isCutoutCacheMissing}
-                        style={cutoutToolButtonStyle}
+                        style={PHOTO_PANEL_BUTTON_STYLE}
                       >
                         {CUTOUT_COPY.everyone}
                       </button>
@@ -3627,7 +3631,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       onClick={() => cutoutEdit.onRegenerate(selectedSticker.id, { outline: !outline })}
                       aria-pressed={outline}
                       disabled={isCutoutCacheMissing}
-                      style={cutoutToolButtonStyle}
+                      style={PHOTO_PANEL_BUTTON_STYLE}
                     >
                       {outline ? <span aria-hidden="true">✓ </span> : null}
                       {CUTOUT_COPY.outline}
@@ -3638,7 +3642,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         className="linear-button linear-button--secondary"
                         onClick={() => photoEdit.onToolModeChange("erase-cutout")}
                         disabled={isCutoutCacheMissing}
-                        style={cutoutToolButtonStyle}
+                        style={PHOTO_PANEL_BUTTON_STYLE}
                       >
                         {CUTOUT_COPY.eraser}
                       </button>
@@ -3671,7 +3675,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       className="linear-button linear-button--secondary"
                       onClick={() => cutoutEdit.onRegenerate(selectedSticker.id, getRestartChanges(cutout))}
                       disabled={isCutoutCacheMissing}
-                      style={cutoutToolButtonStyle}
+                      style={PHOTO_PANEL_BUTTON_STYLE}
                     >
                       {CUTOUT_COPY.restart}
                     </button>
@@ -3846,7 +3850,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       height: stickerControlHeight,
                       fontSize: '14px',
                       border: 'var(--border-width) solid var(--linear-neutral-500)',
-                      opacity: canResetStickerEdit ? 1 : 0.5,
                     }}
                   >
                     처음대로

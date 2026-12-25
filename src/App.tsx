@@ -3062,14 +3062,14 @@ function App() {
   );
 
   // 휴대폰 툴바 6칸: 프레임·달력·글씨·스티커·내 사진 스티커·저장(설계 4.3, 12장, 결정 Q8). 누끼가 꺼져 있으면 5칸입니다.
-  // 세로: 칸 수만큼 열, 간격 8, 버튼 좌우 여백 4 → 360px 폭에서도 칸마다 44 이상.
+  // 세로: 칸 수만큼 열, 간격 4, 카드 안쪽 여백 8, 버튼 좌우 여백 4 → 여섯 칸일 때 360px 폭에서도 칸마다 44 이상(390px에서 50).
   // 낮은 가로: 1열 그대로, 간격·안쪽 여백 4 → 높이 320 화면에서도 여섯 칸이 툴바 안에 들어감.
   const hasCutoutMenu = PHOTO_EDIT_FEATURES.cutout;
   const mobileToolbarButtonCount = hasCutoutMenu ? 6 : 5;
   const isToolbarShort = layoutMedia.isShortLandscape;
   const mobileToolbarStyle: React.CSSProperties = isToolbarShort
     ? { gap: '4px', padding: '4px' }
-    : { gridTemplateColumns: `repeat(${mobileToolbarButtonCount}, minmax(0, 1fr))`, gap: '8px' };
+    : { gridTemplateColumns: `repeat(${mobileToolbarButtonCount}, minmax(0, 1fr))`, gap: '4px', padding: '8px' };
   const mobileMenuButtonStyle: React.CSSProperties = isToolbarShort
     ? { minHeight: '44px', padding: '4px 2px' }
     : { padding: '0 4px' };
@@ -3296,7 +3296,6 @@ function App() {
                 disabled={!selectedLayout || isExportInFlight}
                 title={selectedLayout ? undefined : SAVE_NEEDS_LAYOUT_MESSAGE}
                 style={{
-                  opacity: !selectedLayout || isExportInFlight ? 0.5 : 1,
                   minHeight: isToolbarShort ? '52px' : undefined,
                   padding: isToolbarShort ? '4px 2px' : '0 4px',
                 }}
