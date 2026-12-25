@@ -250,13 +250,18 @@ const VISUALLY_HIDDEN_STYLE: React.CSSProperties = {
   border: 0,
 };
 const SLOT_LIST_VISIBLE_STYLE: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: '6px' };
-// 되돌리기 줄 버튼의 좌우 안쪽 여백. 휴대폰 패널 안쪽 너비는 화면 너비 - 140px이고, 줄이 필요한 최소 너비는 142px + 6 x 여백입니다.
-// 여백이 16px이면 378px보다 좁은 화면(320px 포함)에서 줄이 패널 안쪽보다 넓어 좌우로 삐져나옵니다(WCAG 1.4.10).
-// 화면이 1px 좁아질 때 여백을 1/6px씩 줄이면 줄이 패널 안쪽보다 항상 12px 좁습니다. 390px 이상은 16px 그대로이고 320px에서 약 4px입니다.
-// '되돌리기'는 minWidth: min-content로 한 단어 글자가 버튼 밖으로 나가지 않게 합니다.
-const HISTORY_BUTTON_PADDING = '0 clamp(4px, calc(16px - (390px - 100vw) / 6), 16px)';
-// 넓은 화면(매장 PC)에서는 '다시 하기'가 두 줄로 깨지지 않게 글자를 한 줄로 두고 버튼이 글자만큼 넓어집니다.
+// 되돌리기 줄 버튼의 좌우 안쪽 여백. 세 버튼 줄의 가장 좁은 너비는 156px + 여백 6번이고, 휴대폰 세로의 패널 안쪽은 '화면 너비 - 140px'입니다.
+// 화면이 1px 좁아질 때 여백을 1/6px씩 줄여 320px 화면에서도 줄이 좌우로 삐져나오지 않게 합니다(WCAG 1.4.10).
+// 버튼은 minWidth: min-content로 한 단어 글자가 버튼 밖으로 나가지 않게 합니다.
+const HISTORY_BUTTON_PADDING = '0 clamp(3px, calc(14px - (390px - 100vw) / 6), 16px)';
+// 넓은 화면(매장 PC)에서는 '다시 살리기'가 두 줄로 깨지지 않게 글자를 한 줄로 두고 버튼이 글자만큼 넓어집니다.
 const HISTORY_BUTTON_ONE_LINE_STYLE: React.CSSProperties = { whiteSpace: 'nowrap', minWidth: 'min-content' };
+// 비교 버튼을 이보다 짧게 눌렀다 떼면 누르고 있어야 하는 줄 모르는 것으로 보고 안내를 잠깐 띄웁니다.
+const COMPARE_TAP_MAX_MS = 500;
+const COMPARE_HINT_DURATION_MS = 3000;
+
+// 캔버스 위에 띄우는 한 줄 안내. 상자는 공통 강조(tutorial-highlight)를 씁니다.
+const CANVAS_GUIDE_STYLE: React.CSSProperties = { margin: 0, padding: '8px 12px', fontSize: '16px', fontWeight: 800, lineHeight: 1.3, textAlign: 'center', wordBreak: 'keep-all' };
 
 type EditedPhotoDisplay = {
   key: string;
@@ -586,14 +591,41 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const isTouchManipulationActive = Boolean(selection) || isPhotoEraseMode || isCutoutPickMode;
 
   useEffect(() => {
-    if (!photoEditSections.showBox && photoEdit.compareHeld) {
+    if ((!photoEditSections.showBox || !hasEditedPhotos) && photoEdit.compareHeld) {
       photoEdit.onCompareHeldChange(false);
     }
-  }, [photoEditSections.showBox, photoEdit.compareHeld, photoEdit.onCompareHeldChange]);
+  }, [photoEditSections.showBox, hasEditedPhotos, photoEdit.compareHeld, photoEdit.onCompareHeldChange]);
 
   useEffect(() => () => {
     photoEdit.onCompareHeldChange(false);
   }, [photoEdit.onCompareHeldChange]);
+
+  const compareStartedAtRef = useRef<number | null>(null);
+  const [isCompareHintShown, setIsCompareHintShown] = useState(false);
+  const startCompare = () => {
+    compareStartedAtRef.current = Date.now();
+    setIsCompareHintShown(false);
+    photoEdit.onCompareHeldChange(true);
+  };
+  const endCompare = () => {
+    const startedAt = compareStartedAtRef.current;
+    if (startedAt === null) return;
+    compareStartedAtRef.current = null;
+    photoEdit.onCompareHeldChange(false);
+    if (Date.now() - startedAt < COMPARE_TAP_MAX_MS) setIsCompareHintShown(true);
+  };
+  useEffect(() => {
+    if (!isCompareHintShown) return;
+    const timerId = window.setTimeout(() => setIsCompareHintShown(false), COMPARE_HINT_DURATION_MS);
+    return () => window.clearTimeout(timerId);
+  }, [isCompareHintShown]);
+
+  // 마지막으로 다시 살려 버튼이 사라지면, 키보드 손님이 자리를 잃지 않게 [되돌리기]로 초점을 옮깁니다.
+  const undoButtonRef = useRef<HTMLButtonElement | null>(null);
+  const redoButtonRef = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    if (!historyControls.canRedo && document.activeElement === redoButtonRef.current) undoButtonRef.current?.focus();
+  }, [historyControls.canRedo]);
 
   type BrushDraft = {
     pointerId: number;
@@ -3001,6 +3033,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 </p>
               </div>
             )}
+            {/* 비교 버튼을 짧게 눌렀을 때의 안내. 바뀐 사진 위에 띄워 다른 버튼을 밀지 않습니다. */}
+            <div role="status" style={{ position: 'absolute', top: '12px', left: '6px', right: '6px', display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
+              {isCompareHintShown && (
+                <p className="tutorial-highlight" style={CANVAS_GUIDE_STYLE}>꾹 누르고 있는 동안 보여요</p>
+              )}
+            </div>
           </div>
         </div>
 
@@ -3017,8 +3055,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             ...(isNarrowLandscapeLayout ? { width: 'auto', maxWidth: '50%', flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'stretch', justifyContent: 'flex-start' } : {}),
           }}
         >
+          {/* [다시 살리기]와 비교 버튼은 쓸 수 있을 때만 보입니다. 자리는 비워 두어 [되돌리기]를 연달아 누르는 손 밑이 바뀌지 않습니다. */}
           <div style={{ display: 'flex', gap: '6px', marginBottom: '8px' }}>
             <button
+              ref={undoButtonRef}
               type="button"
               className="linear-button linear-button--secondary"
               onClick={historyControls.onUndo}
@@ -3030,42 +3070,42 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               되돌리기
             </button>
             <button
+              ref={redoButtonRef}
               type="button"
               className="linear-button linear-button--secondary"
               onClick={historyControls.onRedo}
               data-analytics-repeat // 여러 번 눌러 쓰는 버튼이라 연타(rage_click)로 세지 않습니다
-              disabled={!historyControls.canRedo}
-              style={{ flex: 1, minHeight: '44px', minWidth: '44px', padding: HISTORY_BUTTON_PADDING, fontSize: '14px', border: 'var(--border-width) solid var(--linear-neutral-500)', ...historyButtonOneLineStyle }}
-              title={historyControls.canRedo ? '되돌린 변경을 다시 합니다 (Ctrl+Shift+Z)' : '되돌리기를 누른 뒤에 쓸 수 있어요'}
+              style={{ visibility: historyControls.canRedo ? undefined : 'hidden', flex: 1, minHeight: '44px', minWidth: 'min-content', padding: HISTORY_BUTTON_PADDING, fontSize: '14px', border: 'var(--border-width) solid var(--linear-neutral-500)', ...historyButtonOneLineStyle }}
+              title="방금 되돌린 것을 다시 살려요 (Ctrl+Shift+Z)"
             >
-              다시 하기
+              다시 살리기
             </button>
             {photoEditSections.showBox && (
               <button
                 type="button"
                 className="linear-button linear-button--secondary"
-                disabled={!hasEditedPhotos}
-                onPointerDown={() => photoEdit.onCompareHeldChange(true)}
-                onPointerUp={() => photoEdit.onCompareHeldChange(false)}
-                onPointerLeave={() => photoEdit.onCompareHeldChange(false)}
-                onPointerCancel={() => photoEdit.onCompareHeldChange(false)}
+                onPointerDown={startCompare}
+                onPointerUp={endCompare}
+                onPointerLeave={endCompare}
+                onPointerCancel={endCompare}
                 onKeyDown={(event) => {
                   if (!isActivationKey(event.key)) return;
                   event.preventDefault();
                   if (event.repeat) return;
-                  photoEdit.onCompareHeldChange(true);
+                  startCompare();
                 }}
                 onKeyUp={(event) => {
                   if (!isActivationKey(event.key)) return;
                   event.preventDefault();
-                  photoEdit.onCompareHeldChange(false);
+                  endCompare();
                 }}
-                onBlur={() => photoEdit.onCompareHeldChange(false)}
+                onBlur={endCompare}
                 aria-pressed={photoEdit.compareHeld}
                 aria-label="누르는 동안 원래 사진"
-                title={hasEditedPhotos ? '누르는 동안 원래 사진' : '사진 색을 바꾸거나 얼룩을 지운 뒤에 쓸 수 있어요'}
+                title="누르고 있는 동안 고치기 전 사진이 보여요"
                 onContextMenu={(event) => event.preventDefault()}
                 style={{
+                  visibility: hasEditedPhotos ? undefined : 'hidden',
                   flex: 1.4,
                   minHeight: '44px',
                   minWidth: '44px',
@@ -3077,8 +3117,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   ...historyButtonOneLineStyle
                 }}
               >
-                {/* 누르고 있어야 보인다는 것을 글자로 알립니다. 휴대폰 세로는 줄이 좁아 짧은 글자를 그대로 씁니다(60px 안, UX6-4). */}
-                {isMobilePortraitLayout ? '원래 사진' : '꾹 눌러 비교'}
+                {/* 누르고 있어야 보인다는 것을 글자로 알립니다. 휴대폰 세로는 줄이 좁아 짧은 글자를 쓰고(60px 안, UX6-4), 짧게 누르면 안내를 띄웁니다. */}
+                {isMobilePortraitLayout ? '전후 비교' : '꾹 눌러 비교'}
               </button>
             )}
           </div>

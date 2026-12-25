@@ -52,7 +52,7 @@ test("글 칸·숫자 칸·목록과 여러 번 눌러 쓰는 버튼은 잇달�
     "클릭 자체는 그대로 세고 연타만 뺍니다",
   );
   const canvasSource = readFileSync("src/canvas/CanvasStage.tsx", "utf8");
-  assert.equal(canvasSource.split("data-analytics-repeat").length - 1, 2, "되돌리기·다시 하기 두 버튼에만 붙입니다");
+  assert.equal(canvasSource.split("data-analytics-repeat").length - 1, 2, "되돌리기·다시 살리기 두 버튼에만 붙입니다");
 });
 
 test("클릭이 어느 영역에서 났는지 알 수 있게 큰 영역마다 이름이 있다", () => {

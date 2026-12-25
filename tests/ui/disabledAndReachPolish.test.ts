@@ -39,8 +39,6 @@ test("꺼진 모양은 CSS 한 곳에서 정하고 버튼마다 투명도를 따
 
 test("꺼진 버튼에 마우스를 올리면 왜 꺼져 있는지 알려 준다", () => {
   assert.match(canvasStage, /title=\{historyControls\.canUndo \? '마지막 변경을 되돌립니다 \(Ctrl\+Z\)' : '아직 되돌릴 것이 없어요'\}/);
-  assert.match(canvasStage, /title=\{historyControls\.canRedo \? '되돌린 변경을 다시 합니다 \(Ctrl\+Shift\+Z\)' : '되돌리기를 누른 뒤에 쓸 수 있어요'\}/);
-  assert.match(canvasStage, /title=\{hasEditedPhotos \? '누르는 동안 원래 사진' : '사진 색을 바꾸거나 얼룩을 지운 뒤에 쓸 수 있어요'\}/);
   assert.match(editorPanel, /title=\{selectedText \? undefined : '지울 글씨를 사진에서 먼저 눌러 주세요'\}/);
 });
 
@@ -48,7 +46,7 @@ test("넓은 화면에서는 되돌리기 줄과 글씨 버튼의 글자가 두 
   assert.match(canvasStage, /const HISTORY_BUTTON_ONE_LINE_STYLE: React\.CSSProperties = \{ whiteSpace: 'nowrap', minWidth: 'min-content' \};/);
   // 휴대폰 줄은 좁아 두 줄을 그대로 둔다(UX6-4)
   assert.match(canvasStage, /const historyButtonOneLineStyle = isMobilePortraitLayout \|\| isNarrowLandscapeLayout \? undefined : HISTORY_BUTTON_ONE_LINE_STYLE;/);
-  assert.equal(canvasStage.split("...historyButtonOneLineStyle").length - 1, 2, "다시 하기와 비교 버튼에 붙인다");
+  assert.equal(canvasStage.split("...historyButtonOneLineStyle").length - 1, 2, "다시 살리기와 비교 버튼에 붙인다");
 
   for (const label of ["글씨 지우기", "글씨 넣기"]) {
     const labelIndex = editorPanel.indexOf(`>\n                      ${label}\n`);
