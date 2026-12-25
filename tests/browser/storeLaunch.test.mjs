@@ -16,6 +16,19 @@ const LAUNCH = {
   initiallySelectedAssetIds: ["original:session-1:a.jpg"],
   completion: { saveUrl: "editor-bridge://session-1/launch-1/save", cancelUrl: "editor-bridge://x", statusUrl: null, maxPayloadBytes: 1000 },
 };
+const PHOTO = fileURLToPath(new URL("../../public/tutorial/erase-demo-still.png", import.meta.url));
+const PANEL_PHOTO_INPUT = 'button + input[type="file"]'; // 내 사진 스티커 화면의 [사진 넣기]
+// 스티커 만들기는 모델 대신 정해진 결과를 줍니다: 사진 가운데의 동그라미를 사람으로 봅니다.
+const FAKE_SEGMENTATION = `
+const findCenter = async ({ width, height }) => Float32Array.from({ length: width * height }, (_, index) => (
+  Math.hypot((index % width) - width / 2, Math.floor(index / width) - height / 2) < Math.min(width, height) * 0.3 ? 1 : 0
+));
+export const preloadSegmentation = async () => {};
+export const preloadPointSegmentation = async () => {};
+export const abandonPendingSegmenters = () => {};
+export const waitForSegmenter = async () => true;
+export const segmentEveryone = findCenter;
+export const segmentAtPoint = findCenter;`;
 const NOT_IN_STORE = /매장 사진 목록에는 들어가지 않았어요/;
 
 const browserPath = findBrowser();
@@ -72,7 +85,10 @@ before(async () => {
     configFile: false,
     logLevel: "error",
     cacheDir: "node_modules/.vite-browser-test-store", // 다른 화면 시험과 같은 때 돌아도 미리 묶은 파일이 겹치지 않게
-    plugins: [react(), hostPagePlugin],
+    plugins: [
+      react(), hostPagePlugin,
+      { name: "fake-segmentation", enforce: "pre", load: (id) => (id.endsWith("/src/photo/segmentation.ts") ? FAKE_SEGMENTATION : null) },
+    ],
     server: { host: "127.0.0.1", port: 0, hmr: false, watch: null },
   });
   await server.listen();
@@ -170,6 +186,28 @@ describe("매장 실행 주소로 연 편집기", { concurrency: 3 }, () => {
     const text = await saveEmptyFrame(await openEditor({ launch: LAUNCH, isPhone: true }));
     assert.match(text, /사진이 준비됐어요/);
     assert.match(text, NOT_IN_STORE);
+  });
+
+  // 스티커는 원래 이 기기에만 저장하므로 매장 목록에 없다는 말을 붙이지 않습니다. 전체 작업은 저장하지 않았으니 닫기 경고는 남습니다.
+  test("매장 창 없이 연 매장 실행에서 스티커만 저장: 매장 목록 안내를 붙이지 않는다", { skip }, async () => {
+    const saveSticker = async (isPhone) => {
+      const page = await openEditor({ launch: LAUNCH, isPhone });
+      for (const name of ["4컷", "4컷 세로 1", "내 사진 스티커"]) await page.waitFor(`[${name}]`, clickButton, name);
+      await page.waitFor("사진 넣는 자리", (selector) => document.querySelector(selector) !== null, PANEL_PHOTO_INPUT);
+      await page.setFile(PANEL_PHOTO_INPUT, PHOTO);
+      await page.waitFor("[오리기]", clickButton, "1번째 사진으로 내 사진 스티커 만들기");
+      await page.evaluate(recordDownloads);
+      await page.waitFor("[이 스티커만 저장]", clickButton, "이 스티커만 저장");
+      const text = await page.waitFor("스티커 저장 결과", readSaveResult);
+      return { text, isWarned: await page.evaluate(readWarning) };
+    };
+    const [desktop, phone] = await Promise.all([saveSticker(false), saveSticker(true)]);
+    assert.match(desktop.text, /다운로드 폴더에 저장했어요/);
+    assert.match(phone.text, /사진이 준비됐어요/);
+    for (const { text, isWarned } of [desktop, phone]) {
+      assert.doesNotMatch(text, /이 기기에만 저장했어요|매장 사진 목록에는|직원에게 알려 주세요/);
+      assert.equal(isWarned, true);
+    }
   });
 
   test("보통 주소와 자료형이 틀린 매장 주소: 오류 화면 없이 지금처럼 저장한다", { skip }, async () => {

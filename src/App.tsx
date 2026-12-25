@@ -2635,7 +2635,7 @@ function App() {
         return;
       }
       if (stickerSaveResult.kind === 'done') {
-        setNotice({ kind: 'save-done', location: stickerSaveResult.location, missingStickerCount: 0, isStoreSaveMissed });
+        setNotice({ kind: 'save-done', location: stickerSaveResult.location, missingStickerCount: 0 });
         return;
       }
       // failed(스티커 PNG를 못 읽음, 뒤집기 그리기 실패). photos-not-ready·photos-failed는 준비가 늘 ready라 생기지 않습니다.
@@ -3533,7 +3533,7 @@ function App() {
             {exportMissingStickerCount > 0 && (
               <p className="linear-status--warning" style={{ marginBottom: 12 }}>{CUTOUT_COPY.missingStickers(exportMissingStickerCount)}</p>
             )}
-            {isStoreSaveMissed && (
+            {isStoreSaveMissed && !isStickerExportPreview && ( // 스티커는 원래 이 기기에만 저장합니다
               <p className="linear-status--warning" style={{ marginBottom: 12 }}>{STORE_SAVE_MISSED_LINES.join(' ')}</p>
             )}
             {exportObjectUrl && (
