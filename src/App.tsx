@@ -6,6 +6,7 @@ import { EditorPanel } from './ui/EditorPanel'
 import { DesktopNavigationRail } from './ui/DesktopNavigationRail'
 import { TutorialOverlay } from './ui/TutorialOverlay'
 import { FrameGallery } from './canvas/FrameGallery'
+import type { PhotoSlotChange } from './canvas/photoSwap'
 import { createInitialState } from './state/store'
 import type { EditorState } from './state/store'
 import type { CanvasSticker, CanvasText, EditorDocument, TextAlign, TextDeleteRecord } from './state/editorDocument'
@@ -841,6 +842,8 @@ function App() {
       userImages: nextDocument.userImages,
       frameColor: nextDocument.frameColor,
       selection: previous.selection && !hasEditorObject(nextDocument, previous.selection) ? null : previous.selection,
+      // 자리 바꾸기를 되돌리면 고른 칸도 고른 사진을 따라갑니다.
+      selectedSlot: nextDocument.userImages.find((image) => image.id === previous.selection)?.slotId ?? previous.selectedSlot,
     }));
     setTexts(nextDocument.texts);
     setStickers(nextDocument.stickers);
@@ -1375,6 +1378,7 @@ function App() {
 
   const handleImageUpload = useCallback((file: File, slotId: string, { keepsSelection = false }: { keepsSelection?: boolean } = {}) => {
     trackUsage('photo_add', { file_type: getSafeImageFileType(file.type), file_size_mb: file.size / (1024 * 1024) });
+    if (currentDocumentRef.current.userImages.some((image) => image.slotId === slotId)) trackUsage('photo_replace');
     const imageId = `img-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
     const url = URL.createObjectURL(file);
 
@@ -2196,6 +2200,18 @@ function App() {
       setEditorState(prev => ({ ...prev, selection: null }));
     }
   }
+
+  // 두 칸의 사진을 맞바꾸거나 빈 칸으로 옮깁니다. 사진 색·얼룩 지우기와 사진 id는 그대로라 그 사진으로 만든 스티커도 이어집니다.
+  const handlePhotoSwap = (changes: PhotoSlotChange[]) => {
+    trackUsage('photo_swap', { is_empty_target: changes.length === 1 });
+    const [movedPhoto] = changes;
+    setEditorState((previous) => ({
+      ...previous,
+      userImages: previous.userImages.map((image) => ({ ...image, ...changes.find((change) => change.id === image.id) })),
+      selection: movedPhoto.id,
+      selectedSlot: movedPhoto.slotId,
+    }));
+  };
 
   const handleImageDelete = (imageId: string) => {
     trackUsage('photo_delete');
@@ -3072,6 +3088,7 @@ function App() {
       onTextMove={handleTextMove}
       onTextUpdate={handleTextUpdate}
       onImageDelete={handleImageDelete}
+      onPhotoSwap={handlePhotoSwap}
       onTextDelete={handleTextDelete}
       onStickerDelete={handleStickerDelete}
       onStickerDrop={(src, dropCenter) => handleStickerInsert(src, { dropCenter })}

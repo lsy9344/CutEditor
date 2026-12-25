@@ -81,6 +81,7 @@ import type { LoadedPhotoImage, PhotoImagesState } from "../state/photoLoadState
 import { getPhotoImagesState, isCurrentPhotoLoad } from "../state/photoLoadState";
 import { getDecorImagesState, isFrameColorApplied } from "../state/decorImagesState";
 import type { DecorImagesState, FrameColorResult, FrameLoad } from "../state/decorImagesState";
+import { getPhotoSlotChanges, type PhotoSlotChange } from "./photoSwap";
 import { getSlotButtonLabel, getSlotLabel, getSwatchName } from "../state/editorLabels";
 import type { StageDisplayTransform } from "../utils/stageExport";
 
@@ -221,6 +222,7 @@ export type CanvasStageProps = {
     rotation: number;
   }>) => void;
   onImageDelete?: (imageId: string) => void;
+  onPhotoSwap?: (changes: PhotoSlotChange[]) => void;
   onTextDelete?: (textId: string) => void;
   onStickerDelete?: (stickerId: string) => void;
   onStickerDrop?: (src: string, dropCenter: CanvasPoint) => void; // 목록의 스티커를 캔버스에 끌어 놓음
@@ -260,8 +262,12 @@ const HISTORY_BUTTON_ONE_LINE_STYLE: React.CSSProperties = { whiteSpace: 'nowrap
 const COMPARE_TAP_MAX_MS = 500;
 const COMPARE_HINT_DURATION_MS = 3000;
 
-// 캔버스 위에 띄우는 한 줄 안내. 상자는 공통 강조(tutorial-highlight)를 씁니다.
-const CANVAS_GUIDE_STYLE: React.CSSProperties = { margin: 0, padding: '8px 12px', fontSize: '16px', fontWeight: 800, lineHeight: 1.3, textAlign: 'center', wordBreak: 'keep-all' };
+// 이보다 좁은 칸(휴대폰의 달력·9컷)에서는 [바꾸기] 글자가 잘리므로 점선 테두리만 보입니다.
+const SWAP_LABEL_MIN_SLOT_WIDTH_PX = 44;
+// 캔버스 위에 띄우는 한 줄 안내. 아래에 있는 것을 누르는 데 방해되지 않습니다. 상자는 공통 강조(tutorial-highlight)를 씁니다.
+const getCanvasGuideStyle = (isSmall: boolean): React.CSSProperties => ({ margin: 0, padding: isSmall ? '4px 6px' : '8px 12px', fontSize: isSmall ? '13px' : '16px', fontWeight: 800, lineHeight: 1.3, textAlign: 'center', wordBreak: 'keep-all' });
+
+const CANVAS_GUIDE_ROW_STYLE: React.CSSProperties = { position: 'absolute', top: '12px', left: '6px', right: '6px', display: 'flex', justifyContent: 'center', pointerEvents: 'none' };
 
 type EditedPhotoDisplay = {
   key: string;
@@ -310,6 +316,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   onTextUpdate: onTextUpdateProp,
   onZoomChange,
   onImageDelete,
+  onPhotoSwap,
   onTextDelete,
   onStickerDelete,
   onStickerDrop,
@@ -626,6 +633,31 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   useLayoutEffect(() => {
     if (!historyControls.canRedo && document.activeElement === redoButtonRef.current) undoButtonRef.current?.focus();
   }, [historyControls.canRedo]);
+
+  // 자리 바꾸기에서 옮길 사진. 다른 것을 고르거나 저장·지우기로 넘어가면 모드가 끝납니다.
+  const [swapImageId, setSwapImageId] = useState<string | null>(null);
+  const isSwapStartedByKeyboardRef = useRef(false);
+  const swapButtonRef = useRef<HTMLButtonElement | null>(null);
+  const firstSwapTargetRef = useRef<HTMLButtonElement | null>(null);
+  const swapImage = !exportMode && photoEdit.toolMode === 'none' && selectedImage?.id === swapImageId ? selectedImage : null;
+  const isSwapMode = swapImage !== null;
+  useEffect(() => {
+    if (!isSwapMode) {
+      setSwapImageId(null);
+      return;
+    }
+    if (isSwapStartedByKeyboardRef.current) firstSwapTargetRef.current?.focus({ preventScroll: true });
+    // 포커스가 어디에 있든 Esc로 취소합니다. 다른 Esc 동작(고르기 풀기 등)보다 먼저 받습니다.
+    const cancelOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      setSwapImageId(null);
+      swapButtonRef.current?.focus({ preventScroll: true });
+    };
+    window.addEventListener('keydown', cancelOnEscape, true);
+    return () => window.removeEventListener('keydown', cancelOnEscape, true);
+  }, [isSwapMode]);
 
   type BrushDraft = {
     pointerId: number;
@@ -1438,6 +1470,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     focusCanvasArea();
 
     setDraggedSlotId(slotId);
+    requestPhotoForSlot(slotId);
+  };
+
+  const requestPhotoForSlot = (slotId: string) => {
     currentSlotIdRef.current = slotId; // ref에도 저장
 
     if (onRequestImageImport?.(slotId)) {
@@ -1464,6 +1500,30 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     }
   };
 
+  // 자리 바꾸기: 고른 사진을 둔 채 다음에 누르는 칸과 사진을 맞바꿉니다. 고른 사진이 바뀌거나 사라지면 저절로 끝납니다.
+  const swapSlots = selectedLayout && swapImage ? selectedLayout.slots : [];
+  const swapGuide = swapSlots.some((slot) => slot.id !== swapImage?.slotId && userImages.some((image) => image.slotId === slot.id))
+    ? '바꿀 칸을 누르세요'
+    : '옮길 칸을 누르세요';
+  const handleSwapStart = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (!selectedImage) return;
+    isSwapStartedByKeyboardRef.current = event.detail === 0;
+    setSwapImageId(selectedImage.id);
+  };
+  const handleSwapTargetClick = (targetSlotId: string) => {
+    if (!swapImage) return;
+    setSwapImageId(null);
+    setDraggedSlotId(null); // Boothy에서 넣은 사진은 처음 누른 칸의 파란 표시가 남아 있습니다
+    focusCanvasArea();
+    const changes = getPhotoSlotChanges({
+      images: userImages,
+      imageId: swapImage.id,
+      targetSlotId,
+      getFitInSlot: (image, slotId) => getImageDisplayContext({ id: image.id, slotId }),
+    });
+    if (changes.length > 0) onPhotoSwap?.(changes);
+  };
+
   // 이미지 변형 핸들러
   const handleImageTransform = (
     imageId: string,
@@ -1482,7 +1542,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   };
 
   const handleCanvasKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (exportMode || showCustomPalette || !selectedLayout) return;
+    // 자리를 바꾸는 동안 Tab은 칸 버튼 사이를 옮기고, Delete로 고른 사진이 빠지지 않습니다.
+    if (exportMode || showCustomPalette || !selectedLayout || isSwapMode) return;
 
     const target = e.target as HTMLElement | null;
     if (
@@ -2105,7 +2166,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     : null;
   const pickView = isCutoutPickMode ? getPickZoomView({ stageWidth, stageHeight, zoom, slot: zoomSlot }) : null;
   const stageView = pickView?.view ?? getEraseZoomView({ isErasing: zoomSlot !== null, stageWidth, stageHeight, zoom, slot: zoomSlot });
-  const isPickGuideSmall = stageWidth < 400; // 휴대폰 캔버스에서는 비워 둔 자리를 넘지 않게 줄입니다
+  const isCanvasGuideSmall = stageWidth < 400; // 휴대폰 캔버스에서는 비워 둔 자리를 넘지 않게 줄입니다
 
   // 저장이 끝나면 App이 이 값을 한 묶음으로 Stage에 되돌립니다. Stage에 props가 적용된 같은 커밋에서 적습니다(보정표 D-13).
   useLayoutEffect(() => {
@@ -3026,17 +3087,63 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             {isCutoutPickMode && !exportMode && (
               <div
                 aria-hidden="true"
-                style={{ position: 'absolute', top: isPickGuideSmall ? '6px' : '12px', left: '6px', ...(pickView?.guideSide === 'left' ? { width: `${PICK_GUIDE_SIDE_SPACE - 14}px` } : { right: '6px' }), display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}
+                style={{ position: 'absolute', top: isCanvasGuideSmall ? '6px' : '12px', left: '6px', ...(pickView?.guideSide === 'left' ? { width: `${PICK_GUIDE_SIDE_SPACE - 14}px` } : { right: '6px' }), display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}
               >
-                <p className="tutorial-highlight" style={{ margin: 0, padding: isPickGuideSmall ? '4px 6px' : '8px 12px', fontSize: isPickGuideSmall ? '13px' : '16px', fontWeight: 800, lineHeight: 1.3, textAlign: 'center', wordBreak: 'keep-all' }}>
+                <p className="tutorial-highlight" style={getCanvasGuideStyle(isCanvasGuideSmall)}>
                   {cutoutEdit.pick?.message}
                 </p>
               </div>
             )}
+            {/* 자리 바꾸기: 칸마다 버튼을 덮어, 사진을 끌거나 새 사진을 넣는 동작과 섞이지 않게 합니다. */}
+            {swapImage && (
+              <div role="group" aria-label="자리 바꾸기" style={{ position: 'absolute', inset: 0 }}>
+                {swapSlots.map((slot, slotIndex) => {
+                  const isOwnSlot = slot.id === swapImage.slotId;
+                  const hasPhoto = userImages.some((image) => image.slotId === slot.id);
+                  const actionLabel = isOwnSlot ? '취소' : hasPhoto ? '바꾸기' : '옮기기';
+                  const slotLabel = isOwnSlot ? '자리 바꾸기 취소' : hasPhoto ? `${slotIndex + 1}번 칸 사진과 바꾸기` : `${slotIndex + 1}번 칸으로 옮기기`;
+                  return (
+                    <button
+                      key={slot.id}
+                      ref={slot.id === swapSlots.find((item) => item.id !== swapImage.slotId)?.id ? firstSwapTargetRef : undefined}
+                      type="button"
+                      aria-label={slotLabel}
+                      onClick={() => handleSwapTargetClick(slot.id)}
+                      style={{
+                        position: 'absolute',
+                        left: `${stageView.x + slot.x * stageView.scale}px`,
+                        top: `${stageView.y + slot.y * stageView.scale}px`,
+                        width: `${slot.width * stageView.scale}px`,
+                        height: `${slot.height * stageView.scale}px`,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: 0,
+                        overflow: 'hidden',
+                        border: isOwnSlot ? 'none' : 'var(--border-width) dashed var(--linear-neutral-500)',
+                        background: isOwnSlot ? 'rgba(255, 255, 255, 0.6)' : hasPhoto ? 'transparent' : 'var(--linear-neutral-700)', // 빈 칸은 '눌러서 사진 넣기'를 가립니다
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {slot.width * stageView.scale >= SWAP_LABEL_MIN_SLOT_WIDTH_PX && (
+                        <span aria-hidden="true" style={{ padding: '4px 2px', fontSize: '13px', fontWeight: 700, whiteSpace: 'nowrap', color: 'var(--linear-neutral-50)', background: 'var(--linear-neutral-600)' }}>
+                          {actionLabel}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+                {!isCanvasGuideSmall && (
+                  <div role="status" style={CANVAS_GUIDE_ROW_STYLE}>
+                    <p className="tutorial-highlight" style={getCanvasGuideStyle(false)}>{swapGuide}</p>
+                  </div>
+                )}
+              </div>
+            )}
             {/* 비교 버튼을 짧게 눌렀을 때의 안내. 바뀐 사진 위에 띄워 다른 버튼을 밀지 않습니다. */}
-            <div role="status" style={{ position: 'absolute', top: '12px', left: '6px', right: '6px', display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
+            <div role="status" style={CANVAS_GUIDE_ROW_STYLE}>
               {isCompareHintShown && (
-                <p className="tutorial-highlight" style={CANVAS_GUIDE_STYLE}>꾹 누르고 있는 동안 보여요</p>
+                <p className="tutorial-highlight" style={getCanvasGuideStyle(isCanvasGuideSmall)}>꾹 누르고 있는 동안 보여요</p>
               )}
             </div>
           </div>
@@ -3122,6 +3229,34 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               </button>
             )}
           </div>
+          {/* 잘못 넣은 사진은 빼지 않고 바로 바꿉니다. 가장 자주 쓰는 사진 조작이라 맨 위에 두고, [이 사진 빼기]는 맨 아래에 떨어뜨립니다. */}
+          {selectedImage && !isPhotoEraseMode && !isCutoutPickMode && (
+            <div style={{ display: 'flex', gap: '6px' }}>
+              <button
+                type="button"
+                className="linear-button linear-button--secondary"
+                onClick={() => requestPhotoForSlot(selectedImage.slotId)}
+                style={{ ...PHOTO_PANEL_BUTTON_STYLE, flex: 2, minWidth: 'min-content', padding: HISTORY_BUTTON_PADDING }}
+              >
+                다른 사진으로 바꾸기
+              </button>
+              {selectedLayout.slots.length > 1 && (
+                <button
+                  ref={swapButtonRef}
+                  type="button"
+                  className="linear-button linear-button--secondary"
+                  onClick={isSwapMode ? () => setSwapImageId(null) : handleSwapStart}
+                  style={{ ...PHOTO_PANEL_BUTTON_STYLE, flex: 1, minWidth: 'min-content', padding: HISTORY_BUTTON_PADDING }}
+                >
+                  {isSwapMode ? '바꾸기 취소' : '자리 바꾸기'}
+                </button>
+              )}
+            </div>
+          )}
+          {/* 휴대폰의 작은 캔버스에서는 안내가 누를 칸을 가리므로 방금 누른 버튼 바로 아래에 보입니다. */}
+          {isSwapMode && isCanvasGuideSmall && (
+            <p role="status" className="linear-status--warning" style={{ margin: 0, padding: '8px 12px', fontSize: '16px', fontWeight: 800, textAlign: 'center', wordBreak: 'keep-all', width: 0, minWidth: '100%', boxSizing: 'border-box' }}>{swapGuide}</p>
+          )}
           {/* 첫 고르기: 못 찾았을 때 칸 사진을 눌러 고르게 하는 안내(설계 5.2).
               긴 안내(준비 실패 등)가 제어판을 넓혀 누를 사진을 옮기지 않게, 제어판 너비 안에서 줄바꿈합니다. */}
           {cutoutEdit.pick && cutoutEdit.pick.stickerId === null && (

@@ -1,4 +1,4 @@
-/* global document, getComputedStyle, PointerEvent -- 아래 화면 함수들은 브라우저 안에서 돕니다 */
+/* global document, getComputedStyle, KeyboardEvent, PointerEvent -- 아래 화면 함수들은 브라우저 안에서 돕니다 */
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -8,7 +8,7 @@ import { createServer } from "vite";
 import { findBrowser, launchBrowser } from "../helpers/browserPage.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const PHOTO = fileURLToPath(new URL("../../public/tutorial/erase-demo-still.png", import.meta.url));
+const PHOTO = fileURLToPath(new URL("../../public/tutorial/sticker-demo-still.png", import.meta.url));
 const SLOT_PHOTO_INPUT = '.linear-card > input[type="file"]'; // 칸에 사진을 넣는 숨은 입력
 const SCREENS = [
   { name: "데스크톱", width: 1920, height: 1080, isTouch: false },
@@ -124,4 +124,85 @@ test("키보드로 [다시 살리기]를 눌러 버튼이 사라지면 초점은
     return true;
   }, REDO);
   assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), UNDO);
+});
+
+// 캔버스에서 [왼쪽 위 칸, 오른쪽 위 칸]이 얼마나 알록달록한지(0이면 흑백이거나 빈 칸)와 밝기
+const readTopSlots = () => {
+  const layers = [...document.querySelectorAll(".canvas-stage-area canvas")];
+  const canvas = Object.assign(document.createElement("canvas"), { width: layers[0].width, height: layers[0].height });
+  const context = canvas.getContext("2d");
+  for (const layer of layers) context.drawImage(layer, 0, 0);
+  // 칸 가운데의 빨간 안내선을 피한 자리를 봅니다
+  return [0.2, 0.62].map((ratio) => {
+    const { data } = context.getImageData(Math.round(canvas.width * (ratio - 0.04)), Math.round(canvas.height * 0.18), Math.round(canvas.width * 0.08), Math.round(canvas.height * 0.1));
+    let colorfulness = 0;
+    for (let index = 0; index < data.length; index += 4) colorfulness += Math.max(data[index], data[index + 1], data[index + 2]) - Math.min(data[index], data[index + 1], data[index + 2]);
+    return Math.round(colorfulness / (data.length / 4));
+  });
+};
+const waitForSlots = (page, label, isLeftGray, isRightGray) => page.waitFor(label, (read, expected) => {
+  const isGray = new Function(`return (${read})()`)().map((colorfulness) => colorfulness < 2);
+  return isGray[0] === expected[0] && isGray[1] === expected[1];
+}, readTopSlots.toString(), [isLeftGray, isRightGray]);
+const readFilledSlots = () => [...document.querySelectorAll('[aria-labelledby="slot-list-title"] button')].map((button) => button.textContent.includes("바꾸기"));
+const hasGuide = () => document.body.textContent.includes("칸을 누르세요");
+
+for (const screen of [SCREENS[0], SCREENS[1], SCREENS[3]]) {
+  test(`${screen.name}: [자리 바꾸기]를 누르고 다른 칸을 누르면 색을 바꾼 채로 맞바뀌고, [되돌리기] 한 번에 돌아온다`, { skip }, async () => {
+    const page = await openEditor(screen);
+    await addPhoto(page, 2);
+    await addPhoto(page, 1);
+    await page.waitFor("[흑백]", clickButton, "흑백");
+    await waitForSlots(page, "왼쪽 칸만 흑백", true, false);
+
+    await page.waitFor("[자리 바꾸기]", clickButton, "자리 바꾸기");
+    await page.waitFor("안내", hasGuide);
+    await page.waitFor("2번 칸", clickButton, "2번 칸 사진과 바꾸기");
+    await waitForSlots(page, "오른쪽 칸만 흑백", false, true);
+    assert.equal(await page.evaluate(hasGuide), false, "바꾸면 안내가 사라진다");
+    await page.waitFor("[되돌리기]", clickButton, UNDO);
+    await waitForSlots(page, "되돌린 뒤 왼쪽 칸만 흑백", true, false);
+  });
+}
+
+test("[자리 바꾸기]에서 빈 칸을 누르면 옮겨지고, 다시 누르거나 Esc로 취소하면 그대로다", { skip }, async () => {
+  const page = await openEditor(SCREENS[0]);
+  await addPhoto(page, 1);
+  await page.waitFor("[자리 바꾸기]", clickButton, "자리 바꾸기");
+  await page.waitFor("[바꾸기 취소]", clickButton, "바꾸기 취소");
+  assert.equal(await page.evaluate(hasGuide), false, "다시 눌러 취소");
+  await page.waitFor("[자리 바꾸기]", clickButton, "자리 바꾸기");
+  await page.waitFor("안내", hasGuide);
+  const focusedLabel = await page.evaluate(() => document.activeElement.getAttribute("aria-label"));
+  assert.equal(focusedLabel, "2번 칸으로 옮기기", "키보드로 시작하면 첫 칸 버튼에 초점이 간다");
+  await page.evaluate(() => { document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+  await page.waitFor("취소 뒤 초점", () => document.activeElement.textContent.trim() === "자리 바꾸기");
+  assert.deepEqual(await page.evaluate(readFilledSlots), [true, false, false, false], "취소하면 그대로");
+
+  await page.waitFor("[자리 바꾸기]", clickButton, "자리 바꾸기");
+  await page.waitFor("3번 칸", clickButton, "3번 칸으로 옮기기");
+  await page.waitFor("옮겨짐", () => document.body.textContent.includes("3번 칸 사진 바꾸기"));
+  assert.deepEqual(await page.evaluate(readFilledSlots), [false, false, true, false]);
+  await page.waitFor("[되돌리기]", clickButton, UNDO);
+  await page.waitFor("되돌아옴", () => document.body.textContent.includes("1번 칸 사진 바꾸기"));
+});
+
+test("[다른 사진으로 바꾸기]는 그 칸의 사진을 바꾸고 [되돌리기] 한 번에 앞 사진으로 돌아온다", { skip }, async () => {
+  const page = await openEditor(SCREENS[0]);
+  await addPhoto(page, 1);
+  await page.waitFor("[흑백]", clickButton, "흑백");
+  await waitForSlots(page, "흑백", true, true);
+  await page.waitFor("[다른 사진으로 바꾸기]", clickButton, "다른 사진으로 바꾸기");
+  await page.setFile(SLOT_PHOTO_INPUT, PHOTO);
+  await waitForSlots(page, "새 사진(색 보정 없음)", false, true);
+  assert.deepEqual(await page.evaluate(readFilledSlots), [true, false, false, false]);
+  await page.waitFor("[되돌리기]", clickButton, UNDO);
+  await waitForSlots(page, "앞 사진(흑백)", true, true);
+});
+
+test("칸이 하나뿐인 틀에는 [자리 바꾸기]가 없다", { skip }, async () => {
+  const page = await openEditor(SCREENS[0], "1컷 프레임");
+  await addPhoto(page, 1);
+  await page.waitFor("[다른 사진으로 바꾸기]", (name) => document.body.textContent.includes(name), "다른 사진으로 바꾸기");
+  assert.equal(await page.evaluate(() => document.body.textContent.includes("자리 바꾸기")), false);
 });
