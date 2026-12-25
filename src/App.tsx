@@ -854,6 +854,8 @@ function App() {
     setPhotoToolMode((mode) => (mode === "erase-photo" ? mode : "none"));
   };
 
+  const [historyJumpCount, setHistoryJumpCount] = useState(0); // 되돌리거나 다시 살린 횟수
+
   const handleUndo = () => {
     if (isCutoutLocked()) return;
     const flushed = pushGroupedHistory(history, currentDocument, getHistoryRecordOptions(isCanvasGestureRef.current));
@@ -861,6 +863,7 @@ function App() {
     if (next === flushed) return;
     trackUsage('undo');
     setHistory(next);
+    setHistoryJumpCount((count) => count + 1);
     applyEditorDocument(next.present);
   };
 
@@ -878,6 +881,7 @@ function App() {
     if (next === flushed) return;
     trackUsage('redo');
     setHistory(next);
+    setHistoryJumpCount((count) => count + 1);
     applyEditorDocument(next.present);
   };
 
@@ -3095,6 +3099,7 @@ function App() {
       onTextUpdate={handleTextUpdate}
       onImageDelete={handleImageDelete}
       onPhotoSwap={handlePhotoSwap}
+      swapEndKey={`${notice?.kind}|${tutorialStep}|${historyJumpCount}`}
       onTextDelete={handleTextDelete}
       onStickerDelete={handleStickerDelete}
       onStickerDrop={(src, dropCenter) => handleStickerInsert(src, { dropCenter })}
