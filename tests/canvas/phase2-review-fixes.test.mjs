@@ -6,7 +6,7 @@ const readCanvasStage = () => readFileSync("src/canvas/CanvasStage.tsx", "utf8")
 
 test("P2-1 전후 비교 버튼은 캔버스 제어판의 되돌리기·다시 살리기 옆에 있고 사진 선택과 무관하게 보인다", () => {
   const source = readCanvasStage();
-  const historyRowStart = source.indexOf("<div style={{ display: 'flex', gap: '6px', marginBottom: '8px' }}>");
+  const historyRowStart = source.indexOf("<div style={{ display: 'flex', gap: '6px', marginBottom: '8px', ");
   const frameColorStart = source.indexOf("{!selectedLayout.isFrameColorLocked && (", historyRowStart);
   const compareTextIndex = source.indexOf("누르는 동안 원래 사진", historyRowStart);
 
@@ -22,17 +22,18 @@ test("P2-1 전후 비교 버튼은 캔버스 제어판의 되돌리기·다시 �
   assert.match(source, /visibility: hasEditedPhotos \? undefined : 'hidden'/);
 });
 
-test("P2-1b 휴대폰 되돌리기 줄이 60px 안에 들도록 비교 버튼 글자는 짧고, 이름은 전체 문구를 지킨다 (UX6-4)", () => {
+test("P2-1b 휴대폰 되돌리기 줄이 60px 안에 들도록 비교 버튼 글자는 짧고, 이름은 그 글자이며 사용 기록 이름은 그대로다 (UX6-4)", () => {
   const source = readCanvasStage();
-  const historyRowStart = source.indexOf("<div style={{ display: 'flex', gap: '6px', marginBottom: '8px' }}>");
-  const compareLabelIndex = source.indexOf('aria-label="누르는 동안 원래 사진"', historyRowStart);
-  assert.notEqual(compareLabelIndex, -1, "비교 버튼의 이름(aria-label)이 전체 문구여야 합니다");
+  const historyRowStart = source.indexOf("<div style={{ display: 'flex', gap: '6px', marginBottom: '8px', ");
+  const compareLabelIndex = source.indexOf('data-analytics-label="누르는 동안 원래 사진"', historyRowStart);
+  assert.notEqual(compareLabelIndex, -1, "사용 기록에 남는 이름이 전과 같아야 합니다");
 
   const compareButtonStart = source.lastIndexOf("<button", compareLabelIndex);
   const compareButtonEnd = source.indexOf("</button>", compareLabelIndex);
   const compareButton = source.slice(compareButtonStart, compareButtonEnd);
   // 휴대폰 세로는 짧은 '전후 비교'(좁은 줄에서 4줄로 접히지 않게), 넓은 화면은 누르고 있어야 한다는 것을 알리는 '꾹 눌러 비교'
   assert.match(compareButton, /\{isMobilePortraitLayout \? '전후 비교' : '꾹 눌러 비교'\}\s*$/);
+  assert.doesNotMatch(compareButton, /aria-label=/, "보이는 글자와 다른 이름을 주지 않습니다");
   assert.doesNotMatch(compareButton, />\s*누르는 동안 원래 사진\s*$/);
 });
 

@@ -1,4 +1,4 @@
-/* global document, getComputedStyle, KeyboardEvent, PointerEvent -- 아래 화면 함수들은 브라우저 안에서 돕니다 */
+/* global document, window, getComputedStyle, KeyboardEvent, PointerEvent, HTMLCanvasElement -- 아래 화면 함수들은 브라우저 안에서 돕니다 */
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -49,8 +49,27 @@ const clickButton = (name) => {
     && (item.getAttribute("aria-label") ?? item.textContent).trim().includes(name)
   ));
   button?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, isPrimary: true })); // 누르는 순간 앞 편집이 한 단계로 기록됩니다
+  button?.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, isPrimary: true }));
   button?.click();
   return Boolean(button);
+};
+
+// 이름이 꼭 같은 버튼을 화면 안으로 들인 뒤, 그 한가운데를 진짜로 누릅니다. 다른 것에 가려 있으면 누르지 못하고 시험이 멈춥니다.
+const pressButton = async (page, name) => {
+  const [x, y] = await page.waitFor(`누를 수 있는 [${name}]`, (expected) => {
+    const button = [...document.querySelectorAll("button")].find((item) => (
+      (item.getAttribute("aria-label") ?? item.textContent).trim() === expected && getComputedStyle(item).visibility === "visible" && !item.disabled
+    ));
+    if (!button || document.getAnimations().some((animation) => animation.transitionProperty)) return null;
+    const readCenter = () => {
+      const { left, top, width, height } = button.getBoundingClientRect();
+      return [left + width / 2, top + height / 2];
+    };
+    if (button.contains(document.elementFromPoint(...readCenter()))) return readCenter();
+    button.scrollIntoView({ block: "center" });
+    return null; // 굴린 자리가 자리 잡은 뒤 다시 잽니다
+  }, name);
+  await page.press(x, y);
 };
 
 const openEditor = async ({ width, height, isTouch }, frameName = "4컷 세로 1") => {
@@ -58,6 +77,20 @@ const openEditor = async ({ width, height, isTouch }, frameName = "4컷 세로 1
   const page = await browser.openPage({ url: `http://127.0.0.1:${port}/`, width, height, isTouch });
   const tutorialSteps = isTouch ? [] : ["건너뛰기"]; // 휴대폰 배치에서는 튜토리얼이 저절로 뜨지 않습니다
   for (const name of [...tutorialSteps, frameName.slice(0, 2), frameName]) await page.waitFor(`[${name}]`, clickButton, name);
+  return page;
+};
+
+// 12개월 달력 [눈 내리는 마을](휴대폰에서 칸이 44px보다 작은 틀)
+const openSmallCalendar = async ({ width, height, isTouch }) => {
+  const { port } = server.httpServer.address();
+  const page = await browser.openPage({ url: `http://127.0.0.1:${port}/`, width, height, isTouch });
+  for (const name of ["달력 만들기", "12개월"]) await page.waitFor(`[${name}]`, clickButton, name);
+  await page.waitFor("[눈 내리는 마을]", () => {
+    const card = document.querySelector('img[src*="12-month/09-Winter"]')?.closest('[role="button"]');
+    card?.click();
+    return Boolean(card);
+  });
+  await page.waitFor("편집 화면", () => Boolean(document.querySelector('[aria-labelledby="slot-list-title"] button')));
   return page;
 };
 
@@ -69,7 +102,7 @@ const addPhoto = async (page, slotNumber) => {
 
 const UNDO = "되돌리기";
 const REDO = "다시 살리기";
-const COMPARE = "누르는 동안 원래 사진";
+const COMPARE = "꾹 눌러 비교"; // PC. 휴대폰 세로는 [전후 비교]
 
 for (const screen of SCREENS) {
   test(`${screen.name}(${screen.width}×${screen.height}): [다시 살리기]와 비교 버튼은 쓸 수 있을 때만 보이고, 그때도 [되돌리기]는 움직이지 않는다`, { skip }, async () => {
@@ -78,11 +111,11 @@ for (const screen of SCREENS) {
     const readRectWhen = (step, isRedoShown, isCompareShown) => page.waitFor(`${step}의 버튼`, (names, expected) => {
       const [undo, redo, compare] = names.map((name) => [...document.querySelectorAll("button")].find((item) => (item.getAttribute("aria-label") ?? item.textContent).trim() === name));
       const isShown = (button) => Boolean(button) && getComputedStyle(button).visibility === "visible";
-      if (document.getAnimations().length > 0) return null;
+      if (document.getAnimations().some((animation) => animation.transitionProperty)) return null;
       if (isShown(redo) !== expected[0] || isShown(compare) !== expected[1]) return null;
       const { left, top, width, height } = undo.getBoundingClientRect();
       return [left, top, width, height];
-    }, [UNDO, REDO, COMPARE], [isRedoShown, isCompareShown]);
+    }, [UNDO, REDO, screen.width <= 390 ? "전후 비교" : COMPARE], [isRedoShown, isCompareShown]);
     await addPhoto(page, 1);
     const start = await readRectWhen("사진을 넣은 뒤", false, false);
     await page.waitFor("[흑백]", clickButton, "흑백");
@@ -101,11 +134,11 @@ test("비교 버튼을 짧게 한 번만 누르면 누르고 있으라고 알려
   await addPhoto(page, 1);
   await page.waitFor("[흑백]", clickButton, "흑백");
   const press = (name, heldMs) => new Promise((resolve) => {
-    const button = document.querySelector(`[aria-label="${name}"]`);
+    const button = [...document.querySelectorAll("button")].find((item) => item.textContent.trim() === name);
     button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, isPrimary: true }));
     setTimeout(() => {
       button.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, isPrimary: true }));
-      setTimeout(() => resolve(document.body.textContent.includes("누르고 있는 동안")), 60);
+      setTimeout(() => resolve(document.body.textContent.includes("꾹 누르고 있는 동안")), 60);
     }, heldMs);
   });
   assert.equal(await page.evaluate(press, COMPARE, 700), false, "길게 누름");
@@ -145,7 +178,7 @@ const waitForSlots = (page, label, isLeftGray, isRightGray) => page.waitFor(labe
   return isGray[0] === expected[0] && isGray[1] === expected[1];
 }, readTopSlots.toString(), [isLeftGray, isRightGray]);
 const readFilledSlots = () => [...document.querySelectorAll('[aria-labelledby="slot-list-title"] button')].map((button) => button.textContent.includes("바꾸기"));
-const hasGuide = () => document.body.textContent.includes("칸을 누르세요");
+const hasGuide = () => /(칸을|칸 번호를) 누르세요/.test(document.body.textContent);
 
 for (const screen of [SCREENS[0], SCREENS[1], SCREENS[3]]) {
   test(`${screen.name}: [자리 바꾸기]를 누르고 다른 칸을 누르면 색을 바꾼 채로 맞바뀌고, [되돌리기] 한 번에 돌아온다`, { skip }, async () => {
@@ -157,7 +190,7 @@ for (const screen of [SCREENS[0], SCREENS[1], SCREENS[3]]) {
 
     await page.waitFor("[자리 바꾸기]", clickButton, "자리 바꾸기");
     await page.waitFor("안내", hasGuide);
-    await page.waitFor("2번 칸", clickButton, "2번 칸 사진과 바꾸기");
+    await page.waitFor("2번 칸", clickButton, screen.height < 400 ? "2번 칸과 바꾸기" : "2번 칸 사진과 바꾸기"); // 낮은 가로는 칸이 작아 목록에서 고릅니다
     await waitForSlots(page, "오른쪽 칸만 흑백", false, true);
     assert.equal(await page.evaluate(hasGuide), false, "바꾸면 안내가 사라진다");
     await page.waitFor("[되돌리기]", clickButton, UNDO);
@@ -213,7 +246,7 @@ for (const screen of SCREENS) {
     await page.waitFor("[글씨]", clickButton, "글씨");
     const readSuggestions = () => {
       const group = document.querySelector('[role="group"][aria-label="추천 문구"]');
-      if (!group || document.getAnimations().length > 0) return null;
+      if (!group || document.getAnimations().some((animation) => animation.transitionProperty)) return null;
       let panel = group;
       while (getComputedStyle(panel).overflowY !== "auto") panel = panel.parentElement;
       const buttons = [...group.querySelectorAll("button")];
@@ -229,8 +262,9 @@ for (const screen of SCREENS) {
     };
     const { texts, listed, isPanelScrolling, ...layout } = await page.waitFor("추천 문구", readSuggestions);
     assert.deepEqual(layout, { isTouchSized: true, isTextInside: true, isOverflowing: false });
-    assert.equal(texts.length, 2);
-    assert.ok(listed.length > 0 && !listed.some((text) => texts.includes(text)), "꺼내 놓은 문구가 목록에 또 있으면 안 됩니다");
+    assert.deepEqual(texts, ["평생 함께 해♥", "너는 우리 행복 ♥"], "이름이 없는 짧은 문구만 꺼냅니다");
+    assert.equal(listed[0], "다비야, 너의 1000일을 축하해 :)", "목록의 순서와 내용은 그대로입니다");
+    assert.ok(texts.every((text) => listed.includes(text)));
     if (!screen.isTouch) assert.equal(isPanelScrolling, false, "PC 글씨 패널은 굴리지 않고 다 보여야 합니다");
     for (const text of texts) {
       await page.waitFor(`[${text}]`, clickButton, text);
@@ -242,3 +276,213 @@ for (const screen of SCREENS) {
     }
   });
 }
+
+const readUndoRect = () => {
+  if (document.getAnimations().length > 0) return null;
+  const { left, top, width, height } = [...document.querySelectorAll(".canvas-control-panel button")].find((item) => item.textContent.trim() === "되돌리기").getBoundingClientRect();
+  return [left, top, width, height];
+};
+for (const screen of [SCREENS[0], SCREENS[3]]) {
+  test(`${screen.name}: 고른 것이 풀려도 [되돌리기]는 제자리라, 같은 자리를 계속 누르면 처음까지 되돌려진다`, { skip }, async () => {
+    const page = await openEditor(screen);
+    const [left, top, width, height] = await page.waitFor("처음의 [되돌리기]", readUndoRect);
+    await addPhoto(page, 1);
+    await pressButton(page, "흑백");
+    await addPhoto(page, 2);
+    await page.evaluate(() => { document.querySelector(".canvas-control-panel").scrollTop = 0; window.scrollTo(0, 0); });
+    const spot = [left + width / 2, top + height / 2];
+    if (!screen.isTouch) await page.mouse("mouseMoved", ...spot);
+    const selected = await page.waitFor("사진을 고른 때의 [되돌리기]", readUndoRect);
+    // 마우스가 올라가면 겹친 카드가 모두 4px 떠오르는 효과가 있어 그만큼은 봐줍니다
+    assert.ok([left, top, width, height].every((value, index) => Math.abs(selected[index] - value) <= 4), `${selected} ≠ ${[left, top, width, height]}`);
+    const readState = () => ({ filled: [...document.querySelectorAll('[aria-labelledby="slot-list-title"] button')].filter((button) => button.textContent.includes("바꾸기")).length, isGray: document.querySelector("[data-analytics-label='누르는 동안 원래 사진']").style.visibility !== "hidden" });
+    const states = [];
+    for (let count = 0; count < 3; count += 1) {
+      await page.press(...spot);
+      await new Promise((resolve) => { setTimeout(resolve, 60); }); // 쉬지 않고 누릅니다
+      states.push(await page.evaluate(readState));
+    }
+    assert.deepEqual(states, [{ filled: 1, isGray: true }, { filled: 1, isGray: false }, { filled: 0, isGray: false }]);
+  });
+}
+
+for (const [screen, frameName] of [[SCREENS[1], "달력"], [SCREENS[2], "달력"], [SCREENS[3], "9컷 세로 1"]]) {
+  test(`${screen.name}(${screen.width}×${screen.height}) ${frameName}: 칸이 작으면 번호가 적힌 버튼 목록에서 골라 자리를 바꾼다`, { skip }, async () => {
+    const page = await (frameName === "달력" ? openSmallCalendar(screen) : openEditor(screen, frameName));
+    await addPhoto(page, 2);
+    await addPhoto(page, 1);
+    await pressButton(page, "자리 바꾸기");
+    const readList = () => {
+      const buttons = [...document.querySelectorAll('[aria-labelledby="slot-list-title"] button')];
+      if (buttons[0].textContent !== "취소" || document.getAnimations().some((animation) => animation.transitionProperty)) return null;
+      return {
+        labels: buttons.slice(0, 3).map((button) => button.textContent),
+        isTouchSized: buttons.every((button) => button.offsetWidth >= 44 && button.offsetHeight >= 44 && button.scrollWidth <= button.clientWidth),
+        smallSlotButtons: [...document.querySelectorAll('.canvas-stage-area [data-swap-control] button')].length,
+        numbers: [...document.querySelectorAll('.canvas-stage-area [data-swap-control] span')].slice(0, 3).map((item) => item.textContent),
+        isOverflowing: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      };
+    };
+    assert.deepEqual(await page.waitFor("칸 목록", readList), {
+      labels: ["취소", "2번 칸과 바꾸기", "3번 칸으로 옮기기"], isTouchSized: true, smallSlotButtons: 0, numbers: ["1", "2", "3"], isOverflowing: false,
+    });
+    await pressButton(page, "3번 칸으로 옮기기");
+    const waitForFilled = (label, expected) => page.waitFor(label, (filled) => {
+      const labels = [...document.querySelectorAll('[aria-labelledby="slot-list-title"] button')].slice(0, 3).map((button) => button.textContent.includes("사진 바꾸기"));
+      return JSON.stringify(labels) === JSON.stringify(filled);
+    }, expected);
+    await waitForFilled("3번 칸으로 옮겨짐", [false, true, true]);
+
+    // 키보드: Enter로 시작하면 첫 칸 버튼에 초점이 가고, Tab으로 옮겨 Enter로 고릅니다
+    await page.evaluate(() => { [...document.querySelectorAll("button")].find((item) => item.textContent.trim() === "자리 바꾸기").focus(); });
+    await page.key("Enter");
+    await page.waitFor("첫 칸 초점", () => document.activeElement.textContent === "1번 칸으로 옮기기");
+    await page.key("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), "2번 칸과 바꾸기");
+    await page.key("Tab", { shift: true });
+    await page.key("Enter");
+    await waitForFilled("1번 칸으로 옮겨짐", [true, true, false]);
+
+    await pressButton(page, "자리 바꾸기");
+    await page.waitFor("칸 목록", readList);
+    await pressButton(page, "취소");
+    await page.waitFor("취소", () => !/칸 번호를 누르세요/.test(document.body.textContent));
+    await waitForFilled("취소하면 그대로", [true, true, false]);
+  });
+}
+
+test("다른 메뉴를 열거나 되돌리면 자리 바꾸기가 끝나고, 비교 안내와 겹치지 않는다", { skip }, async () => {
+  const page = await openEditor(SCREENS[0]);
+  await addPhoto(page, 2);
+  await addPhoto(page, 1);
+  await pressButton(page, "흑백");
+  const startSwap = async () => {
+    await pressButton(page, "자리 바꾸기");
+    await page.waitFor("안내", hasGuide);
+  };
+  const waitForEnd = (label) => page.waitFor(label, () => !document.body.textContent.includes("칸을 누르세요") && !document.body.textContent.includes("바꾸기 취소"));
+
+  await pressButton(page, COMPARE);
+  await page.waitFor("비교 안내", () => document.body.textContent.includes("꾹 누르고 있는 동안"));
+  await startSwap();
+  assert.equal(await page.evaluate(() => document.body.textContent.includes("꾹 누르고 있는 동안")), false, "안내는 하나만 보인다");
+
+  await pressButton(page, "글씨");
+  await waitForEnd("메뉴를 열면 끝남");
+  await startSwap();
+  await pressButton(page, UNDO);
+  await waitForEnd("[되돌리기]를 누르면 끝남");
+  await startSwap();
+  await pressButton(page, REDO);
+  await waitForEnd("[다시 살리기]를 누르면 끝남");
+
+  await page.evaluate(() => { [...document.querySelectorAll("button")].find((item) => item.textContent.trim() === "자리 바꾸기").focus(); });
+  await page.key("Enter");
+  await page.waitFor("칸 초점", () => document.activeElement.getAttribute("aria-label") === "2번 칸 사진과 바꾸기");
+  await page.key("z", { ctrl: true });
+  await waitForEnd("Ctrl+Z로 되돌리면 끝남");
+  assert.notEqual(await page.evaluate(() => document.activeElement.tagName), "BODY", "사라진 칸 버튼에 있던 초점");
+});
+
+test("자리 바꾸기 중에 연 글씨체 창에서는 Esc와 초점을 그 창이 맡는다", { skip }, async () => {
+  const page = await openEditor(SCREENS[0]);
+  await addPhoto(page, 1);
+  await pressButton(page, "글씨");
+  await pressButton(page, "자리 바꾸기");
+  await page.waitFor("안내", hasGuide);
+  const [x, y] = await page.waitFor("[글씨체]", () => {
+    if (document.getAnimations().some((animation) => animation.transitionProperty)) return null;
+    const { left, top, width, height } = document.querySelector('[data-analytics-label="글씨체 고르기"]').getBoundingClientRect();
+    return [left + width / 2, top + height / 2];
+  });
+  await page.press(x, y);
+  await page.waitFor("글씨체 창", () => Boolean(document.querySelector('[role="dialog"]')));
+  assert.equal(await page.evaluate(hasGuide), false, "창을 열면 자리 바꾸기가 끝난다");
+  await page.key("Escape");
+  await page.waitFor("창이 닫힘", () => !document.querySelector('[role="dialog"]'));
+  assert.notEqual(await page.evaluate(() => document.activeElement.textContent.trim()), "자리 바꾸기", "초점은 창이 돌려준 곳에 있다");
+});
+
+test("비교 버튼의 이름은 화면 글자이고, Ctrl+Z로 버튼이 사라지면 초점은 [되돌리기]로 간다", { skip }, async () => {
+  const page = await openEditor(SCREENS[0]);
+  await addPhoto(page, 1);
+  await pressButton(page, "흑백");
+  const button = await page.waitFor("비교 버튼", (name) => {
+    const item = [...document.querySelectorAll("button")].find((candidate) => candidate.textContent.trim() === name);
+    if (getComputedStyle(item).visibility !== "visible") return null;
+    item.focus();
+    return { label: item.getAttribute("aria-label"), description: document.getElementById(item.getAttribute("aria-describedby")).textContent, analytics: item.dataset.analyticsLabel };
+  }, COMPARE);
+  assert.deepEqual(button, { label: null, description: "누르고 있는 동안 고치기 전 사진이 보여요", analytics: "누르는 동안 원래 사진" });
+  await page.key("z", { ctrl: true });
+  await page.waitFor("[되돌리기] 초점", (name) => document.activeElement.textContent.trim() === name, UNDO);
+});
+
+// 글씨를 하나 넣고, 시계를 멈춰 '쉬지 않고 이어서 한 조작'으로 만듭니다.
+const openWithText = async (text) => {
+  const page = await openEditor(SCREENS[0]);
+  await pressButton(page, "글씨");
+  await page.waitFor("글씨 칸", () => { document.querySelector("textarea")?.focus(); return document.activeElement.tagName === "TEXTAREA"; });
+  for (const letter of text) await page.key(letter);
+  await pressButton(page, "글씨 넣기");
+  await page.evaluate(() => new Promise((resolve) => { setTimeout(resolve, 700); })); // 넣은 글씨가 한 단계로 기록되기를 기다립니다
+  await page.evaluate(() => { const now = Date.now(); Date.now = () => now; });
+  return page;
+};
+const waitForTextSize = (page, size) => page.waitFor(`글씨 크기 ${size}`, (expected) => document.querySelector('input[aria-label="글씨 크기"]')?.value === expected, String(size));
+
+test("저장한 뒤에 바꾼 크기는 저장한 상태와 한 단계로 묶이지 않는다", { skip }, async () => {
+  const page = await openWithText("a");
+  await page.evaluate(() => {
+    const stream = { write: async () => {}, close: async () => {}, abort: async () => {} };
+    window.showSaveFilePicker = async ({ suggestedName }) => ({ name: suggestedName, createWritable: async () => stream });
+    HTMLCanvasElement.prototype.toBlob = function toBlob(done, type) { setTimeout(() => done(new Blob(["png"], { type })), 0); }; // 큰 그림을 압축하는 시간만 줄입니다
+  });
+  await pressButton(page, "글씨 크기 늘리기");
+  await waitForTextSize(page, 20);
+  await pressButton(page, "저장");
+  await pressButton(page, "빈 칸 그대로 저장하기");
+  await page.waitFor("저장 끝", () => [...document.querySelectorAll('[role="dialog"]')].some((dialog) => dialog.textContent.includes("저장했")));
+  await pressButton(page, "닫기");
+  await pressButton(page, "글씨 크기 늘리기");
+  await waitForTextSize(page, 24);
+  await pressButton(page, UNDO);
+  await waitForTextSize(page, 20);
+  await pressButton(page, REDO);
+  await waitForTextSize(page, 24);
+  await pressButton(page, UNDO);
+  await waitForTextSize(page, 20);
+  await pressButton(page, UNDO);
+  await waitForTextSize(page, 16);
+});
+
+test("저장할 위치 고르기를 취소하면 저장한 것이 없으므로, 이어서 바꾼 크기는 한 단계다", { skip }, async () => {
+  const page = await openWithText("a");
+  await page.evaluate(() => { window.showSaveFilePicker = async () => { window.pickCount = 1; throw new DOMException("취소", "AbortError"); }; });
+  await pressButton(page, "글씨 크기 늘리기");
+  await waitForTextSize(page, 20);
+  await pressButton(page, "저장");
+  await pressButton(page, "빈 칸 그대로 저장하기");
+  await page.waitFor("위치 고르기 취소", () => window.pickCount === 1);
+  await pressButton(page, "글씨 크기 늘리기");
+  await waitForTextSize(page, 24);
+  await pressButton(page, UNDO);
+  await waitForTextSize(page, 16);
+  await pressButton(page, REDO);
+  await waitForTextSize(page, 24);
+});
+
+test("쉬지 않고 두 줄을 써도 되돌리기 한 번에는 둘째 줄만 사라진다", { skip }, async () => {
+  const page = await openWithText("a");
+  await page.evaluate(() => { const input = document.querySelector("textarea"); input.focus(); input.setSelectionRange(input.value.length, input.value.length); });
+  for (const letter of ["b", "Enter", "c", "d"]) await page.key(letter);
+  const waitForText = (text) => page.waitFor(`글씨 ${JSON.stringify(text)}`, (expected) => document.querySelector("textarea").value === expected, text);
+  await waitForText("ab\ncd");
+  await pressButton(page, UNDO);
+  await waitForText("ab");
+  await pressButton(page, REDO);
+  await waitForText("ab\ncd");
+  await pressButton(page, UNDO);
+  await pressButton(page, UNDO);
+  await waitForText("a");
+});
