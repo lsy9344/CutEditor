@@ -2430,6 +2430,7 @@ function App() {
             const stage = stageRef.current; // 기다린 뒤 한 번만 읽습니다. 이 캔버스를 확인하고 이 캔버스로 렌더합니다
             const preparation = readCanvasPreparation(stage);
             if (preparation.kind === 'ready') {
+              closeHistoryStep(); // 지금 문서가 저장할 그림입니다. 저장 뒤의 조작이 저장한 상태에 합쳐지지 않게 기록을 닫습니다
               // 준비 확인이 본 보고가 이 캔버스의 보고이므로, 누락 안내의 장수도 그 보고에서 셉니다(UX4-2). 누끼와 일반 스티커 실패를 합칩니다(UX5-4).
               missingStickerCount = countMissingStickers({
                 cutoutImagesState: cutoutImagesStateRef.current,
