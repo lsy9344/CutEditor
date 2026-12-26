@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { closeSync, existsSync, openSync, readFileSync, readSync } from "node:fs";
 
-import { findCalendarProblems, getCalendarMonthRangeLabel, getCalendarPageNames, getCalendarPicker, getDefaultMonthsPerPage, getFirstCalendarPage, toCalendarEditorLayout } from "../../src/templates/calendarCatalog.ts";
+import { findCalendarProblems, getCalendarMonthRangeLabel, getCalendarPageNames, getCalendarPicker, getDefaultCalendarPage, getDefaultMonthsPerPage, getFirstCalendarPage, orderPopularCalendarDesigns, toCalendarEditorLayout } from "../../src/templates/calendarCatalog.ts";
 import { makeSaveFilename } from "../../src/state/saveFlow.ts";
 
 // 실제 배포되는 catalog와 달력 장을 그대로 읽어 시험합니다.
@@ -95,6 +95,70 @@ test("달력 패널은 고른 개월 수 → 지금 달력 장의 개월 수 →
   const sidebarSource = readFileSync("src/ui/SidebarLeft.tsx", "utf8");
 
   assert.ok(sidebarSource.includes("chosenMonthsPerPage ?? selectedCalendarPage?.monthsPerPage ?? getDefaultMonthsPerPage(calendarPicker ?? [])"));
+  assert.ok(sidebarSource.includes("orderPopularCalendarDesigns(activeMonthsOption.designs)"));
+  assert.ok(sidebarSource.includes("getDefaultCalendarPage(design)"));
+});
+
+test("인기 달력 디자인 TOP 4(크레용·숲속 수채화·모노크롬·눈 내리는 마을)가 패널 맨 앞에 오고 나머지는 원래 순서를 지킨다", () => {
+  const picker = getCalendarPicker(CATALOG);
+  for (const option of picker) {
+    const ordered = orderPopularCalendarDesigns(option.designs);
+    assert.deepEqual(
+      ordered.slice(0, 4).map((design) => design.id),
+      ["01-Crayon", "02-Woodland", "05-Awaiting", "09-Winter"],
+      `${option.monthsPerPage}개월 TOP 4`,
+    );
+    assert.deepEqual(
+      ordered.slice(4).map((design) => design.id),
+      ["03-Starlight", "04-Picnic", "06-First-Year", "07-Riviera", "08-Ribbon"],
+      `${option.monthsPerPage}개월 나머지 순서`,
+    );
+    assert.equal(ordered.length, option.designs.length);
+  }
+  assert.deepEqual(orderPopularCalendarDesigns([]), []);
+});
+
+test("오늘 날짜가 12월 25일 이후이거나 새해면 2027년 1월 달력을 기본으로 열고, 12월 24일까지는 2026년 12월을 연다", () => {
+  const [threeMonths, sixMonths, twelveMonths] = getCalendarPicker(CATALOG);
+  const crayon12 = twelveMonths.designs[0];
+  const crayon6 = sixMonths.designs[0];
+  const crayon3 = threeMonths.designs[0];
+  const winter3 = threeMonths.designs[8];
+
+  // 12월 24일: 2026년 12월 시작 장
+  const dec24 = new Date(2026, 11, 24);
+  assert.equal(getDefaultCalendarPage(crayon12, dec24).id, "calendar-2026-4x6-12m-01-Crayon-12");
+  assert.equal(getDefaultCalendarPage(crayon3, dec24).id, "calendar-2026-4x6-3m-01-Crayon-12");
+
+  // 12월 25일·12월 27일: 연말 전환으로 모든 개월 수·디자인에서 2027년 1월 장
+  for (const yearEndDate of [new Date(2026, 11, 25), new Date(2026, 11, 27)]) {
+    for (const option of [threeMonths, sixMonths, twelveMonths]) {
+      for (const design of option.designs) {
+        const picked = getDefaultCalendarPage(design, yearEndDate);
+        assert.equal(picked.year, 2027, `${option.monthsPerPage}m ${design.id}`);
+        assert.equal(picked.startMonth, 1, `${option.monthsPerPage}m ${design.id}`);
+      }
+    }
+  }
+
+  // 2027년 2월: 해를 넘기는 2026-12 대신 2027-01 장 우선
+  const feb2027 = new Date(2027, 1, 10);
+  assert.equal(getDefaultCalendarPage(crayon12, feb2027).id, "calendar-2027-4x6-12m-01-Crayon-01");
+  assert.equal(getDefaultCalendarPage(crayon3, feb2027).id, "calendar-2027-4x6-3m-01-Crayon-01");
+
+  // 2027년 5월·8월: 해당 분기/반기 장 선택, 계절 디자인(눈 내리는 마을)은 2027년 장으로 폴백
+  const may2027 = new Date(2027, 4, 1);
+  assert.equal(getDefaultCalendarPage(crayon12, may2027).id, "calendar-2027-4x6-12m-01-Crayon-01");
+  assert.equal(getDefaultCalendarPage(crayon6, may2027).id, "calendar-2027-4x6-6m-01-Crayon-01");
+  assert.equal(getDefaultCalendarPage(crayon3, may2027).id, "calendar-2027-4x6-3m-01-Crayon-04");
+
+  const aug2027 = new Date(2027, 7, 1);
+  assert.equal(getDefaultCalendarPage(crayon6, aug2027).id, "calendar-2027-4x6-6m-01-Crayon-07");
+  assert.equal(getDefaultCalendarPage(crayon3, aug2027).id, "calendar-2027-4x6-3m-01-Crayon-07");
+  assert.equal(getDefaultCalendarPage(winter3, aug2027).id, "calendar-2027-4x6-3m-09-Winter-01");
+
+  // 카탈로그 이전 날짜: 가장 이른 장 폴백
+  assert.equal(getDefaultCalendarPage(crayon12, new Date(2025, 10, 1)).id, "calendar-2026-4x6-12m-01-Crayon-12");
 });
 
 test("디자인이 없는 개월 수는 고르기 목록에서 빠진다", () => {

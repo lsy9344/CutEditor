@@ -38,12 +38,12 @@ test("사진 카드는 이름과 측정용 속성을 지키고, 끌어도 칸 �
   assert.match(tab, /className="linear-button linear-button--primary"[\s\S]{0,260}\{CUTOUT_COPY\.cut\}/);
 });
 
-test("지울 내 사진 스티커가 있을 때만 [이 스티커 지우기]를 보인다", () => {
+test("지울 내 사진 스티커·일반 스티커가 있을 때만 [이 스티커 지우기]를 보인다", () => {
   const tab = readCutoutTab();
 
   assert.match(tab, /deletableCutoutSticker && renderStickerDeleteButton\(deletableCutoutSticker\)/);
   const source = readFileSync("src/ui/EditorPanel.tsx", "utf8");
-  assert.match(source, /\{renderStickerDeleteButton\(getDeletableSticker\(\{ panelTab: 'sticker', selectedSticker \}\)\)\}/); // 스티커 탭은 그대로
+  assert.match(source, /\{deletableRegularSticker && renderStickerDeleteButton\(deletableRegularSticker\)\}/);
 });
 
 test("[사진 넣기]는 첫 빈 칸에 넣을 사진을 고르게 한다", () => {

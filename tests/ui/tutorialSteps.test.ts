@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 import {
   getNextTutorialStep,
+  getQuickTutorialSteps,
   getTutorialCardScrollDelta,
   getTutorialPlacement,
   getTutorialDemoImage,
@@ -393,4 +394,16 @@ test("사용법 안내는 매장 PC와 매장 기계(Boothy)에서만 저절로 
   assert.match(appSource, /onOpenTutorial=\{isMobileEditor \? handleTutorialOpen : undefined\}/);
   const gallerySource = readFileSync("src/canvas/FrameGallery.tsx", "utf8");
   assert.match(gallerySource, /\{onOpenTutorial && \([\s\S]*?onClick=\{onOpenTutorial\}[\s\S]*?사용법 보기/);
+});
+
+test("매장 PC 자동 노출 튜토리얼은 3단계 핵심 안내로 압축하고, [사용법]을 직접 누르면 전체 안내를 연다", () => {
+  const quickSteps = getQuickTutorialSteps();
+  assert.deepEqual(quickSteps.map((step) => step.target), ["frames", "text", "save"]);
+  assert.deepEqual(quickSteps.map((step) => step.title), ["① 틀·사진 넣기", "② 글씨·보정·스티커", "③ 저장"]);
+  assert.deepEqual(quickSteps.map((step) => isTutorialDemoTarget(step.target)), [true, true, false]);
+
+  const appSource = readFileSync("src/App.tsx", "utf8");
+  assert.match(appSource, /const \[tutorialMode, setTutorialMode\] = useState<TutorialMode>\('quick'\);/);
+  assert.match(appSource, /setTutorialMode\('full'\);\s*setTutorialStep\(0\);/);
+  assert.match(appSource, /const activeTutorialSteps = tutorialMode === 'quick' \? QUICK_TUTORIAL_STEPS : fullTutorialSteps;/);
 });

@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { FRAME_LAYOUTS, type FrameType, type FrameOption } from "../types/frame";
 import { getCategorySelectionOutcome } from "../utils/frameChangeFlow";
 import { isActivationKey } from "../canvas/keyboardShortcuts";
-import { getCalendarMonthRangeLabel, getDefaultMonthsPerPage, getFirstCalendarPage, type CalendarMonthsOption, type CalendarPage } from "../templates/calendarCatalog";
+import { getCalendarMonthRangeLabel, getDefaultCalendarPage, getDefaultMonthsPerPage, orderPopularCalendarDesigns, type CalendarMonthsOption, type CalendarPage } from "../templates/calendarCatalog";
 
 export type SidebarLeftProps = {
   selectedFrame: FrameType | null;
@@ -245,31 +245,31 @@ export const SidebarLeft: React.FC<SidebarLeftProps> = ({
               </p>
 
               <div className="frame-gallery-scroll" style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "8px", flex: 1, minHeight: 0, alignContent: "start" }}>
-                {activeMonthsOption.designs.map((design) => {
-                  const firstPage = getFirstCalendarPage(design);
+                {orderPopularCalendarDesigns(activeMonthsOption.designs).map((design) => {
+                  const defaultPage = getDefaultCalendarPage(design);
                   const isSelectedDesign = selectedCalendarPage?.monthsPerPage === activeMonthsOption.monthsPerPage
                     && selectedCalendarPage.designId === design.id;
                   return (
                     <div
                       key={design.id}
                       className={`frame-gallery-card ${isSelectedDesign ? 'frame-gallery-card--selected' : ''}`}
-                      onClick={() => onCalendarPageSelect?.(firstPage, false)}
+                      onClick={() => onCalendarPageSelect?.(defaultPage, false)}
                       role="button"
                       tabIndex={0}
                       onKeyDown={(event) => {
                         if (!isActivationKey(event.key)) return;
                         event.preventDefault();
-                        onCalendarPageSelect?.(firstPage, true);
+                        onCalendarPageSelect?.(defaultPage, true);
                       }}
                       aria-pressed={isSelectedDesign}
                     >
                       {/* 원본 미리보기 대신 작은 썸네일(320×480 WebP)을 늦게 불러옵니다(첫 방문 전송량). */}
-                      <div className={`frame-gallery-image-container ${loadedImages[firstPage.id] ? 'loaded' : 'loading'}`}>
+                      <div className={`frame-gallery-image-container ${loadedImages[defaultPage.id] ? 'loaded' : 'loading'}`}>
                         <img
-                          src={firstPage.thumbnailPath}
+                          src={defaultPage.thumbnailPath}
                           alt=""
                           loading="lazy"
-                          onLoad={() => handleImageLoad(firstPage.id)}
+                          onLoad={() => handleImageLoad(defaultPage.id)}
                         />
                         {isSelectedDesign && (
                           <div aria-hidden="true" style={SELECTED_BADGE_STYLE}>

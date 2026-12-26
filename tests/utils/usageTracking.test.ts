@@ -124,6 +124,9 @@ test("같은 열쇠의 잇단 편집은 정한 시간에 한 번만 센다", () 
 });
 
 test("스티커는 파일 이름과 묶음만 보내고 사진에서 만든 것은 custom으로 보낸다", () => {
+  assert.deepEqual(getStickerAnalyticsId("/stickers/1s_28ss.svg"), { sticker_id: "1s_28ss", sticker_group: "basic" });
+  assert.deepEqual(getStickerAnalyticsId("/stickers/2s_10ss.png?v=1"), { sticker_id: "2s_10ss", sticker_group: "lettering" });
+  assert.deepEqual(getStickerAnalyticsId("/stickers/3s_9ss.png"), { sticker_id: "3s_9ss", sticker_group: "bubble" });
   assert.deepEqual(getStickerAnalyticsId("/stickers/basic/heart%20red.png?v=2"), { sticker_id: "heart red", sticker_group: "basic" });
   assert.deepEqual(getStickerAnalyticsId("blob:https://editor.dabistudio.app/1234"), { sticker_id: "custom", sticker_group: "custom" });
   assert.deepEqual(getStickerAnalyticsId("data:image/png;base64,AAAA"), { sticker_id: "custom", sticker_group: "custom" });

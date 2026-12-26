@@ -1,0 +1,101 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import type Konva from "konva";
+import { Transformer } from "konva/lib/shapes/Transformer.js";
+import { Rect } from "konva/lib/shapes/Rect.js";
+
+import { cleanupTransformer, guardTransformerAnchors } from "../../src/canvas/transformerSafety.ts";
+import { KONVA_MOUSE_POINTER_ID } from "../../src/canvas/pointerCapture.ts";
+
+// Konva 9.3.22의 Transformer 앵커 mouseenter/mouseout null 크래시(운영 오류 :41:14400) 회귀 시험
+test("가드가 없는 Konva Transformer 앵커는 Stage에서 분리된 뒤 mouseout에서 TypeError를 던지고, guardTransformerAnchors는 이를 막는다", () => {
+  const unguardedTransformer = new Transformer();
+  const unguardedAnchor = unguardedTransformer.findOne("._anchor");
+  assert.ok(unguardedAnchor);
+
+  assert.throws(
+    () => unguardedAnchor.fire("mouseout"),
+    TypeError,
+    "Konva 9.3.22 기본 앵커는 Stage가 null일 때 mouseout에서 TypeError를 던집니다",
+  );
+
+  const guardedTransformer = new Transformer();
+  guardTransformerAnchors(guardedTransformer);
+  // 두 번 호출해도 안전하게 멱등이어야 합니다.
+  guardTransformerAnchors(guardedTransformer);
+
+  const guardedAnchor = guardedTransformer.findOne("._anchor");
+  assert.ok(guardedAnchor);
+
+  assert.doesNotThrow(() => guardedAnchor.fire("mouseout"));
+  assert.doesNotThrow(() => guardedAnchor.fire("mouseenter"));
+  assert.doesNotThrow(() => guardedAnchor.fire("mousedown"));
+  assert.doesNotThrow(() => guardedAnchor.fire("touchstart"));
+});
+
+test("guardTransformerAnchors는 Stage가 살아 있을 때 기존 커서 변경과 초기화를 그대로 유지한다", () => {
+  const cursorStyle = { cursor: "" };
+  const fakeStage = { content: { style: cursorStyle } };
+  const transformer = new Transformer();
+  guardTransformerAnchors(transformer);
+
+  const anchor = transformer.findOne(".bottom-right");
+  assert.ok(anchor);
+  // 앵커가 살아 있는 Stage에 붙어 있는 상태를 모사합니다.
+  anchor.getStage = () => fakeStage as unknown as Konva.Stage;
+
+  anchor.fire("mouseenter");
+  assert.notEqual(cursorStyle.cursor, "", "Stage가 살아 있으면 mouseenter가 커서를 설정해야 합니다");
+  assert.equal((transformer as unknown as { _cursorChange?: boolean })._cursorChange, true);
+
+  anchor.fire("mouseout");
+  assert.equal(cursorStyle.cursor, "", "mouseout이 커서를 빈 값으로 되돌려야 합니다");
+  assert.equal((transformer as unknown as { _cursorChange?: boolean })._cursorChange, false);
+
+  // Stage가 사라진 뒤에도 _cursorChange만 정리하고 크래시하지 않아야 합니다.
+  (transformer as unknown as { _cursorChange?: boolean })._cursorChange = true;
+  anchor.getStage = () => null;
+  assert.doesNotThrow(() => anchor.fire("mouseout"));
+  assert.equal((transformer as unknown as { _cursorChange?: boolean })._cursorChange, false);
+});
+
+test("cleanupTransformer는 커서·포인터 묶임·호버 대상·앵커 리스너·연결 노드를 한꺼번에 정리한다", () => {
+  const cursorStyle = { cursor: "nwse-resize" };
+  const transformer = new Transformer();
+  const targetRect = new Rect({ width: 100, height: 100 });
+  transformer.nodes([targetRect]);
+
+  const anchor = transformer.findOne(".bottom-right") as Konva.Shape;
+  assert.ok(anchor);
+
+  const releasedPointerIds: number[] = [];
+  anchor.hasPointerCapture = (pointerId: number) => pointerId === KONVA_MOUSE_POINTER_ID || pointerId === 7;
+  anchor.releaseCapture = (pointerId: number) => {
+    releasedPointerIds.push(pointerId);
+  };
+
+  const fakeStage = {
+    content: { style: cursorStyle },
+    mousetargetShape: anchor as Konva.Node | null,
+    pointertargetShape: anchor as Konva.Node | null,
+    touchtargetShape: anchor as Konva.Node | null,
+  };
+  transformer.getStage = () => fakeStage as unknown as Konva.Stage;
+  (transformer as unknown as { _cursorChange?: boolean })._cursorChange = true;
+
+  cleanupTransformer(transformer, [7]);
+
+  assert.equal(cursorStyle.cursor, "", "남은 커서를 초기화해야 합니다");
+  assert.equal((transformer as unknown as { _cursorChange?: boolean })._cursorChange, false);
+  assert.equal(fakeStage.mousetargetShape, null, "mousetargetShape에서 앵커를 비워야 합니다");
+  assert.equal(fakeStage.pointertargetShape, null, "pointertargetShape에서 앵커를 비워야 합니다");
+  assert.equal(fakeStage.touchtargetShape, null, "touchtargetShape에서 앵커를 비워야 합니다");
+  assert.deepEqual(releasedPointerIds.sort((a, b) => a - b), [7, KONVA_MOUSE_POINTER_ID]);
+  assert.deepEqual(transformer.nodes(), []);
+
+  // 앵커 리스너가 제거되어 분리된 뒤 mouseout을 직접 호출해도 안전해야 합니다.
+  transformer.getStage = () => null;
+  anchor.getStage = () => null;
+  assert.doesNotThrow(() => anchor.fire("mouseout"));
+  assert.doesNotThrow(() => anchor.fire("mouseenter"));
+});

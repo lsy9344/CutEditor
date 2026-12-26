@@ -39,6 +39,8 @@ import {
 } from "./stickerTint";
 import { getAutoFitZoomChange, getEraseZoomView, getPickZoomView, getZoomToFit, PICK_GUIDE_SIDE_SPACE } from "./zoomSizing";
 import { getFreedPointerIds } from "./pointerCapture";
+import { cleanupTransformer, guardTransformerAnchors } from "./transformerSafety";
+import { useHoldRepeat } from "../hooks/useHoldRepeat";
 import { getReadableMarkColor } from "../utils/colorContrast";
 import { getStickerAssetCandidates } from "../utils/stickerAssetCandidates";
 import { findStickerSrc } from "../ui/stickerCatalog";
@@ -915,17 +917,65 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
   // 캔버스 밖에서 손을 떼면 Konva에 남는 포인터 묶임을 풉니다. 남겨 두면 사라진 손잡이로 이벤트가 가서 오류가 납니다.
   // 떼는 이벤트는 Konva가 먼저 처리한 뒤에, 이동 이벤트는 Konva보다 먼저(capture) 봅니다.
+  const activePointerIdsRef = useRef(new Set<number>());
+  const transformerRefs = useRef(new Map<string, Konva.Transformer>());
+  const transformerRefCallbacks = useRef(new Map<string, (node: Konva.Transformer | null) => void>());
+  const { bindHoldRepeat } = useHoldRepeat();
+
+  const getTransformerRef = useCallback((key: string) => {
+    let callback = transformerRefCallbacks.current.get(key);
+    if (!callback) {
+      callback = (node: Konva.Transformer | null) => {
+        if (node) {
+          guardTransformerAnchors(node);
+          transformerRefs.current.set(key, node);
+          return;
+        }
+        const previous = transformerRefs.current.get(key);
+        if (previous) {
+          cleanupTransformer(previous, activePointerIdsRef.current);
+          transformerRefs.current.delete(key);
+        }
+        transformerRefCallbacks.current.delete(key);
+      };
+      transformerRefCallbacks.current.set(key, callback);
+    }
+    return callback;
+  }, []);
+
   useEffect(() => {
+    const transformers = transformerRefs.current;
+    const pointerIds = activePointerIdsRef.current;
+    return () => {
+      transformers.forEach((transformer) => cleanupTransformer(transformer, pointerIds));
+      transformers.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    const trackDownPointers = (event: PointerEvent | TouchEvent) => {
+      if ("pointerId" in event) {
+        activePointerIdsRef.current.add(event.pointerId);
+      } else {
+        Array.from(event.changedTouches, (touch) => activePointerIdsRef.current.add(touch.identifier));
+      }
+    };
     const releaseFreedCaptures = (event: PointerEvent | MouseEvent | TouchEvent) => {
       const stage = stageRef.current;
-      if (!stage) return;
-      getFreedPointerIds(event).forEach((pointerId) => stage.releaseCapture(pointerId));
+      const freedIds = getFreedPointerIds(event);
+      freedIds.forEach((pointerId) => {
+        activePointerIdsRef.current.delete(pointerId);
+        stage?.releaseCapture(pointerId);
+      });
     };
+    const downEvents = ["pointerdown", "touchstart"] as const;
     const releaseEvents = ["pointerup", "pointercancel", "mouseup", "touchend", "touchcancel"] as const;
     const moveEvents = ["pointermove", "mousemove"] as const;
+    downEvents.forEach((eventType) => window.addEventListener(eventType, trackDownPointers, true));
     releaseEvents.forEach((eventType) => window.addEventListener(eventType, releaseFreedCaptures));
     moveEvents.forEach((eventType) => window.addEventListener(eventType, releaseFreedCaptures, true));
     return () => {
+      downEvents.forEach((eventType) => window.removeEventListener(eventType, trackDownPointers, true));
       releaseEvents.forEach((eventType) => window.removeEventListener(eventType, releaseFreedCaptures));
       moveEvents.forEach((eventType) => window.removeEventListener(eventType, releaseFreedCaptures, true));
     };
@@ -2983,6 +3033,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       {isSelected && !exportMode && photoEdit.toolMode === "none" && (
                         <Transformer
                           id={`transformer-${sticker.id}`}
+                          ref={getTransformerRef(`sticker:${sticker.id}`)}
                           flipEnabled={false}
                           enabledAnchors={['top-left', 'top-right', 'bottom-left', 'bottom-right']}
                           keepRatio={true}
@@ -3077,6 +3128,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         <Transformer
                           id={`transformer-text-${textItem.id}`}
                           padding={12} // 손잡이 절반. 안쪽 끝이 글씨 가장자리에 닿고 글자를 덮지 않습니다.
+                          ref={getTransformerRef(`text:${textItem.id}`)}
                           borderStroke="black"
                           borderStrokeWidth={3}
                           anchorSize={24}
@@ -3480,6 +3532,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
                   {isAdjustDetailOpen && PHOTO_ADJUST_FIELDS.map((field) => {
                     const adjustValue = selectedImage.edits.adjust[field.key];
+                    const isMinDisabled = adjustValue <= field.min;
+                    const isMaxDisabled = adjustValue >= field.max;
                     return (
                       <div key={field.key} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                         <p style={{ fontSize: '14px', width: '64px', margin: 0, color: 'var(--linear-secondary-300)' }}>{field.label}</p>
@@ -3487,8 +3541,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                           type="button"
                           className="linear-button linear-button--secondary"
                           aria-label={`${field.label} 줄이기`}
-                          disabled={adjustValue <= field.min}
-                          onClick={() => photoEdit.onEditsChange(selectedImage.id, stepAdjustField(selectedImage.edits, field.key, -1))}
+                          disabled={isMinDisabled}
+                          {...bindHoldRepeat(
+                            `adjust-${field.key}-down`,
+                            () => photoEdit.onEditsChange(selectedImage.id, stepAdjustField(selectedImage.edits, field.key, -1)),
+                            isMinDisabled,
+                          )}
                           style={{ minWidth: '44px', ...PHOTO_PANEL_BUTTON_STYLE }}
                         >
                           −
@@ -3498,8 +3556,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                           type="button"
                           className="linear-button linear-button--secondary"
                           aria-label={`${field.label} 늘리기`}
-                          disabled={adjustValue >= field.max}
-                          onClick={() => photoEdit.onEditsChange(selectedImage.id, stepAdjustField(selectedImage.edits, field.key, 1))}
+                          disabled={isMaxDisabled}
+                          {...bindHoldRepeat(
+                            `adjust-${field.key}-up`,
+                            () => photoEdit.onEditsChange(selectedImage.id, stepAdjustField(selectedImage.edits, field.key, 1)),
+                            isMaxDisabled,
+                          )}
                           style={{ minWidth: '44px', ...PHOTO_PANEL_BUTTON_STYLE }}
                         >
                           +
@@ -3570,7 +3632,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                             key={moveButton.label}
                             type="button"
                             className="linear-button linear-button--secondary"
-                            onClick={() => moveSelectedImageBy(moveButton.delta)}
+                            {...bindHoldRepeat(`photo-move-${moveButton.label}`, () => moveSelectedImageBy(moveButton.delta))}
                             style={PHOTO_DETAIL_BUTTON_STYLE}
                           >
                             {moveButton.label}
@@ -3581,7 +3643,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         <button
                           type="button"
                           className="linear-button linear-button--secondary"
-                          onClick={() => rotateSelectedImageBy(-KEYBOARD_ROTATE_STEP)}
+                          {...bindHoldRepeat('photo-tilt-left', () => rotateSelectedImageBy(-KEYBOARD_ROTATE_STEP))}
                           style={PHOTO_DETAIL_BUTTON_STYLE}
                         >
                           왼쪽으로 기울이기
@@ -3589,7 +3651,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         <button
                           type="button"
                           className="linear-button linear-button--secondary"
-                          onClick={() => rotateSelectedImageBy(KEYBOARD_ROTATE_STEP)}
+                          {...bindHoldRepeat('photo-tilt-right', () => rotateSelectedImageBy(KEYBOARD_ROTATE_STEP))}
                           style={PHOTO_DETAIL_BUTTON_STYLE}
                         >
                           오른쪽으로 기울이기
@@ -3773,7 +3835,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   type="button"
                   className="linear-button linear-button--secondary"
                   data-focus-return="sticker-edit"
-                  onClick={() => scaleSelectedStickerBy(1 / STICKER_SCALE_FACTOR)}
+                  {...bindHoldRepeat('sticker-scale-down', () => scaleSelectedStickerBy(1 / STICKER_SCALE_FACTOR))}
                   style={{ ...PHOTO_PANEL_BUTTON_STYLE, flex: 1 }}
                 >
                   작게
@@ -3781,7 +3843,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 <button
                   type="button"
                   className="linear-button linear-button--secondary"
-                  onClick={() => scaleSelectedStickerBy(STICKER_SCALE_FACTOR)}
+                  {...bindHoldRepeat('sticker-scale-up', () => scaleSelectedStickerBy(STICKER_SCALE_FACTOR))}
                   style={{ ...PHOTO_PANEL_BUTTON_STYLE, flex: 1 }}
                 >
                   크게
@@ -4028,7 +4090,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         key={moveButton.label}
                         type="button"
                         className="linear-button linear-button--secondary"
-                        onClick={() => moveSelectedStickerBy(moveButton.delta)}
+                        {...bindHoldRepeat(`sticker-move-${moveButton.label}`, () => moveSelectedStickerBy(moveButton.delta))}
                         style={stickerDetailButtonStyle}
                       >
                         {moveButton.label}
@@ -4039,7 +4101,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     <button
                       type="button"
                       className="linear-button linear-button--secondary"
-                      onClick={() => rotateSelectedStickerBy(-STICKER_TILT_STEP)}
+                      {...bindHoldRepeat('sticker-tilt-left', () => rotateSelectedStickerBy(-STICKER_TILT_STEP))}
                       style={stickerDetailButtonStyle}
                     >
                       왼쪽으로 기울이기
@@ -4047,7 +4109,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     <button
                       type="button"
                       className="linear-button linear-button--secondary"
-                      onClick={() => rotateSelectedStickerBy(STICKER_TILT_STEP)}
+                      {...bindHoldRepeat('sticker-tilt-right', () => rotateSelectedStickerBy(STICKER_TILT_STEP))}
                       style={stickerDetailButtonStyle}
                     >
                       오른쪽으로 기울이기

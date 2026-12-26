@@ -37,9 +37,9 @@ test("꺼진 모양은 CSS 한 곳에서 정하고 버튼마다 투명도를 따
   assert.deepEqual(editorPanel.match(inlineDisabledOpacity), ["opacity: isInsertable ? 1 : 0.5"]);
 });
 
-test("꺼진 버튼에 마우스를 올리면 왜 꺼져 있는지 알려 준다", () => {
+test("꺼진 버튼에 마우스를 올리면 왜 꺼져 있는지 알려 주고, [글씨 지우기]는 글씨를 골랐을 때만 보인다", () => {
   assert.match(canvasStage, /title=\{historyControls\.canUndo \? '마지막 변경을 되돌립니다 \(Ctrl\+Z\)' : '아직 되돌릴 것이 없어요'\}/);
-  assert.match(editorPanel, /title=\{selectedText \? undefined : '지울 글씨를 사진에서 먼저 눌러 주세요'\}/);
+  assert.match(editorPanel, /\{selectedText && \(\s*<button[\s\S]*?onClick=\{handleTextDelete\}[\s\S]*?글씨 지우기/);
 });
 
 test("넓은 화면에서는 되돌리기 줄과 글씨 버튼의 글자가 두 줄로 깨지지 않는다", () => {
@@ -49,29 +49,42 @@ test("넓은 화면에서는 되돌리기 줄과 글씨 버튼의 글자가 두 
   assert.equal(canvasStage.split("...historyButtonOneLineStyle").length - 1, 2, "다시 살리기와 비교 버튼에 붙인다");
 
   for (const label of ["글씨 지우기", "글씨 넣기"]) {
-    const labelIndex = editorPanel.indexOf(`>\n                      ${label}\n`);
-    assert.notEqual(labelIndex, -1, `${label} 버튼을 찾지 못했습니다`);
-    const button = editorPanel.slice(editorPanel.lastIndexOf("<button", labelIndex), labelIndex);
+    const labelMatch = editorPanel.match(new RegExp(`>\\n\\s+${label}\\n`));
+    assert.ok(labelMatch && labelMatch.index !== undefined, `${label} 버튼을 찾지 못했습니다`);
+    const button = editorPanel.slice(editorPanel.lastIndexOf("<button", labelMatch.index), labelMatch.index);
     assert.match(button, /padding: '0 4px', whiteSpace: 'nowrap', minWidth: 0/);
   }
   assert.match(editorPanel, /style=\{\{ flex: '1 1 auto', minHeight: '44px', fontSize: '14px', whiteSpace: 'nowrap' \}\}/);
 });
 
-test("글씨 크기는 숫자를 쳐 넣지 않아도 −/+ 버튼으로 바꾼다", () => {
+test("글씨 크기는 숫자를 쳐 넣지 않아도 −/+ 버튼(꾹 눌러 연속 조절 포함)으로 바꾼다", () => {
   const stepperStart = editorPanel.indexOf('aria-label="글씨 크기 줄이기"');
   const stepperEnd = editorPanel.indexOf('aria-label="글씨 크기 늘리기"');
   assert.ok(stepperStart !== -1 && stepperStart < stepperEnd);
 
   const stepper = editorPanel.slice(editorPanel.lastIndexOf("<p ", stepperStart), editorPanel.indexOf("</button>", stepperEnd));
-  assert.match(stepper, /onClick=\{\(\) => handleTextSizeChange\(Math\.max\(TEXT_SIZE_MIN, displayedTextSize - TEXT_SIZE_STEP\)\)\}/);
-  assert.match(stepper, /onClick=\{\(\) => handleTextSizeChange\(Math\.min\(TEXT_SIZE_MAX, displayedTextSize \+ TEXT_SIZE_STEP\)\)\}/);
+  assert.match(stepper, /handleTextSizeChange\(Math\.max\(TEXT_SIZE_MIN, displayedTextSize - TEXT_SIZE_STEP\)\)/);
+  assert.match(stepper, /handleTextSizeChange\(Math\.min\(TEXT_SIZE_MAX, displayedTextSize \+ TEXT_SIZE_STEP\)\)/);
   assert.match(stepper, /disabled=\{displayedTextSize <= TEXT_SIZE_MIN\}/);
   assert.match(stepper, /disabled=\{displayedTextSize >= TEXT_SIZE_MAX\}/);
   assert.match(stepper, /className="linear-input linear-input--number"\s+aria-label="글씨 크기"/);
   // label로 감싸면 '글씨 크기' 글자를 눌렀을 때 첫 버튼(−)이 눌린다
   assert.doesNotMatch(stepper, /<label/);
-  // 여러 번 눌러 쓰는 버튼이라 연타(rage_click)로 세지 않는다
-  assert.equal(editorPanel.split("data-analytics-repeat").length - 1, 2);
+  // 미세조절 버튼은 bindHoldRepeat를 통해 data-analytics-repeat와 꾹 누르기 연속 조절을 함께 제공한다
+  assert.match(read("src/hooks/useHoldRepeat.ts"), /"data-analytics-repeat": true/);
+  assert.ok(editorPanel.includes("bindHoldRepeat(\n                        'text-size-down'"));
+  assert.ok(editorPanel.includes("bindHoldRepeat(\n                        'text-size-up'"));
+  assert.ok(editorPanel.includes("bindHoldRepeat(`text-move-${moveButton.label}`"));
+  assert.ok(canvasStage.includes("bindHoldRepeat(\n                            `adjust-${field.key}-down`"));
+  assert.ok(canvasStage.includes("bindHoldRepeat('sticker-scale-down'"));
+});
+
+test("글씨 색은 원클릭 스와치 6종과 직접 색 고르기를 함께 제공한다", () => {
+  for (const label of ["검정", "흰색", "진회색", "따뜻한 브라운", "레드", "핑크"]) {
+    assert.ok(editorPanel.includes(`label: '${label}'`), `글씨 색 스와치 '${label}'가 있어야 한다`);
+  }
+  assert.match(editorPanel, /role="group" aria-label="글씨 색"/);
+  assert.match(editorPanel, /aria-label="직접 글씨 색 고르기"/);
 });
 
 test("글씨를 고르면 손잡이가 글자를 덮지 않는다", () => {
