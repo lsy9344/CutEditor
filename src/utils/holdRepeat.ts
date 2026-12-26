@@ -16,11 +16,15 @@ export type HoldRepeatScheduler = {
   clearIntervalFn?: (id: IntervalId) => void;
 };
 
+export type HoldRepeatStopOptions = {
+  suppressNextClick?: boolean;
+};
+
 export type HoldRepeatController = {
-  start: (action: () => void) => void;
+  start: (action: () => void, key?: string) => void;
   updateAction: (action: () => void) => void;
-  stop: () => void;
-  consumeClick: (action: () => void) => void;
+  stop: (options?: HoldRepeatStopOptions) => void;
+  consumeClick: (action: () => void, key?: string) => void;
   isHolding: () => boolean;
 };
 
@@ -34,9 +38,20 @@ export const createHoldRepeatController = ({
 }: HoldRepeatScheduler = {}): HoldRepeatController => {
   let delayTimer: TimerId | null = null;
   let repeatTimer: IntervalId | null = null;
+  let suppressClearTimer: TimerId | null = null;
   let currentAction: (() => void) | null = null;
+  let activeKey: string | null = null;
+  let suppressedKey: string | null = null;
   let didRepeat = false;
   let holding = false;
+
+  const clearSuppressState = () => {
+    if (suppressClearTimer !== null) {
+      clearTimeoutFn(suppressClearTimer);
+      suppressClearTimer = null;
+    }
+    suppressedKey = null;
+  };
 
   const clearTimers = () => {
     if (delayTimer !== null) {
@@ -51,9 +66,11 @@ export const createHoldRepeatController = ({
   };
 
   return {
-    start(action: () => void) {
+    start(action: () => void, key = "") {
       clearTimers();
+      clearSuppressState();
       currentAction = action;
+      activeKey = key;
       didRepeat = false;
       holding = true;
       delayTimer = setTimeoutFn(() => {
@@ -70,15 +87,27 @@ export const createHoldRepeatController = ({
     updateAction(action: () => void) {
       currentAction = action;
     },
-    stop() {
+    stop({ suppressNextClick = false }: HoldRepeatStopOptions = {}) {
       clearTimers();
-    },
-    consumeClick(action: () => void) {
-      clearTimers();
-      if (didRepeat) {
-        didRepeat = false;
-        return;
+      clearSuppressState();
+      if (suppressNextClick && didRepeat && activeKey !== null) {
+        suppressedKey = activeKey;
+        // pointerup 직후 같은 이벤트 턴에 click이 오지 않으면(버튼 비활성화·포인터 이탈 등) 다음 클릭/키보드 입력을 먹지 않게 해제합니다.
+        suppressClearTimer = setTimeoutFn(() => {
+          suppressClearTimer = null;
+          suppressedKey = null;
+        }, 0);
       }
+      didRepeat = false;
+      activeKey = null;
+    },
+    consumeClick(action: () => void, key = "") {
+      clearTimers();
+      const shouldSkip = suppressedKey !== null && suppressedKey === key;
+      clearSuppressState();
+      didRepeat = false;
+      activeKey = null;
+      if (shouldSkip) return;
       action();
     },
     isHolding() {

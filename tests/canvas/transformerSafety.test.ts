@@ -99,3 +99,42 @@ test("cleanupTransformer는 커서·포인터 묶임·호버 대상·앵커 리�
   assert.doesNotThrow(() => anchor.fire("mouseout"));
   assert.doesNotThrow(() => anchor.fire("mouseenter"));
 });
+
+test("guardTransformerAnchors는 Stage의 pointerPosition이 null인 mousedown/touchstart에서도 크래시하지 않는다", () => {
+  const transformer = new Transformer();
+  guardTransformerAnchors(transformer);
+  const anchor = transformer.findOne(".bottom-right");
+  assert.ok(anchor);
+  anchor.getStage = () => ({ content: { style: { cursor: "" } }, getPointerPosition: () => null }) as unknown as Konva.Stage;
+
+  assert.doesNotThrow(() => anchor.fire("mousedown"));
+  assert.doesNotThrow(() => anchor.fire("touchstart"));
+});
+
+test("cleanupTransformer는 transformer.getStage()가 이미 null이어도 fallbackStage와 back 도형까지 정리한다", () => {
+  const cursorStyle = { cursor: "nwse-resize" };
+  const transformer = new Transformer();
+  const backShape = transformer.findOne(".back") as Konva.Shape;
+  assert.ok(backShape);
+
+  const releasedPointerIds: number[] = [];
+  backShape.hasPointerCapture = (pointerId: number) => pointerId === 11;
+  backShape.releaseCapture = (pointerId: number) => {
+    releasedPointerIds.push(pointerId);
+  };
+
+  const fallbackStage = {
+    content: { style: cursorStyle },
+    mousetargetShape: backShape as Konva.Node | null,
+    pointertargetShape: null as Konva.Node | null,
+    touchtargetShape: null as Konva.Node | null,
+  };
+  transformer.getStage = () => null;
+  (transformer as unknown as { _cursorChange?: boolean })._cursorChange = true;
+
+  cleanupTransformer(transformer, [11], fallbackStage as unknown as Konva.Stage);
+
+  assert.equal(cursorStyle.cursor, "");
+  assert.equal(fallbackStage.mousetargetShape, null);
+  assert.deepEqual(releasedPointerIds, [11]);
+});

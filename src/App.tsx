@@ -2163,16 +2163,22 @@ function App() {
   // 고른 일반 스티커를 삭제 없이 다른 스티커로 바로 바꿉니다(중심·긴 변 크기·회전·뒤집기·틴트 유지, 되돌리기 한 단계).
   const handleStickerReplace = async (stickerId: string, nextSrc: string) => {
     setMobilePanel(null);
+    if (isCutoutLocked()) return;
+    const initialTarget = currentDocumentRef.current.stickers.find((sticker) => sticker.id === stickerId && !sticker.cutout);
+    if (!initialTarget || initialTarget.src === nextSrc) return;
+    setCanvasMode('editor');
     const requestId = ++stickerReplaceRequestRef.current;
     const dimensions = await loadStickerDimensions(nextSrc, {
       fallbackWidth: DEFAULT_STICKER_WIDTH,
       fallbackHeight: DEFAULT_STICKER_HEIGHT,
     });
-    if (requestId !== stickerReplaceRequestRef.current) return;
+    if (requestId !== stickerReplaceRequestRef.current || isCutoutLocked()) return;
+    const latestTarget = currentDocumentRef.current.stickers.find((sticker) => sticker.id === stickerId && !sticker.cutout);
+    if (!latestTarget || latestTarget.src === nextSrc) return;
     trackUsage('sticker_replace', getStickerAnalyticsId(nextSrc));
     flushHistory();
     setStickers((previous) => previous.map((sticker) => {
-      if (sticker.id !== stickerId || sticker.cutout) return sticker;
+      if (sticker.id !== stickerId || sticker.cutout || sticker.src === nextSrc) return sticker;
       return {
         ...sticker,
         src: nextSrc,
@@ -2555,13 +2561,16 @@ function App() {
     warn: (message, error) => console.warn(message, error),
   });
 
+  const SAVE_LONG_PRESS_MOVE_TOLERANCE_PX = 12;
   const hasSaveLongPressRef = useRef(false);
   const saveLongPressTimerRef = useRef<number | null>(null);
+  const saveLongPressTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const clearSaveLongPressTimer = useCallback(() => {
     if (saveLongPressTimerRef.current !== null) {
       window.clearTimeout(saveLongPressTimerRef.current);
       saveLongPressTimerRef.current = null;
     }
+    saveLongPressTouchStartRef.current = null;
   }, []);
   const recordSaveLongPress = useCallback(() => {
     clearSaveLongPressTimer();
@@ -3642,12 +3651,26 @@ function App() {
                   alt="저장할 사진 미리보기"
                   draggable={false}
                   onContextMenu={recordSaveLongPress}
-                  onTouchStart={() => {
+                  onTouchStart={(event) => {
                     clearSaveLongPressTimer();
+                    if (event.touches.length !== 1) return;
+                    const touch = event.touches[0];
+                    saveLongPressTouchStartRef.current = { x: touch.clientX, y: touch.clientY };
                     saveLongPressTimerRef.current = window.setTimeout(recordSaveLongPress, 500);
                   }}
                   onTouchEnd={clearSaveLongPressTimer}
-                  onTouchMove={clearSaveLongPressTimer}
+                  onTouchMove={(event) => {
+                    if (event.touches.length !== 1) {
+                      clearSaveLongPressTimer();
+                      return;
+                    }
+                    const start = saveLongPressTouchStartRef.current;
+                    if (!start) return;
+                    const touch = event.touches[0];
+                    if (Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > SAVE_LONG_PRESS_MOVE_TOLERANCE_PX) {
+                      clearSaveLongPressTimer();
+                    }
+                  }}
                   onTouchCancel={clearSaveLongPressTimer}
                   style={{ width: '100%', height: 'auto', maxHeight: isStickerExportPreview ? '40dvh' : '48dvh', objectFit: 'contain', display: 'block', borderRadius: 8, marginBottom: 12 }}
                 />

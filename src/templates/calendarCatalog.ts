@@ -131,12 +131,15 @@ export const getDefaultCalendarPage = (design: CalendarDesign, now: Date = new D
   const targetValue = toYearMonthNumber(targetYear, targetMonth);
 
   const sortedPages = [...design.pages].sort(compareCalendarPages);
+  const lastPage = sortedPages[sortedPages.length - 1];
+  const latestYearFirstPage = lastPage ? sortedPages.find((page) => page.year === lastPage.year) ?? lastPage : undefined;
   return (
     sortedPages.find((page) => page.year === targetYear && page.startMonth === targetMonth)
     ?? sortedPages.find((page) => page.year === targetYear && doesPageCoverYearMonth(page, targetYear, targetMonth))
     ?? sortedPages.find((page) => doesPageCoverYearMonth(page, targetYear, targetMonth))
     ?? sortedPages.find((page) => page.year === targetYear)
     ?? sortedPages.find((page) => toYearMonthNumber(page.year, page.startMonth) >= targetValue)
+    ?? latestYearFirstPage
     ?? getFirstCalendarPage(design)
   );
 };

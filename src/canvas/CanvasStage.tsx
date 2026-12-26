@@ -368,7 +368,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const isFrameLoadCurrent = frameLoad !== null && frameLoad.layoutId === selectedLayout?.id;
   const frameImage = isFrameLoadCurrent ? frameLoad.image : null;
   const [loadedImages, setLoadedImages] = useState<Map<string, LoadedPhotoImage<HTMLImageElement>>>(new Map());
-  const [loadedStickerImages, setLoadedStickerImages] = useState<Map<string, HTMLImageElement | null>>(new Map());
+  const [loadedStickerImages, setLoadedStickerImages] = useState<Map<string, { src: string; image: HTMLImageElement | null }>>(new Map());
   const [failedStickerSources, setFailedStickerSources] = useState<Map<string, string>>(new Map()); // 스티커 id → 모든 후보를 읽지 못한 src
   const pendingImageLoadsRef = useRef<Map<string, { url: string; image: HTMLImageElement }>>(new Map());
   const userImageUrlsRef = useRef<Map<string, string>>(new Map());
@@ -933,7 +933,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         }
         const previous = transformerRefs.current.get(key);
         if (previous) {
-          cleanupTransformer(previous, activePointerIdsRef.current);
+          cleanupTransformer(previous, activePointerIdsRef.current, stageRef.current);
           transformerRefs.current.delete(key);
         }
         transformerRefCallbacks.current.delete(key);
@@ -947,7 +947,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     const transformers = transformerRefs.current;
     const pointerIds = activePointerIdsRef.current;
     return () => {
-      transformers.forEach((transformer) => cleanupTransformer(transformer, pointerIds));
+      const stage = stageRef.current;
+      transformers.forEach((transformer) => cleanupTransformer(transformer, pointerIds, stage));
       transformers.clear();
     };
   }, []);
@@ -1322,10 +1323,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     });
 
     setLoadedStickerImages((prev) => {
-      const next = new Map<string, HTMLImageElement | null>();
-      prev.forEach((image, stickerId) => {
+      const next = new Map<string, { src: string; image: HTMLImageElement | null }>();
+      prev.forEach((entry, stickerId) => {
         if (activeStickerIds.has(stickerId)) {
-          next.set(stickerId, image);
+          next.set(stickerId, entry);
         }
       });
       return next;
@@ -1361,7 +1362,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         const candidateSrc = candidates[candidateIndex];
         if (!candidateSrc) {
           if (stickerLoadSourcesRef.current.get(sticker.id) !== sticker.src) return;
-          setLoadedStickerImages((prev) => new Map(prev).set(sticker.id, null));
+          setLoadedStickerImages((prev) => new Map(prev).set(sticker.id, { src: sticker.src, image: null }));
           setFailedStickerSources((prev) => new Map(prev).set(sticker.id, sticker.src));
           return;
         }
@@ -1370,7 +1371,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         image.crossOrigin = "anonymous";
         image.onload = () => {
           if (stickerLoadSourcesRef.current.get(sticker.id) !== sticker.src) return;
-          setLoadedStickerImages((prev) => new Map(prev).set(sticker.id, image));
+          setLoadedStickerImages((prev) => new Map(prev).set(sticker.id, { src: sticker.src, image }));
         };
         image.onerror = () => {
           candidateIndex += 1;
@@ -1388,7 +1389,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     .map((sticker) => ({
       id: sticker.id,
       src: sticker.src,
-      loadedSrc: loadedStickerImages.get(sticker.id)?.src ?? null,
+      loadedSrc: loadedStickerImages.get(sticker.id)?.image?.src ?? null,
       failedSrc: failedStickerSources.get(sticker.id) ?? null,
     })));
   const cutoutImagesStateKey = cutoutImagesState.kind === "failed"
@@ -1411,10 +1412,13 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     isFrameColorApplied: isFrameColorApplied(processedFrame, frameImage, frameColor),
     stickers: stickers
       .filter((sticker) => !sticker.cutout)
-      .map((sticker) => ({
-        isLoaded: Boolean(loadedStickerImages.get(sticker.id)),
-        isFailed: failedStickerSources.get(sticker.id) === sticker.src,
-      })),
+      .map((sticker) => {
+        const loadedEntry = loadedStickerImages.get(sticker.id);
+        return {
+          isLoaded: Boolean(loadedEntry?.image && loadedEntry.src === sticker.src),
+          isFailed: failedStickerSources.get(sticker.id) === sticker.src,
+        };
+      }),
   });
   const decorImagesStateKey = decorImagesState.kind === "ready"
     ? `ready:${decorImagesState.failedStickerCount}`
@@ -2913,7 +2917,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               <Layer listening={photoEdit.toolMode === "none" || photoEdit.toolMode === "erase-cutout"} opacity={isCutoutPickMode ? 0.3 : 1}>
                 {stickers.map((sticker) => {
                   const isSelected = selection === sticker.id;
-                  const stickerImage = loadedStickerImages.get(sticker.id) ?? null;
+                  const loadedStickerEntry = loadedStickerImages.get(sticker.id);
+                  const stickerImage = loadedStickerEntry && (sticker.cutout || loadedStickerEntry.src === sticker.src)
+                    ? loadedStickerEntry.image
+                    : null;
                   const effectiveScaleX = sticker.scaleX * (sticker.flipX ? -1 : 1);
                   const effectiveScaleY = sticker.scaleY * (sticker.flipY ? -1 : 1);
 

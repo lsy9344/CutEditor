@@ -59,7 +59,7 @@ export const guardTransformerAnchors = (transformer: Konva.Transformer): void =>
     }
 
     for (const eventType of STAGE_REQUIRED_EVENTS) {
-      wrapAnchorListeners(anchor, eventType, () => Boolean(anchor.getStage()));
+      wrapAnchorListeners(anchor, eventType, () => Boolean(anchor.getStage()?.getPointerPosition?.()));
     }
   }
 };
@@ -80,9 +80,10 @@ const clearStageTargetIfMatched = (stage: InternalStage, nodes: Set<Konva.Node>)
 export const cleanupTransformer = (
   transformer: Konva.Transformer,
   activePointerIds: Iterable<number> = [],
+  fallbackStage: Konva.Stage | null = null,
 ): void => {
   const internalTransformer = transformer as InternalTransformer;
-  const stage = transformer.getStage() as InternalStage | null;
+  const stage = (transformer.getStage() ?? fallbackStage) as InternalStage | null;
 
   if (stage?.content && internalTransformer._cursorChange) {
     stage.content.style.cursor = "";
@@ -96,7 +97,8 @@ export const cleanupTransformer = (
   }
 
   const anchors = transformer.find("._anchor");
-  const ownedNodes = new Set<Konva.Node>([transformer, ...anchors]);
+  const children = typeof transformer.getChildren === "function" ? transformer.getChildren() : [];
+  const ownedNodes = new Set<Konva.Node>([transformer, ...anchors, ...children]);
   const pointerIdsToCheck = new Set<number>([KONVA_MOUSE_POINTER_ID, ...activePointerIds]);
 
   if (stage) {

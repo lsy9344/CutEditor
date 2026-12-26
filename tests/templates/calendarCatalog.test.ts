@@ -157,8 +157,10 @@ test("오늘 날짜가 12월 25일 이후이거나 새해면 2027년 1월 달력
   assert.equal(getDefaultCalendarPage(crayon3, aug2027).id, "calendar-2027-4x6-3m-01-Crayon-07");
   assert.equal(getDefaultCalendarPage(winter3, aug2027).id, "calendar-2027-4x6-3m-09-Winter-01");
 
-  // 카탈로그 이전 날짜: 가장 이른 장 폴백
+  // 카탈로그 이전 날짜: 가장 이른 장 폴백, 카탈로그 이후 날짜(예: 2027년 12월 25일 이후): 최신 연도 첫 장 폴백
   assert.equal(getDefaultCalendarPage(crayon12, new Date(2025, 10, 1)).id, "calendar-2026-4x6-12m-01-Crayon-12");
+  assert.equal(getDefaultCalendarPage(crayon12, new Date(2027, 11, 27)).id, "calendar-2027-4x6-12m-01-Crayon-01");
+  assert.equal(getDefaultCalendarPage(crayon3, new Date(2028, 0, 10)).id, "calendar-2027-4x6-3m-01-Crayon-01");
 });
 
 test("디자인이 없는 개월 수는 고르기 목록에서 빠진다", () => {
