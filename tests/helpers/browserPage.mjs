@@ -104,9 +104,9 @@ export const launchBrowser = async (browserPath) => {
       await mouse("mousePressed", x, y, true);
       await mouse("mouseReleased", x, y);
     };
-    // 진짜 키 입력. 글자는 그대로 쳐 넣고, Tab·Enter·Escape는 이름으로 받습니다.
+    // 진짜 키 입력. 글자는 그대로 쳐 넣고, Tab·Enter·Escape·Delete는 이름으로 받습니다.
     const key = async (name, { ctrl = false, shift = false } = {}) => {
-      const [code, keyCode, text] = { Tab: ["Tab", 9, ""], Enter: ["Enter", 13, "\r"], Escape: ["Escape", 27, ""] }[name]
+      const [code, keyCode, text] = { Tab: ["Tab", 9, ""], Enter: ["Enter", 13, "\r"], Escape: ["Escape", 27, ""], Delete: ["Delete", 46, ""] }[name]
         ?? [/[a-z]/i.test(name) ? `Key${name.toUpperCase()}` : "", name.toUpperCase().charCodeAt(0), name];
       const event = { key: name, code, windowsVirtualKeyCode: keyCode, modifiers: (ctrl ? 2 : 0) + (shift ? 8 : 0) };
       await call("Input.dispatchKeyEvent", { ...event, type: text && !ctrl ? "keyDown" : "rawKeyDown", ...(text && !ctrl ? { text } : {}) });

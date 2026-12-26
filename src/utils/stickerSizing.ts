@@ -329,3 +329,25 @@ export function getRotateHandleOffset({ sticker, layout, displayScale }: {
   const edge = (sticker.height * sticker.scaleY * displayScale) / 2 + HANDLE_GAP;
   return clamp(room - edge, -HANDLE_REACH, ROTATE_HANDLE_OFFSET);
 }
+
+// 고른 스티커를 다른 스티커로 바로 바꿀 때, 중심 위치와 화면상 긴 변 크기를 그대로 지킵니다.
+export function getReplacedStickerPlacement(
+  previous: PlacedSticker,
+  nextDimensions: StickerDimensions,
+): Pick<PlacedSticker, "x" | "y" | "width" | "height" | "scaleX" | "scaleY"> {
+  const center = getStickerCenter(previous);
+  const previousLongestEdge = Math.max(previous.width * Math.abs(previous.scaleX), previous.height * Math.abs(previous.scaleY));
+  const nextLongestEdge = Math.max(nextDimensions.width, nextDimensions.height);
+  const nextScale = nextLongestEdge > 0 && previousLongestEdge > 0 ? previousLongestEdge / nextLongestEdge : 1;
+  const radians = (previous.rotation * Math.PI) / 180;
+  const halfWidth = (nextDimensions.width * nextScale) / 2;
+  const halfHeight = (nextDimensions.height * nextScale) / 2;
+  return {
+    width: nextDimensions.width,
+    height: nextDimensions.height,
+    scaleX: nextScale,
+    scaleY: nextScale,
+    x: center.x - (halfWidth * Math.cos(radians) - halfHeight * Math.sin(radians)),
+    y: center.y - (halfWidth * Math.sin(radians) + halfHeight * Math.cos(radians)),
+  };
+}

@@ -1,4 +1,4 @@
-/* global document, window, HTMLAnchorElement -- 아래 화면 함수들은 브라우저 안에서 돕니다 */
+/* global document, window, HTMLAnchorElement, MouseEvent, getComputedStyle -- 아래 화면 함수들은 브라우저 안에서 돕니다 */
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -102,3 +102,41 @@ test("iPhone Safari: 지금처럼 공유 화면([이미지 저장])을 연다", 
   assert.equal(guideBefore, TAP_SAVE_GUIDE);
   assert.deepEqual(saveCalls, ["share"]);
 });
+
+for (const viewport of [
+  { name: "Android Chrome 좁은 높이(390×664)", width: 390, height: 664 },
+  { name: "작은 휴대폰(360×640)", width: 360, height: 640 },
+  { name: "휴대폰 가로(844×390)", width: 844, height: 390 },
+]) {
+  test(`${viewport.name}: 저장 화면을 열자마자 스크롤 없이 [사진에 저장] 버튼이 화면 안에 보이고 미리보기는 높이가 제한된다`, { skip }, async () => {
+    const { port } = server.httpServer.address();
+    const page = await browser.openPage({ url: `http://127.0.0.1:${port}/`, width: viewport.width, height: viewport.height, isTouch: true, userAgent: ANDROID_CHROME });
+    for (const name of ["4컷", "4컷 세로 1", "저장", "빈 칸 그대로 저장하기"]) await page.waitFor(`[${name}]`, clickButton, name);
+    await page.waitFor("저장 화면의 안내", openSaveGuide);
+
+    const layout = await page.waitFor("미리보기 이미지와 저장 버튼", () => {
+      const overlay = document.querySelector('[aria-labelledby="export-overlay-title"]');
+      const previewImg = overlay?.querySelector('img[alt="저장할 사진 미리보기"]');
+      const saveButton = [...(overlay?.querySelectorAll("button") ?? [])].find((item) => item.textContent.trim() === "사진에 저장");
+      if (!previewImg || !saveButton || !previewImg.complete) return null;
+      const imgRect = previewImg.getBoundingClientRect();
+      const buttonRect = saveButton.getBoundingClientRect();
+      const imgStyle = getComputedStyle(previewImg);
+      const contextEvent = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+      previewImg.dispatchEvent(contextEvent);
+      return {
+        innerHeight: window.innerHeight,
+        imgHeight: imgRect.height,
+        imgObjectFit: imgStyle.objectFit,
+        buttonTop: buttonRect.top,
+        buttonBottom: buttonRect.bottom,
+        contextMenuPrevented: contextEvent.defaultPrevented,
+      };
+    });
+
+    assert.equal(layout.imgObjectFit, "contain");
+    assert.ok(layout.imgHeight <= layout.innerHeight * 0.49, `미리보기 높이(${layout.imgHeight})가 48dvh를 넘습니다(창 ${layout.innerHeight})`);
+    assert.ok(layout.buttonTop >= 0 && layout.buttonBottom <= layout.innerHeight, `[사진에 저장]이 스크롤 아래로 밀렸습니다: top=${layout.buttonTop}, bottom=${layout.buttonBottom}, viewport=${layout.innerHeight}`);
+    assert.equal(layout.contextMenuPrevented, false, "길게 눌러 저장 메뉴를 막지 않아야 합니다");
+  });
+}

@@ -41,9 +41,9 @@ export function buildStickerSlots(prefix: string, slotCount: number): StickerSlo
   });
 }
 
-// 손님이 많이 붙인 스티커 번호(2026-12-18~24 사용 기록). 종류마다 맨 앞에 보여 굴리지 않고 고르게 합니다.
+// 손님이 많이 붙인 스티커 번호(2026-12-24~26 사용 기록). 종류마다 맨 앞에 보여 굴리지 않고 고르게 합니다.
 const POPULAR_STICKER_NUMBERS: Record<string, number[]> = {
-  "1s": [36, 28, 37, 41, 27, 38],
+  "1s": [28, 37, 36, 1, 41, 6],
   "2s": [10, 19, 12],
   "3s": [9],
 };

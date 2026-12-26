@@ -644,3 +644,125 @@ test("휴대폰: 저장 화면을 열었다 닫기만 하면 저장한 것으로
   await pressButton(page, UNDO);
   await assertLeaveWarning(page, false, "앞서 저장한 모습으로 되돌림");
 });
+
+test("매장 PC: 처음 자동 튜토리얼은 3단계(1 / 3)로 뜨고, 왼쪽 [사용법]을 누르면 전체 9단계(1 / 9)가 열린다", { skip }, async () => {
+  const { port } = server.httpServer.address();
+  const page = await browser.openPage({ url: `http://127.0.0.1:${port}/`, width: 1920, height: 1080, isTouch: false });
+
+  await page.waitFor("자동 3단계 튜토리얼", () => document.body.textContent.includes("1 / 3") && document.body.textContent.includes("① 틀·사진 넣기"));
+  await pressButton(page, "다음 →");
+  await page.waitFor("2 / 3", () => document.body.textContent.includes("2 / 3") && document.body.textContent.includes("② 글씨·보정·스티커"));
+  await pressButton(page, "다음 →");
+  await page.waitFor("3 / 3", () => document.body.textContent.includes("3 / 3") && document.body.textContent.includes("③ 저장"));
+  await pressButton(page, "시작하기");
+  await page.waitFor("튜토리얼 닫힘", () => !document.body.textContent.includes("3 / 3"));
+
+  await page.waitFor("[사용법] 열기", clickButton, "사용법");
+  await page.waitFor("전체 9단계 튜토리얼", () => document.body.textContent.includes("1 / 9") && document.body.textContent.includes("① 프레임 고르기"));
+});
+
+test("글씨 패널: [글씨 지우기]는 글씨를 골랐을 때만 보이고, 색 스와치와 꾹 누르기 연속 조절이 동작한다", { skip }, async () => {
+  const page = await openEditor(SCREENS[0]);
+  await pressButton(page, "글씨");
+
+  const hasDeleteBefore = await page.evaluate(() => [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "글씨 지우기"));
+  assert.equal(hasDeleteBefore, false, "글씨를 고르기 전에는 [글씨 지우기]가 보이지 않아야 합니다");
+
+  await pressButton(page, "평생 함께 해♥");
+  await pressButton(page, "글씨 넣기");
+  await page.waitFor("[글씨 지우기] 나타남", () => [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "글씨 지우기"));
+
+  // 원클릭 색 스와치(레드)로 즉시 색 변경
+  await pressButton(page, "레드");
+  const fillAfterSwatch = await page.waitFor("글씨 색 반영", () => {
+    const textNode = window.Konva.stages.at(-1)?.find("Text").find((node) => node.text().includes("평생 함께"));
+    const colorInput = document.querySelector('input[aria-label="직접 글씨 색 고르기"]');
+    return textNode?.fill()?.toLowerCase() === "#dc2626" && colorInput?.value?.toLowerCase() === "#dc2626"
+      ? textNode.fill().toLowerCase()
+      : null;
+  });
+  assert.equal(fillAfterSwatch, "#dc2626");
+
+  // 꾹 누르기(550ms)로 글씨 크기가 여러 단계 연속 커지고, 손을 뗄 때 중복 증가하지 않음
+  const sizeBefore = await page.evaluate(() => Number(document.querySelector('input[aria-label="글씨 크기"]').value));
+  const plusCenter = await page.evaluate(() => {
+    const rect = document.querySelector('button[aria-label="글씨 크기 늘리기"]').getBoundingClientRect();
+    return [rect.left + rect.width / 2, rect.top + rect.height / 2];
+  });
+  await page.mouse("mouseMoved", plusCenter[0], plusCenter[1]);
+  await page.mouse("mousePressed", plusCenter[0], plusCenter[1], true);
+  await new Promise((resolve) => { setTimeout(resolve, 560); });
+  await page.mouse("mouseReleased", plusCenter[0], plusCenter[1]);
+  const sizeAfterHold = await page.evaluate(() => Number(document.querySelector('input[aria-label="글씨 크기"]').value));
+  assert.ok(sizeAfterHold >= sizeBefore + 8, `꾹 누르기로 여러 단계 커져야 합니다: before=${sizeBefore}, after=${sizeAfterHold}`);
+
+  // 글씨를 지우면 [글씨 지우기] 버튼이 다시 사라진다
+  await pressButton(page, "글씨 지우기");
+  await page.waitFor("[글씨 지우기] 사라짐", () => ![...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "글씨 지우기"));
+});
+
+test("스티커 패널: [고른 스티커 바꾸기]로 삭제 없이 바로 교체하고 [되돌리기]로 원래 스티커로 돌아간다", { skip }, async () => {
+  const page = await openEditor(SCREENS[0]);
+  await pressButton(page, "스티커");
+
+  // 첫 스티커 붙이기
+  const firstSrc = await page.waitFor("첫 스티커 붙이기", () => {
+    const buttons = [...document.querySelectorAll('img[alt^="기본 스티커 스티커"]')].map((img) => ({ img, button: img.closest("button") })).filter(({ button }) => button && !button.disabled);
+    if (buttons.length < 2) return null;
+    buttons[0].button.click();
+    return buttons[0].img.getAttribute("src");
+  });
+  await page.waitFor("[고른 스티커 바꾸기] 나타남", () => [...document.querySelectorAll("button")].some((b) => b.textContent.trim().includes("고른 스티커 바꾸기")));
+
+  // 교체 모드 켜고 다른 스티커 누르기
+  await pressButton(page, "고른 스티커 바꾸기");
+  const secondSrc = await page.waitFor("둘째 스티커로 교체", (previousSrc) => {
+    const next = [...document.querySelectorAll('img[alt^="기본 스티커 스티커"]')]
+      .map((img) => ({ img, button: img.closest("button") }))
+      .find(({ img, button }) => button && !button.disabled && img.getAttribute("src") !== previousSrc);
+    if (!next) return null;
+    next.button.click();
+    return next.img.getAttribute("src");
+  }, firstSrc);
+  assert.notEqual(secondSrc, firstSrc);
+
+  // 스티커는 1개 그대로 유지되고 그림만 둘째 스티커로 바뀜
+  await page.waitFor("스티커 1개 교체 확인", (expectedSrc) => {
+    const stage = window.Konva.stages.at(-1);
+    const images = stage?.find("Image").filter((node) => node.image()?.src?.includes(expectedSrc)) ?? [];
+    const stickerTransformers = stage?.find("Transformer") ?? [];
+    return images.length === 1 && stickerTransformers.length === 1;
+  }, secondSrc);
+
+  // 되돌리기 한 번으로 첫 스티커 복원
+  await pressButton(page, UNDO);
+  await page.waitFor("첫 스티커 복원 확인", (expectedSrc) => {
+    const stage = window.Konva.stages.at(-1);
+    return (stage?.find("Image").filter((node) => node.image()?.src?.includes(expectedSrc)) ?? []).length === 1;
+  }, firstSrc);
+});
+
+test("달력 패널: 인기 디자인 TOP 4가 맨 앞에 오고 2027년 1월 달력이 기본으로 열린다", { skip }, async () => {
+  const { port } = server.httpServer.address();
+  const page = await browser.openPage({ url: `http://127.0.0.1:${port}/`, width: 1920, height: 1080, isTouch: false });
+  await pressButton(page, "건너뛰기");
+  await page.waitFor("[달력 만들기]", clickButton, "달력 만들기");
+
+  const cardNames = await page.waitFor("달력 디자인 카드 9종", () => {
+    const labels = [...document.querySelectorAll(".frame-gallery-card .label-text")].map((el) => el.textContent.trim());
+    return labels.length === 9 ? labels : null;
+  });
+  assert.deepEqual(cardNames.slice(0, 4), ["크레용", "숲속 수채화", "모노크롬", "눈 내리는 마을"]);
+
+  // 첫 카드(크레용)를 누르면 2027년 1–12월 달력이 열리고, 달력 패널을 다시 열었을 때 1–12월이 활성 상태다
+  const firstCardThumb = await page.evaluate(() => document.querySelector(".frame-gallery-card img")?.getAttribute("src") ?? "");
+  assert.match(firstCardThumb, /\/templates\/calendar\/2027\/4x6\/01-Crayon\.thumb\.webp$/);
+  await page.evaluate(() => document.querySelector(".frame-gallery-card")?.click());
+  await page.waitFor("편집 화면 진입", () => Boolean(document.querySelector('[aria-labelledby="slot-list-title"] button')));
+  await page.waitFor("[달력] 다시 열기", clickButton, "달력");
+  const activeRange = await page.waitFor("활성 월 범위 버튼", () => {
+    const active = document.querySelector('[aria-label="월 범위"] button[aria-pressed="true"]');
+    return active?.textContent.trim() ?? null;
+  });
+  assert.equal(activeRange, "1–12월");
+});

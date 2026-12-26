@@ -99,9 +99,47 @@ export const getDefaultMonthsPerPage = (calendarPicker: CalendarMonthsOption[]):
   calendarPicker.find((option) => option.monthsPerPage === DEFAULT_MONTHS_PER_PAGE) ?? calendarPicker[0]
 )?.monthsPerPage ?? null;
 
-// 디자인 카드를 누르면 열릴 장: 가장 이른 달에서 시작하는 장입니다(12월 시작 장이 있으면 그 장).
+// 인기 달력 디자인 TOP 4(2026-12-24~26 사용 기록). 패널 맨 앞에 보여 굴리지 않고 고르게 합니다.
+export const POPULAR_CALENDAR_DESIGN_IDS = ["01-Crayon", "02-Woodland", "05-Awaiting", "09-Winter"] as const;
+
+export const orderPopularCalendarDesigns = (designs: CalendarDesign[]): CalendarDesign[] => {
+  const popularDesigns = POPULAR_CALENDAR_DESIGN_IDS.flatMap((popularId) => designs.filter((design) => design.id === popularId));
+  return [...popularDesigns, ...designs.filter((design) => !popularDesigns.includes(design))];
+};
+
+// 디자인 카드를 누르면 열릴 가장 이른 장입니다(12월 시작 장이 있으면 그 장).
 export const getFirstCalendarPage = (design: CalendarDesign): CalendarPage =>
   design.pages.reduce((first, page) => (compareCalendarPages(page, first) < 0 ? page : first));
+
+const toYearMonthNumber = (year: number, month: number): number => year * 12 + (month - 1);
+
+const doesPageCoverYearMonth = (page: CalendarPage, targetYear: number, targetMonth: number): boolean => {
+  const start = toYearMonthNumber(page.year, page.startMonth);
+  const target = toYearMonthNumber(targetYear, targetMonth);
+  const span = countPageMonths(page);
+  return target >= start && target < start + span;
+};
+
+// 오늘 날짜에 맞춰 기본으로 열 달력 장을 고릅니다.
+// 12월 25일 이후에는 새해 1월 장(예: 2027년 1월)을 우선으로 보여 연말·새해 전환 시 바로 새해 달력을 열게 합니다.
+export const getDefaultCalendarPage = (design: CalendarDesign, now: Date = new Date()): CalendarPage => {
+  const currentYear = now.getFullYear();
+  const currentMonth = now.getMonth() + 1;
+  const isLateDecember = currentMonth === 12 && now.getDate() >= 25;
+  const targetYear = isLateDecember ? currentYear + 1 : currentYear;
+  const targetMonth = isLateDecember ? 1 : currentMonth;
+  const targetValue = toYearMonthNumber(targetYear, targetMonth);
+
+  const sortedPages = [...design.pages].sort(compareCalendarPages);
+  return (
+    sortedPages.find((page) => page.year === targetYear && page.startMonth === targetMonth)
+    ?? sortedPages.find((page) => page.year === targetYear && doesPageCoverYearMonth(page, targetYear, targetMonth))
+    ?? sortedPages.find((page) => doesPageCoverYearMonth(page, targetYear, targetMonth))
+    ?? sortedPages.find((page) => page.year === targetYear)
+    ?? sortedPages.find((page) => toYearMonthNumber(page.year, page.startMonth) >= targetValue)
+    ?? getFirstCalendarPage(design)
+  );
+};
 
 // 월 범위 버튼 이름: "4–6월", 해를 넘기면 "12–2월"
 export const getCalendarMonthRangeLabel = (page: CalendarPage): string => `${page.startMonth}–${page.endMonth}월`;

@@ -57,6 +57,7 @@ export const USAGE_EVENT_NAMES = [
   "text_move",
   "text_delete",
   "sticker_add", // sticker_id, sticker_group
+  "sticker_replace", // sticker_id, sticker_group (고른 스티커를 다른 스티커로 바로 교체)
   "sticker_edit", // fields, is_cutout
   "sticker_delete", // is_cutout
   "cutout_start", // subject_kind
@@ -71,6 +72,7 @@ export const USAGE_EVENT_NAMES = [
   "redo",
   "save_start", // save_route
   "save_preview", // 휴대폰 저장 화면이 열렸다
+  "save_long_press", // 휴대폰 저장 화면에서 완성 사진을 길게 눌러 저장 메뉴를 열었다(추정 저장)
   "save_done", // save_location, duration_ms, missing_sticker_count, photo_count, text_count, sticker_count, layout_kind, layout_id
   "save_failed", // fail_reason
   "save_cancelled",
@@ -182,14 +184,23 @@ export const getSafeImageFileType = (fileType: string) => {
   return /^image\/[a-z0-9.+-]{1,30}$/.test(baseType) ? baseType : "unknown";
 };
 
-// 스티커 주소에서 파일 이름(디자인 이름)과 폴더(묶음)만 뽑는다. 사진에서 만든 스티커(blob·data)는 'custom'.
+const STICKER_PREFIX_GROUPS: ReadonlyArray<readonly [string, string]> = [
+  ["1s_", "basic"],
+  ["2s_", "lettering"],
+  ["3s_", "bubble"],
+];
+
+// 스티커 주소에서 파일 이름(디자인 이름)과 묶음을 뽑는다. 파일명 접두사(1s_/2s_/3s_)를 우선 분류하고,
+// 그 외 경로는 폴더 이름을 쓴다. 사진에서 만든 스티커(blob·data)는 'custom'.
 export const getStickerAnalyticsId = (src: string) => {
   if (/^(?:blob|data):/i.test(src)) return { sticker_id: "custom", sticker_group: "custom" };
   const pathParts = src.split(/[?#]/)[0].split("/").filter(Boolean);
   const fileName = pathParts[pathParts.length - 1] ?? "unknown";
+  const stickerId = decodePathPart(fileName.replace(/\.[a-z0-9]+$/i, ""));
+  const matchedPrefix = STICKER_PREFIX_GROUPS.find(([prefix]) => stickerId.startsWith(prefix));
   return {
-    sticker_id: decodePathPart(fileName.replace(/\.[a-z0-9]+$/i, "")),
-    sticker_group: decodePathPart(pathParts[pathParts.length - 2] ?? "none"),
+    sticker_id: stickerId,
+    sticker_group: matchedPrefix ? matchedPrefix[1] : decodePathPart(pathParts[pathParts.length - 2] ?? "none"),
   };
 };
 
