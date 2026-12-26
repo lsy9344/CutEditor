@@ -243,14 +243,25 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   const textInputRef = useRef<HTMLTextAreaElement>(null);
   const undoTextDeleteButtonRef = useRef<HTMLButtonElement>(null); // 글씨 지우기 안내의 '되돌리기'(키보드로 지운 뒤 포커스를 받음)
   const isTextDeleteFocusRequestedRef = useRef(false); // 키보드로 '글씨 지우기'를 눌렀다는 포커스 요청. 삭제가 반영된 뒤 한 번 쓰고 비웁니다.
+  const activeStickerCategoryButtonRef = useRef<HTMLButtonElement>(null); // 키보드로 [이 스티커 지우기]를 눌러 버튼이 사라질 때 초점을 돌려받을 자리
+  const isStickerDeleteFocusRequestedRef = useRef(false);
 
   // 삭제가 반영된 직후(그려진 뒤, 화면에 나타나기 전)에 요청을 한 번 씁니다. 되돌리기 버튼은 이 그리기에서 새로 생깁니다(UX6-3).
   useLayoutEffect(() => {
-    if (!isTextDeleteFocusRequestedRef.current) return;
-    isTextDeleteFocusRequestedRef.current = false;
-    const focusTarget = getTextDeleteFocusTarget({ isKeyboardFocused: true, hasUndoButton: undoTextDeleteButtonRef.current !== null });
-    if (focusTarget === 'undo') undoTextDeleteButtonRef.current?.focus();
-    if (focusTarget === 'text-input') textInputRef.current?.focus();
+    if (isTextDeleteFocusRequestedRef.current) {
+      isTextDeleteFocusRequestedRef.current = false;
+      const focusTarget = getTextDeleteFocusTarget({ isKeyboardFocused: true, hasUndoButton: undoTextDeleteButtonRef.current !== null });
+      if (focusTarget === 'undo') undoTextDeleteButtonRef.current?.focus();
+      if (focusTarget === 'text-input') textInputRef.current?.focus();
+    }
+    if (isStickerDeleteFocusRequestedRef.current) {
+      isStickerDeleteFocusRequestedRef.current = false;
+      if (activeStickerCategoryButtonRef.current) {
+        activeStickerCategoryButtonRef.current.focus();
+      } else {
+        document.querySelector<HTMLElement>('[data-focus-return="canvas"]')?.focus();
+      }
+    }
   });
 
   // 동적 폰트 로딩
@@ -556,8 +567,11 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
       <button
         type="button"
         className="linear-button linear-button--secondary"
-        onClick={() => {
-          if (targetSticker && onStickerDelete) onStickerDelete(targetSticker.id);
+        onClick={(event) => {
+          if (targetSticker && onStickerDelete) {
+            isStickerDeleteFocusRequestedRef.current = event.detail === 0 || event.currentTarget.matches(':focus-visible');
+            onStickerDelete(targetSticker.id);
+          }
         }}
         disabled={!targetSticker}
         style={{
@@ -897,7 +911,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
 
                 <div>
                   <p style={{ fontSize: "var(--linear-text-sm)", marginBottom: "var(--linear-space-1)" }}>글씨 색</p>
-                  <div role="group" aria-label="글씨 색" style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                  <div role="group" aria-label="글씨 색" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: '4px', alignItems: 'stretch' }}>
                     {TEXT_COLOR_SWATCHES.map((swatch) => {
                       const isSelectedColor = displayedFontColor.toLowerCase() === swatch.hex.toLowerCase();
                       return (
@@ -910,9 +924,10 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                           title={swatch.label}
                           onClick={() => handleFontColorChange(swatch.hex)}
                           style={{
-                            flex: '1 1 28px',
-                            minWidth: '28px',
+                            width: '100%',
+                            minWidth: 0,
                             height: '36px',
+                            minHeight: '36px',
                             padding: 0,
                             backgroundColor: swatch.hex,
                             border: 'var(--border-width) solid var(--linear-neutral-500)',
@@ -931,7 +946,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                       className="linear-input"
                       aria-label="직접 글씨 색 고르기"
                       title="직접 글씨 색 고르기"
-                      style={{ borderColor: 'var(--linear-neutral-300)', width: '36px', height: '36px', padding: '2px', flexShrink: 0 }}
+                      style={{ borderColor: 'var(--linear-neutral-300)', width: '100%', minWidth: 0, height: 'auto', minHeight: '36px', padding: '2px' }}
                       value={displayedFontColor}
                       onChange={(e) => handleFontColorChange(e.target.value)}
                     />
@@ -1122,6 +1137,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                     return (
                       <button
                         key={category.id}
+                        ref={isCategorySelected ? activeStickerCategoryButtonRef : undefined}
                         type="button"
                         className={`linear-button ${isCategorySelected ? 'linear-button--primary' : 'linear-button--secondary'}`}
                         aria-pressed={isCategorySelected}

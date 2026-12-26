@@ -1,4 +1,4 @@
-/* global document, window, HTMLAnchorElement, MouseEvent, getComputedStyle -- 아래 화면 함수들은 브라우저 안에서 돕니다 */
+/* global document, window, HTMLAnchorElement, MouseEvent, Touch, TouchEvent, getComputedStyle -- 아래 화면 함수들은 브라우저 안에서 돕니다 */
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -140,3 +140,36 @@ for (const viewport of [
     assert.equal(layout.contextMenuPrevented, false, "길게 눌러 저장 메뉴를 막지 않아야 합니다");
   });
 }
+
+test("모바일 저장 화면: 길게 누르기 중 미세한 손가락 흔들림(3px)은 허용하고 큰 스와이프(25px)는 취소해 save_long_press를 정확히 1회 기록한다", { skip }, async () => {
+  const { port } = server.httpServer.address();
+  const page = await browser.openPage({ url: `http://127.0.0.1:${port}/?ga_debug=1`, width: 390, height: 664, isTouch: true, userAgent: ANDROID_CHROME });
+  for (const name of ["4컷", "4컷 세로 1", "저장", "빈 칸 그대로 저장하기"]) await page.waitFor(`[${name}]`, clickButton, name);
+  await page.waitFor("저장 화면의 안내", openSaveGuide);
+
+  // 1) 큰 스와이프(25px)는 길게 누르기가 아니므로 기록하지 않는다
+  await page.evaluate(() => {
+    const img = document.querySelector('[aria-labelledby="export-overlay-title"] img[alt="저장할 사진 미리보기"]');
+    const rect = img.getBoundingClientRect();
+    const startTouch = new Touch({ identifier: 1, target: img, clientX: rect.left + 30, clientY: rect.top + 30 });
+    img.dispatchEvent(new TouchEvent("touchstart", { touches: [startTouch], targetTouches: [startTouch], changedTouches: [startTouch], bubbles: true }));
+    const moveTouch = new Touch({ identifier: 1, target: img, clientX: rect.left + 55, clientY: rect.top + 30 });
+    img.dispatchEvent(new TouchEvent("touchmove", { touches: [moveTouch], targetTouches: [moveTouch], changedTouches: [moveTouch], bubbles: true }));
+  });
+  await new Promise((resolve) => { setTimeout(resolve, 560); });
+  const countAfterSwipe = await page.evaluate(() => (window.dataLayer ?? []).filter((item) => item[0] === "event" && item[1] === "save_long_press").length);
+  assert.equal(countAfterSwipe, 0, "큰 이동은 길게 누르기로 세면 안 됩니다");
+
+  // 2) 미세 흔들림(3px)은 길게 누르기로 인정해 500ms 후 1회 기록한다
+  await page.evaluate(() => {
+    const img = document.querySelector('[aria-labelledby="export-overlay-title"] img[alt="저장할 사진 미리보기"]');
+    const rect = img.getBoundingClientRect();
+    const startTouch = new Touch({ identifier: 2, target: img, clientX: rect.left + 30, clientY: rect.top + 30 });
+    img.dispatchEvent(new TouchEvent("touchstart", { touches: [startTouch], targetTouches: [startTouch], changedTouches: [startTouch], bubbles: true }));
+    const jitterTouch = new Touch({ identifier: 2, target: img, clientX: rect.left + 33, clientY: rect.top + 31 });
+    img.dispatchEvent(new TouchEvent("touchmove", { touches: [jitterTouch], targetTouches: [jitterTouch], changedTouches: [jitterTouch], bubbles: true }));
+  });
+  await new Promise((resolve) => { setTimeout(resolve, 560); });
+  const countAfterJitter = await page.evaluate(() => (window.dataLayer ?? []).filter((item) => item[0] === "event" && item[1] === "save_long_press").length);
+  assert.equal(countAfterJitter, 1, "3px 미세 흔들림이 있는 500ms 길게 누르기는 1회 기록되어야 합니다");
+});

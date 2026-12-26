@@ -672,6 +672,14 @@ test("글씨 패널: [글씨 지우기]는 글씨를 골랐을 때만 보이고,
   await pressButton(page, "글씨 넣기");
   await page.waitFor("[글씨 지우기] 나타남", () => [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "글씨 지우기"));
 
+  // 글씨 색 스와치 6종 + 직접 색 고르기 입력이 PC 패널에서 줄바꿈 없이 한 줄에 정렬된다
+  const swatchRows = await page.evaluate(() => {
+    const group = document.querySelector('[role="group"][aria-label="글씨 색"]');
+    const tops = [...(group?.children ?? [])].map((el) => Math.round(el.getBoundingClientRect().top));
+    return { count: tops.length, rows: new Set(tops).size };
+  });
+  assert.deepEqual(swatchRows, { count: 7, rows: 1 }, "글씨 색 스와치 6종과 컬러 피커가 한 줄에 들어와야 합니다");
+
   // 원클릭 색 스와치(레드)로 즉시 색 변경
   await pressButton(page, "레드");
   const fillAfterSwatch = await page.waitFor("글씨 색 반영", () => {
@@ -685,16 +693,28 @@ test("글씨 패널: [글씨 지우기]는 글씨를 골랐을 때만 보이고,
 
   // 꾹 누르기(550ms)로 글씨 크기가 여러 단계 연속 커지고, 손을 뗄 때 중복 증가하지 않음
   const sizeBefore = await page.evaluate(() => Number(document.querySelector('input[aria-label="글씨 크기"]').value));
-  const plusCenter = await page.evaluate(() => {
+  const plusRect = await page.evaluate(() => {
     const rect = document.querySelector('button[aria-label="글씨 크기 늘리기"]').getBoundingClientRect();
-    return [rect.left + rect.width / 2, rect.top + rect.height / 2];
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, right: rect.right };
   });
-  await page.mouse("mouseMoved", plusCenter[0], plusCenter[1]);
-  await page.mouse("mousePressed", plusCenter[0], plusCenter[1], true);
+  await page.mouse("mouseMoved", plusRect.x, plusRect.y);
+  await page.mouse("mousePressed", plusRect.x, plusRect.y, true);
   await new Promise((resolve) => { setTimeout(resolve, 560); });
-  await page.mouse("mouseReleased", plusCenter[0], plusCenter[1]);
+  await page.mouse("mouseReleased", plusRect.x, plusRect.y);
   const sizeAfterHold = await page.evaluate(() => Number(document.querySelector('input[aria-label="글씨 크기"]').value));
   assert.ok(sizeAfterHold >= sizeBefore + 8, `꾹 누르기로 여러 단계 커져야 합니다: before=${sizeBefore}, after=${sizeAfterHold}`);
+
+  // 꾹 누르다 버튼 밖으로 포인터를 빼서 중단한 뒤에도, 다른 버튼의 첫 키보드 Enter가 삼켜지지 않아야 함
+  await page.mouse("mouseMoved", plusRect.x, plusRect.y);
+  await page.mouse("mousePressed", plusRect.x, plusRect.y, true);
+  await new Promise((resolve) => { setTimeout(resolve, 420); });
+  await page.mouse("mouseMoved", plusRect.right + 80, plusRect.y, true);
+  await page.mouse("mouseReleased", plusRect.right + 80, plusRect.y);
+  const sizeAfterDragOff = await page.evaluate(() => Number(document.querySelector('input[aria-label="글씨 크기"]').value));
+  await page.evaluate(() => document.querySelector('button[aria-label="글씨 크기 줄이기"]')?.focus());
+  await page.key("Enter");
+  const sizeAfterKeyboardMinus = await page.evaluate(() => Number(document.querySelector('input[aria-label="글씨 크기"]').value));
+  assert.equal(sizeAfterKeyboardMinus, sizeAfterDragOff - 4, "포인터 이탈 뒤 첫 키보드 Enter로 즉시 글씨 크기가 줄어야 합니다");
 
   // 글씨를 지우면 [글씨 지우기] 버튼이 다시 사라진다
   await pressButton(page, "글씨 지우기");
@@ -714,8 +734,15 @@ test("스티커 패널: [고른 스티커 바꾸기]로 삭제 없이 바로 교
   });
   await page.waitFor("[고른 스티커 바꾸기] 나타남", () => [...document.querySelectorAll("button")].some((b) => b.textContent.trim().includes("고른 스티커 바꾸기")));
 
-  // 교체 모드 켜고 다른 스티커 누르기
+  // 교체 모드 켜고 같은 스티커를 다시 누르면 불필요한 교체·되돌리기 단계가 생기지 않고, 다른 스티커를 누르면 바로 바뀐다
   await pressButton(page, "고른 스티커 바꾸기");
+  await page.evaluate((sameSrc) => {
+    const same = [...document.querySelectorAll('img[alt^="기본 스티커 스티커"]')]
+      .map((img) => ({ img, button: img.closest("button") }))
+      .find(({ img, button }) => button && !button.disabled && img.getAttribute("src") === sameSrc);
+    same?.button.click();
+  }, firstSrc);
+  await new Promise((resolve) => { setTimeout(resolve, 150); });
   const secondSrc = await page.waitFor("둘째 스티커로 교체", (previousSrc) => {
     const next = [...document.querySelectorAll('img[alt^="기본 스티커 스티커"]')]
       .map((img) => ({ img, button: img.closest("button") }))
@@ -740,6 +767,18 @@ test("스티커 패널: [고른 스티커 바꾸기]로 삭제 없이 바로 교
     const stage = window.Konva.stages.at(-1);
     return (stage?.find("Image").filter((node) => node.image()?.src?.includes(expectedSrc)) ?? []).length === 1;
   }, firstSrc);
+
+  // 키보드로 [이 스티커 지우기]를 누르면 버튼이 사라져도 포커스가 body로 빠지지 않고 스티커 패널 안에 남는다
+  await page.waitFor("[이 스티커 지우기] 포커스", () => {
+    const delBtn = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "이 스티커 지우기");
+    if (!delBtn) return false;
+    delBtn.focus();
+    return document.activeElement === delBtn;
+  });
+  await page.key("Enter");
+  await page.waitFor("[이 스티커 지우기] 사라짐", () => ![...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "이 스티커 지우기"));
+  const activeTagAfterDelete = await page.evaluate(() => document.activeElement?.tagName ?? "");
+  assert.notEqual(activeTagAfterDelete, "BODY", "키보드로 스티커를 지운 뒤 초점이 body로 빠지지 않아야 합니다");
 });
 
 test("달력 패널: 인기 디자인 TOP 4가 맨 앞에 오고 2027년 1월 달력이 기본으로 열린다", { skip }, async () => {

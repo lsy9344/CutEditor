@@ -197,7 +197,8 @@ export const getStickerAnalyticsId = (src: string) => {
   const pathParts = src.split(/[?#]/)[0].split("/").filter(Boolean);
   const fileName = pathParts[pathParts.length - 1] ?? "unknown";
   const stickerId = decodePathPart(fileName.replace(/\.[a-z0-9]+$/i, ""));
-  const matchedPrefix = STICKER_PREFIX_GROUPS.find(([prefix]) => stickerId.startsWith(prefix));
+  const lowerStickerId = stickerId.toLowerCase();
+  const matchedPrefix = STICKER_PREFIX_GROUPS.find(([prefix]) => lowerStickerId.startsWith(prefix));
   return {
     sticker_id: stickerId,
     sticker_group: matchedPrefix ? matchedPrefix[1] : decodePathPart(pathParts[pathParts.length - 2] ?? "none"),
