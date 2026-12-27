@@ -370,6 +370,7 @@ test("다른 메뉴를 열거나 되돌리면 자리 바꾸기가 끝나고, 비
 
   await pressButton(page, "글씨");
   await waitForEnd("메뉴를 열면 끝남");
+  await pressButton(page, "글씨");
   await startSwap();
   await pressButton(page, UNDO);
   await waitForEnd("[되돌리기]를 누르면 끝남");
@@ -446,6 +447,7 @@ test("자리 바꾸기 중에 연 글씨체 창에서는 Esc와 초점을 그 �
   const page = await openEditor(SCREENS[0]);
   await addPhoto(page, 1);
   await pressButton(page, "글씨");
+  await pressButton(page, "사진 편집 펼치기");
   await pressButton(page, "자리 바꾸기");
   await page.waitFor("안내", hasGuide);
   const [x, y] = await page.waitFor("[글씨체]", () => {
@@ -2326,3 +2328,110 @@ for (const scenario of [
     }
   });
 }
+
+test("사진 한 번에 넣기는 비이미지 경고·초과분 안내·되돌리기 한 번 복원을 지키고, 데스크톱 저장 완료는 미리보기 이미지를 표시한다", { skip }, async () => {
+  const page = await openEditor({ width: 1280, height: 720, isTouch: false });
+  await page.evaluate(() => { window.showSaveFilePicker = undefined; });
+
+  // 1) 이미지가 아닌 파일만 선택한 경우 침묵 실패 대신 안내를 표시합니다.
+  await page.evaluate(() => {
+    const input = document.querySelector('input[type="file"][multiple]');
+    const dt = new window.DataTransfer();
+    dt.items.add(new window.File(["not-image"], "note.txt", { type: "text/plain" }));
+    input.files = dt.files;
+    input.dispatchEvent(new window.Event("change", { bubbles: true }));
+  });
+  await page.waitFor("비이미지 경고", () => document.body.textContent.includes("JPG나 PNG 사진을 골라 주세요."));
+
+  // 2) 빈 칸 4개에 사진 5장을 선택하면 4칸만 채우고 초과 안내를 보이며, 되돌리기 1회로 4칸 모두 비워집니다.
+  await page.evaluate(async () => {
+    const response = await window.fetch("/tutorial/sticker-demo-still.png");
+    const blob = await response.blob();
+    const input = document.querySelector('input[type="file"][multiple]');
+    const dt = new window.DataTransfer();
+    for (let index = 0; index < 5; index += 1) {
+      dt.items.add(new window.File([blob], `batch-${index + 1}.png`, { type: "image/png" }));
+    }
+    input.files = dt.files;
+    input.dispatchEvent(new window.Event("change", { bubbles: true }));
+  });
+  await page.waitFor("4칸 채워짐", () => document.body.textContent.includes("사진 4/4"));
+  await page.waitFor("초과분 안내", () => document.body.textContent.includes("빈 칸 4개에 사진을 먼저 넣었어요."));
+
+  await pressButton(page, UNDO);
+  await page.waitFor("되돌리기 한 번으로 4칸 비움", () => document.body.textContent.includes("사진 0/4"));
+
+  await pressButton(page, REDO);
+  await page.waitFor("다시 살리기로 4칸 복원", () => document.body.textContent.includes("사진 4/4"));
+
+  // 3) 데스크톱 저장 완료 모달에 완성 사진 미리보기가 정상 디코드되어 표시되고, 닫기 시 모달이 닫힙니다.
+  await pressButton(page, "사진 저장");
+  await page.waitFor("저장 완료 모달", () => document.body.textContent.includes("다운로드 폴더에 저장했어요."));
+  const preview = await page.waitFor("저장 미리보기 이미지", () => {
+    const img = document.querySelector('img[alt="저장한 사진 미리보기"]');
+    if (!img || !img.complete || img.naturalWidth === 0) return null;
+    return { naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight };
+  });
+  assert.ok(preview.naturalWidth > 0 && preview.naturalHeight > 0, `미리보기 이미지가 비어 있습니다: ${JSON.stringify(preview)}`);
+  await pressButton(page, "닫기");
+  await page.waitFor("저장 완료 모달 닫힘", () => !document.querySelector('img[alt="저장한 사진 미리보기"]'));
+});
+
+test("데스크톱 1280×720: 홈 첫 화면 무스크롤·A3 접힌 인스펙터 비넘침·사진 색 프리셋 텍스트 비잘림·유일 Primary CTA를 지킨다", { skip }, async () => {
+  const { port } = server.httpServer.address();
+  const page = await browser.openPage({ url: `http://127.0.0.1:${port}/`, width: 1280, height: 720, isTouch: false });
+  await page.waitFor("튜토리얼 닫기", clickButton, "건너뛰기");
+
+  const homeMetrics = await page.waitFor("홈 화면 안정화", () => {
+    const wrap = document.querySelector(".atelier-home-wrap");
+    const cta = [...document.querySelectorAll("button")].find((btn) => btn.textContent?.includes("이 프레임으로 바로 꾸미기"));
+    if (!wrap || !cta) return null;
+    const ctaRect = cta.getBoundingClientRect();
+    return {
+      overflowY: wrap.scrollHeight - wrap.clientHeight,
+      ctaBottom: Math.round(ctaRect.bottom),
+      vh: window.innerHeight,
+    };
+  });
+  assert.ok(homeMetrics.overflowY <= 2, `1280×720 홈 세로 스크롤 발생: ${JSON.stringify(homeMetrics)}`);
+  assert.ok(homeMetrics.ctaBottom <= homeMetrics.vh, `1280×720 홈 주 CTA가 화면 밖으로 잘림: ${JSON.stringify(homeMetrics)}`);
+
+  await pressButton(page, "이 프레임으로 바로 꾸미기");
+  await addPhoto(page, 1);
+  await page.waitFor("[화사하게]", clickButton, "화사하게");
+  await page.waitFor("[따뜻하게]", clickButton, "따뜻하게");
+  await pressButton(page, UNDO);
+
+  // 선택된 프리셋 버튼 텍스트 잘림(scrollWidth > clientWidth)이 없어야 합니다.
+  const presetClip = await page.evaluate(() => {
+    const buttons = [...document.querySelectorAll(".atelier-preset-btn")];
+    return buttons
+      .filter((btn) => btn.scrollWidth > btn.clientWidth + 1)
+      .map((btn) => ({ text: btn.textContent?.trim(), sw: btn.scrollWidth, cw: btn.clientWidth }));
+  });
+  assert.deepEqual(presetClip, [], `프리셋 버튼 텍스트가 잘렸습니다: ${JSON.stringify(presetClip)}`);
+
+  // 데스크톱 편집기(사이드 패널 닫힘)에서 Primary 버튼은 상단바 [사진 저장] 하나뿐입니다.
+  const editorPrimaries = await page.evaluate(() => (
+    [...document.querySelectorAll("button.linear-button--primary")]
+      .filter((btn) => btn.getClientRects().length > 0 && getComputedStyle(btn).visibility === "visible")
+      .map((btn) => btn.textContent?.trim())
+  ));
+  assert.deepEqual(editorPrimaries, ["사진 저장"]);
+
+  // A3: 좌측 [글씨] 패널 열림 시 우측 접힌 인스펙터의 [되돌리기]·[다시 살리기]·[꾹 눌러 비교] 모두 카드 및 뷰포트 내부에 수납됩니다.
+  await pressButton(page, "글씨");
+  await page.waitFor("접힌 인스펙터", () => Boolean(document.querySelector(".canvas-control-panel--collapsed")));
+  const collapsedOverflow = await page.evaluate(() => {
+    const panel = document.querySelector(".canvas-control-panel--collapsed");
+    const pr = panel.getBoundingClientRect();
+    return [...panel.querySelectorAll("button")]
+      .filter((btn) => !btn.closest('[aria-labelledby="slot-list-title"]') && getComputedStyle(btn).visibility === "visible" && btn.getClientRects().length > 0)
+      .filter((btn) => {
+        const br = btn.getBoundingClientRect();
+        return br.right > pr.right + 1 || br.left < pr.left - 1 || br.right > window.innerWidth + 1;
+      })
+      .map((btn) => ({ text: btn.textContent?.trim(), brRight: Math.round(btn.getBoundingClientRect().right), prRight: Math.round(pr.right) }));
+  });
+  assert.deepEqual(collapsedOverflow, [], `접힌 인스펙터 버튼이 카드/뷰포트 밖으로 넘쳤습니다: ${JSON.stringify(collapsedOverflow)}`);
+});

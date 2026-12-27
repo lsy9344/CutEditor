@@ -98,7 +98,7 @@ const STICKER_TILT_STEP = 15; // 스티커 기울이기 각도(설계 8.2)
 const STICKER_SCALE_FACTOR = 1.2; // 스티커 [작게]·[크게] 한 번의 배율
 const DETAIL_BUTTON_STYLE = { minHeight: '32px', fontSize: '14px', padding: '0 8px' } as const;
 const PHOTO_DETAIL_BUTTON_STYLE = { ...DETAIL_BUTTON_STYLE, minHeight: '44px' } as const;
-const PHOTO_PANEL_BUTTON_STYLE = { minHeight: '44px', fontSize: '14px', border: 'var(--border-width) solid var(--linear-neutral-500)' } as const;
+const PHOTO_PANEL_BUTTON_STYLE = { minHeight: '44px', fontSize: '14px' } as const;
 
 // 모바일에서 드래그 중에도 동일 노드가 터치 이벤트를 계속 받도록 유지한다.
 Konva.hitOnDragEnabled = true;
@@ -166,8 +166,15 @@ export type CanvasStageProps = {
   exportMode?: boolean; // 내보내기 시 UI 오버레이 숨김
   stageRefExternal?: React.RefObject<Konva.Stage | null>; // 외부에서 Stage 접근용
   stageDisplayRefExternal?: React.MutableRefObject<StageDisplayTransform | null>; // 마지막으로 커밋한 Stage 표시 변환(저장 뒤 복원용, 보정표 D-13)
+  isTouchEditor?: boolean; // 모바일·터치 태블릿(<=1024px coarse 포함) 편집 배치
   isMobilePortraitLayout?: boolean; // components.css의 휴대폰 세로 배치 미디어 조건 값(App이 change 이벤트로 따라감)
+  isShortLandscapeLayout?: boolean; // 낮은 가로(height <= 500px) 모바일 편집 화면: 자리 바꾸기를 번호 버튼 목록으로 제공
   isNarrowLandscapeLayout?: boolean; // 768px 이하 낮은 가로 편집 화면: 캔버스와 제어판을 가로로 놓음(App이 정함)
+  isDesktopInspectorCollapsed?: boolean; // 데스크톱에서 좌측 패널이 열려 우측 인스펙터를 자동 접음
+  isDesktopInspectorManuallyExpanded?: boolean; // 좌측 패널이 열린 상태에서 사용자가 우측 인스펙터를 직접 펼침
+  onToggleDesktopInspector?: () => void; // 우측 인스펙터 펼치기/접기 전환
+  onBatchImageUpload?: (files: File[]) => void; // 빈 칸 2개 이상일 때 여러 사진 한 번에 넣기
+  onOpenTutorial?: () => void; // 모바일 편집 상단 바에서 사용법 열기
   tutorialAnchorRefs?: CanvasTutorialAnchorRefs;
   texts?: Array<{
     id: string;
@@ -224,6 +231,8 @@ export type CanvasStageProps = {
     rotation: number;
   }>) => void;
   onImageDelete?: (imageId: string) => void;
+  isPhotoDeletedNoticeVisible?: boolean;
+  onUndoPhotoDelete?: () => void;
   onPhotoSwap?: (changes: PhotoSlotChange[]) => void;
   swapEndKey: string; // 창이 뜨거나 되돌리면 바뀌는 값. 바뀌면 자리 바꾸기를 끝냅니다
   onTextDelete?: (textId: string) => void;
@@ -245,22 +254,11 @@ export type CanvasStageProps = {
   }>) => void;
 };
 
-const VISUALLY_HIDDEN_STYLE: React.CSSProperties = {
-  position: 'absolute',
-  width: '1px',
-  height: '1px',
-  overflow: 'hidden',
-  clip: 'rect(0 0 0 0)',
-  whiteSpace: 'nowrap',
-  margin: '-1px',
-  padding: 0,
-  border: 0,
-};
 const SLOT_LIST_VISIBLE_STYLE: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: '6px' };
 // 되돌리기 줄 버튼의 좌우 안쪽 여백. 세 버튼 줄의 가장 좁은 너비는 156px + 여백 6번이고, 휴대폰 세로의 패널 안쪽은 '화면 너비 - 140px'입니다.
 // 화면이 1px 좁아질 때 여백을 1/6px씩 줄여 320px 화면에서도 줄이 좌우로 삐져나오지 않게 합니다(WCAG 1.4.10).
 // 버튼은 minWidth: min-content로 한 단어 글자가 버튼 밖으로 나가지 않게 합니다.
-const HISTORY_BUTTON_PADDING = '0 clamp(3px, calc(14px - (390px - 100vw) / 6), 16px)';
+const HISTORY_BUTTON_PADDING = '0 clamp(3px, calc(14px - (390px - 100vw) / 6), 10px)';
 // 넓은 화면(매장 PC)에서는 '다시 살리기'가 두 줄로 깨지지 않게 글자를 한 줄로 두고 버튼이 글자만큼 넓어집니다.
 // 제어판은 고른 것에 따라 왼쪽으로 넓어집니다. 오른쪽 끝은 그대로이므로, 줄 너비를 정해 오른쪽에 붙이면
 // 무엇을 되돌려 선택이 풀려도 [되돌리기]가 손 밑에서 움직이지 않습니다. 337px는 아무것도 고르지 않았을 때의 줄 너비입니다.
@@ -310,8 +308,15 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   exportMode = false,
   stageRefExternal,
   stageDisplayRefExternal,
+  isTouchEditor = false,
   isMobilePortraitLayout = false,
+  isShortLandscapeLayout = false,
   isNarrowLandscapeLayout = false,
+  isDesktopInspectorCollapsed = false,
+  isDesktopInspectorManuallyExpanded = false,
+  onToggleDesktopInspector,
+  onBatchImageUpload,
+  onOpenTutorial,
   tutorialAnchorRefs,
   texts = [],
   stickers = [],
@@ -327,6 +332,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   onTextUpdate: onTextUpdateProp,
   onZoomChange,
   onImageDelete,
+  isPhotoDeletedNoticeVisible = false,
+  onUndoPhotoDelete,
   onPhotoSwap,
   swapEndKey,
   onTextDelete,
@@ -359,8 +366,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const stageWrapperRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const multiFileInputRef = useRef<HTMLInputElement>(null);
   // 컨테이너 측정 크기 (피드백 루프 방지용)
-  const [containerSize, setContainerSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
+  const [containerSize, setContainerSize] = useState<{ width: number; height: number; contentWidth: number; contentHeight: number }>({
+    width: 0,
+    height: 0,
+    contentWidth: 0,
+    contentHeight: 0,
+  });
   // 커스텀 컬러 팔레트 관련
   const [showCustomPalette, setShowCustomPalette] = useState(false);
   const [isFrameColorOpen, setIsFrameColorOpen] = useState(false); // 프레임 색은 기본으로 접어 둡니다
@@ -411,6 +424,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const [erasePanelWidth, setErasePanelWidth] = useState<number | null>(null);
   const [erasePanelAvailableWidth, setErasePanelAvailableWidth] = useState<number | null>(null);
   const controlPanelRef = useRef<HTMLDivElement | null>(null);
+  const photoDeleteUndoButtonRef = useRef<HTMLButtonElement | null>(null);
+  const isPhotoDeleteFocusRequestedRef = useRef(false);
   const setControlPanelElement = useCallback((panel: HTMLDivElement | null) => {
     controlPanelRef.current = panel;
     if (tutorialAnchorRefs) tutorialAnchorRefs.card.current = panel;
@@ -599,9 +614,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const historyButtonOneLineStyle = isMobilePortraitLayout || isNarrowLandscapeLayout ? undefined : HISTORY_BUTTON_ONE_LINE_STYLE;
   const canResetStickerEdit = selectedSticker ? hasStickerEditChanges(selectedSticker) : false;
   const isCutoutCacheMissing = selectedSticker?.cutout ? !hasCutoutWorkingCanvas(selectedSticker.id) : false;
-  // 공통 조작 높이: 누끼 다듬기 카드에서만 44, 일반 '스티커 편집' 카드는 지금처럼 32입니다(계획 4.1 #12).
-  const stickerControlHeight = selectedSticker?.cutout ? '44px' : '32px';
-  const stickerDetailButtonStyle = selectedSticker?.cutout ? PHOTO_DETAIL_BUTTON_STYLE : DETAIL_BUTTON_STYLE;
+  // 공통 조작 높이: 모바일·터치 태블릿 배치와 누끼 다듬기에서는 44px 터치 타깃을 보장하고, 데스크톱 일반 스티커만 32px 컴팩트를 유지합니다.
+  const isTouchStickerLayout = isTouchEditor || isMobilePortraitLayout || isShortLandscapeLayout || isNarrowLandscapeLayout;
+  const stickerControlHeight = selectedSticker?.cutout || isTouchStickerLayout ? '44px' : '32px';
+  const stickerDetailButtonStyle = selectedSticker?.cutout || isTouchStickerLayout ? PHOTO_DETAIL_BUTTON_STYLE : DETAIL_BUTTON_STYLE;
   const brushScreenRadius = photoEdit.toolMode === "erase-cutout" && selectedSticker?.cutout
     ? getCutoutBrushScreenRadius(BRUSH_SCREEN_RADIUS[activeBrushSize], selectedSticker, zoom)
     : BRUSH_SCREEN_RADIUS[activeBrushSize];
@@ -867,7 +883,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 minHeight: "44px",
                 padding: "0 8px",
                 fontSize: "14px",
-                border: "var(--border-width) solid var(--linear-neutral-500)",
               }}
             >
               {isBrushSelected ? <span aria-hidden="true">✓ </span> : null}{option.label}
@@ -878,7 +893,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       <button
         ref={eraseDoneButtonRef}
         type="button"
-        className="linear-button linear-button--primary"
+        className="linear-button linear-button--secondary atelier-accent-action"
         onClick={(event) => {
           if (photoEdit.toolMode === "erase-photo") {
             eraseFocusTargetRef.current = getEraseModeFocusTarget({ change: "exit", isKeyboardFocused: event.detail === 0 });
@@ -886,9 +901,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           photoEdit.onToolModeChange("none");
         }}
         style={{
-          minHeight: "52px",
-          fontSize: "16px",
-          border: "var(--border-width) solid var(--linear-neutral-500)",
+          minHeight: "48px",
+          fontSize: "15px",
         }}
       >
         완료
@@ -1681,6 +1695,16 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     }
   };
 
+  const handleMultiFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    if (files.length > 0 && onBatchImageUpload) {
+      onBatchImageUpload(files);
+    }
+    if (multiFileInputRef.current) {
+      multiFileInputRef.current.value = '';
+    }
+  };
+
   // 자리 바꾸기: 고른 사진을 둔 채 다음에 누르는 칸과 사진을 맞바꿉니다. 다른 것을 고르거나 저장·지우기로 넘어가거나,
   // 창이 뜨거나 되돌리면(swapEndKey가 바뀌면) 저절로 끝납니다.
   const [swapStart, setSwapStart] = useState<{ imageId: string; endKey: string } | null>(null);
@@ -1792,6 +1816,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       return;
     }
 
+    if (photoEdit.toolMode !== "none") return;
+
     if (e.key === "Tab") {
       const slotOrder = selectedLayout.slots.map((slot) => slot.id);
       const direction = e.shiftKey ? -1 : 1;
@@ -1821,34 +1847,77 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       return;
     }
 
-    if (!selectedImage) return;
+    if (!selectedImage && !selectedSticker && !selectedText) return;
 
-    if (e.key === "+" || e.key === "=") {
+    if (e.key === "+" || e.key === "=" || e.key === "-" || e.key === "_") {
       e.preventDefault();
+      const scaleFactor = (e.key === "-" || e.key === "_") ? 1 / KEYBOARD_SCALE_FACTOR : KEYBOARD_SCALE_FACTOR;
+      if (selectedText) {
+        const dimensions = getTextDimensions(
+          selectedText.text,
+          selectedText.fontSize,
+          selectedText.fontFamily,
+          selectedText.isBold,
+          selectedText.isItalic,
+          selectedText.isVertical,
+        );
+        const renderedWidth = selectedText.isVertical ? dimensions.width : selectedText.boxWidth;
+        const nextScaleState = getNextTextTransformState(
+          { boxWidth: renderedWidth, fontSize: selectedText.fontSize },
+          {
+            x: selectedText.x,
+            y: selectedText.y,
+            rotation: selectedText.rotation,
+            width: renderedWidth,
+            scaleX: scaleFactor,
+            scaleY: scaleFactor,
+          },
+        );
+        onTextUpdate?.(selectedText.id, {
+          boxWidth: nextScaleState.boxWidth,
+          fontSize: nextScaleState.fontSize,
+        });
+        return;
+      }
+      if (selectedSticker) {
+        onStickerUpdate?.(selectedSticker.id, getCenterScaledTransform({
+          item: selectedSticker,
+          size: { width: selectedSticker.width, height: selectedSticker.height },
+          scaleFactor,
+          canvasSize: { width: selectedLayout.canvasWidth, height: selectedLayout.canvasHeight },
+        }));
+        return;
+      }
+      if (!selectedImage) return;
       handleImageTransform(selectedImage.id, getScaledTransform({
         image: selectedImage,
-        scaleFactor: KEYBOARD_SCALE_FACTOR,
-      }));
-      return;
-    }
-
-    if (e.key === "-") {
-      e.preventDefault();
-      handleImageTransform(selectedImage.id, getScaledTransform({
-        image: selectedImage,
-        scaleFactor: 1 / KEYBOARD_SCALE_FACTOR,
+        scaleFactor,
       }));
       return;
     }
 
     if (e.key.toLowerCase() === "r") {
       e.preventDefault();
+      const deltaDegrees = e.shiftKey ? -KEYBOARD_ROTATE_STEP : KEYBOARD_ROTATE_STEP;
+      if (selectedText) {
+        onTextUpdate?.(selectedText.id, { rotation: selectedText.rotation + deltaDegrees });
+        return;
+      }
+      if (selectedSticker) {
+        onStickerUpdate?.(selectedSticker.id, getCenterRotatedTransform({
+          image: selectedSticker,
+          displaySize: { width: selectedSticker.width, height: selectedSticker.height },
+          deltaDegrees,
+        }));
+        return;
+      }
+      if (!selectedImage) return;
       const context = getImageDisplayContext(selectedImage);
       if (!context) return;
       handleImageTransform(selectedImage.id, getCenterRotatedTransform({
         image: selectedImage,
         displaySize: context.displaySize,
-        deltaDegrees: e.shiftKey ? -KEYBOARD_ROTATE_STEP : KEYBOARD_ROTATE_STEP,
+        deltaDegrees,
       }));
       return;
     }
@@ -1870,6 +1939,15 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       y: movement.y * step,
     };
 
+    if (selectedText) {
+      onTextUpdate?.(selectedText.id, getNudgedPosition({
+        x: selectedText.x,
+        y: selectedText.y,
+        delta,
+      }));
+      return;
+    }
+
     if (selectedSticker) {
       onStickerUpdate?.(selectedSticker.id, getNudgedPosition({
         x: selectedSticker.x,
@@ -1879,6 +1957,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       return;
     }
 
+    if (!selectedImage) return;
     const context = getImageDisplayContext(selectedImage);
     if (!context) return;
 
@@ -1890,6 +1969,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     }));
   }, [
     exportMode,
+    isSwapMode,
     selectedLayout,
     getImageDisplayContext,
     handleImageTransform,
@@ -1897,6 +1977,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     onSelect,
     onSlotSelect,
     onTextDelete,
+    onTextUpdate,
     onStickerDelete,
     onStickerUpdate,
     photoEdit.onToolModeChange,
@@ -2316,9 +2397,18 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     const measureContainer = () => {
       const measuredWidth = Math.round(node.clientWidth || node.getBoundingClientRect().width);
       const measuredHeight = Math.round(node.clientHeight || node.getBoundingClientRect().height);
+      const computedStyle = typeof window !== 'undefined' ? window.getComputedStyle(node) : null;
+      const paddingX = computedStyle
+        ? (parseFloat(computedStyle.paddingLeft) || 0) + (parseFloat(computedStyle.paddingRight) || 0)
+        : 0;
+      const paddingY = computedStyle
+        ? (parseFloat(computedStyle.paddingTop) || 0) + (parseFloat(computedStyle.paddingBottom) || 0)
+        : 0;
+      const contentWidth = Math.max(100, Math.round(measuredWidth - paddingX));
+      const contentHeight = Math.max(100, Math.round(measuredHeight - paddingY));
 
       if (measuredWidth > 100 && measuredHeight > 100) {
-        setContainerSize({ width: measuredWidth, height: measuredHeight });
+        setContainerSize({ width: measuredWidth, height: measuredHeight, contentWidth, contentHeight });
       }
     };
 
@@ -2347,11 +2437,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     const isMobileViewport = typeof window !== "undefined" && window.innerWidth <= 768;
 
     const fittedZoom = getZoomToFit({
-      containerWidth: containerSize.width,
-      containerHeight: containerSize.height,
+      containerWidth: isMobilePortraitLayout ? containerSize.width : containerSize.contentWidth,
+      containerHeight: isMobilePortraitLayout ? containerSize.height : containerSize.contentHeight,
       canvasWidth: selectedLayout.canvasWidth,
       canvasHeight: selectedLayout.canvasHeight,
-      fitMode: isMobileViewport ? "width" : "contain",
+      padding: isMobilePortraitLayout ? 16 : 20,
+      fitMode: isMobileViewport && !isMobilePortraitLayout ? "width" : "contain",
     });
 
     // 저장 중(exportMode)에는 Stage 배율을 바꾸지 않습니다. 컨테이너 크기는 계속 기억하므로 저장이 끝나면 이 효과가 최신 크기로 한 번 맞춥니다(UX5-1).
@@ -2359,7 +2450,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     if (nextZoom !== null) {
       onZoomChange(nextZoom);
     }
-  }, [selectedLayout, containerSize, onZoomChange, zoom, exportMode]);
+  }, [selectedLayout, containerSize, onZoomChange, zoom, exportMode, isMobilePortraitLayout]);
 
   // 휴대폰 세로 CSS의 html scroll-padding-top이 읽도록 캔버스 높이를 문서 루트에도 둡니다(설계 10장, E-2 4).
   // 세로 블록 밖에는 이 변수를 읽는 규칙이 없어 화면 크기를 따지지 않습니다.
@@ -2391,8 +2482,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const pickView = isCutoutPickMode ? getPickZoomView({ stageWidth, stageHeight, zoom, slot: zoomSlot }) : null;
   const stageView = pickView?.view ?? getEraseZoomView({ isErasing: zoomSlot !== null, stageWidth, stageHeight, zoom, slot: zoomSlot });
   const isCanvasGuideSmall = stageWidth < 400; // 휴대폰 캔버스에서는 비워 둔 자리를 넘지 않게 줄입니다
-  // 휴대폰의 달력·9컷처럼 한 칸이라도 손가락으로 누르기 작으면, 칸 위에는 번호만 보이고 제어판의 버튼 목록에서 고릅니다.
-  const isSwapListShown = swapSlots.some((slot) => Math.min(slot.width, slot.height) * stageView.scale < MIN_TOUCH_SIZE_PX);
+  // 휴대폰의 달력·9컷처럼 한 칸이라도 손가락으로 누르기 작거나 낮은 가로 화면이면, 칸 위에는 번호만 보이고 제어판의 버튼 목록에서 고릅니다.
+  const isSwapListShown = swapSlots.length > 0 && (
+    isShortLandscapeLayout
+    || swapSlots.some((slot) => Math.min(slot.width, slot.height) * stageView.scale < MIN_TOUCH_SIZE_PX)
+  );
   const swapGuide = swapSlots.some((slot) => slot.id !== swapImage?.slotId && userImages.some((image) => image.slotId === slot.id))
     ? `바꿀 ${isSwapListShown ? '칸 번호를' : '칸을'} 누르세요`
     : `옮길 ${isSwapListShown ? '칸 번호를' : '칸을'} 누르세요`;
@@ -2404,6 +2498,18 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       ? { size: { width: stageWidth, height: stageHeight }, scale: { x: stageView.scale, y: stageView.scale }, position: { x: stageView.x, y: stageView.y } }
       : null;
   }, [stageDisplayRefExternal, selectedLayout, stageWidth, stageHeight, stageView.scale, stageView.x, stageView.y]);
+
+  useLayoutEffect(() => {
+    if (!isPhotoDeleteFocusRequestedRef.current || selectedImage !== null) return;
+    isPhotoDeleteFocusRequestedRef.current = false;
+    if (photoDeleteUndoButtonRef.current) {
+      photoDeleteUndoButtonRef.current.focus();
+    } else if (undoButtonRef.current && !undoButtonRef.current.disabled) {
+      undoButtonRef.current.focus();
+    } else {
+      stageWrapperRef.current?.focus({ preventScroll: true });
+    }
+  }, [selectedImage, isPhotoDeletedNoticeVisible]);
 
   // 프레임이 선택되지 않았을 때 메시지 표시
   if (!selectedLayout) {
@@ -2456,8 +2562,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     return visiblePhotoWidth * enteredView.scale;
   };
   const stageWrapperStyle: React.CSSProperties = {
-    border: 'var(--border-width) dashed var(--linear-neutral-500)',
-    borderRadius: '0px',
     boxSizing: 'content-box',
     overflow: 'hidden',
     position: 'relative',
@@ -2587,9 +2691,22 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     }));
   };
 
+  const filledSlotCount = selectedLayout.slots.filter((slot) => userImages.some((image) => image.slotId === slot.id)).length;
+  const emptySlotCount = selectedLayout.slots.length - filledSlotCount;
+  const isInspectorCollapsed = isDesktopInspectorCollapsed
+    && !isPhotoEraseMode
+    && !isCutoutPickMode
+    && !isSwapMode
+    && photoImagesState.kind !== 'failed';
+  const inspectorHeading = selectedSticker
+    ? (selectedSticker.cutout ? CUTOUT_COPY.sectionTitle : '스티커 편집')
+    : selectedImage
+      ? '사진 편집'
+      : '사진·프레임 편집';
+
   return (
     <div
-      className="linear-card linear-fade-in"
+      className="linear-card linear-card--static atelier-stage-shell linear-fade-in"
       style={{
         height: '100%',
         // sticky 자식이 문서 스크롤을 기준으로 붙도록 스크롤 컨테이너를 만들지 않는다.
@@ -2601,6 +2718,26 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         ['--mobile-canvas-height' as string]: `${containerSize.height}px`,
       } as React.CSSProperties}
     >
+      {(isMobilePortraitLayout || (isTouchEditor && !isShortLandscapeLayout && !isNarrowLandscapeLayout)) && !exportMode && (
+        <div className="atelier-mobile-editor-bar">
+          <div className="atelier-mobile-editor-bar__meta">
+            <span className="atelier-mobile-editor-bar__title">{selectedLayout.label}</span>
+            <span className={`atelier-chip${filledSlotCount === selectedLayout.slots.length ? ' atelier-chip--sage' : ''}`}>
+              사진 {filledSlotCount}/{selectedLayout.slots.length}
+            </span>
+          </div>
+          {onOpenTutorial && (
+            <button
+              type="button"
+              className="linear-button linear-button--secondary linear-button--pill"
+              onClick={onOpenTutorial}
+              style={{ minHeight: '44px', padding: '0 14px', fontSize: '13.5px', flexShrink: 0 }}
+            >
+              사용법
+            </button>
+          )}
+        </div>
+      )}
       <div
         className="canvas-stage-layout"
         style={isNarrowLandscapeLayout ? { flexDirection: 'row', alignItems: 'stretch' } : undefined}
@@ -2611,6 +2748,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         >
           <div
             ref={stageWrapperRef}
+            className="atelier-stage-canvas"
             style={stageWrapperStyle}
             tabIndex={0}
             role="application"
@@ -2644,7 +2782,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 }
               }}
             >
-              {/* 프레임 이미지 레이어 (사용자 이미지 아래에 배치) */}
+              {/* 프레임 배경 + 사용자 이미지 레이어 (Konva 권장 5개 이하 레이어 유지를 위해 단일 레이어로 통합) */}
               <Layer>
                 {/* 배경: 프레임 이미지가 있으면 먼저 그려서 보이도록 함. 달력은 칸 밑에 디자인 배경색을 깔고 오버레이는 사진 위에 얹음 */}
                 {selectedLayout.slotBackgroundColor !== null ? (
@@ -2672,12 +2810,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     width={selectedLayout.canvasWidth}
                     height={selectedLayout.canvasHeight}
                     fill="white"
+                    listening={false}
                   />
                 )}
-              </Layer>
-
-              {/* 사용자 이미지 레이어 (프레임 이미지 위에 배치) */}
-              <Layer>
                 {selectedLayout.slots.map((slot) => {
                   const userImage = userImages.find(img => img.slotId === slot.id);
                   const loadedEntry = userImage ? loadedImages.get(userImage.id) : undefined;
@@ -2843,64 +2978,62 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 )}
               </Layer>
 
-              {/* 가이드라인 레이어 (프레임 위에 표시) */}
-              {!exportMode && (
-                <Layer>
-                  {/* 프레임 전체 중앙선 */}
-                  {(() => {
-                    const isHorizontal = /v$/.test(selectedLayout.id);
-                    const centerX = selectedLayout.canvasWidth / 2;
-                    const centerY = selectedLayout.canvasHeight / 2;
-
-                    if (isHorizontal) {
-                      // 가로 프레임: 가로 중앙에 세로선 그리기
-                      return (
-                        <Line
-                          points={[centerX, 0, centerX, selectedLayout.canvasHeight]}
-                          stroke="rgba(128, 128, 128, 0.5)"
-                          strokeWidth={1}
-                          listening={false}
-                        />
-                      );
-                    } else {
-                      // 세로 프레임: 세로 중앙에 가로선 그리기
-                      return (
-                        <Line
-                          points={[0, centerY, selectedLayout.canvasWidth, centerY]}
-                          stroke="rgba(128, 128, 128, 0.5)"
-                          strokeWidth={1}
-                          listening={false}
-                        />
-                      );
-                    }
-                  })()}
-
-                  {/* 고른 사진의 칸에만 빨간색 십자선. 자리를 맞추는 동안만 보이고, 고르지 않은 칸의 얼굴은 가리지 않습니다. */}
-                  {selectedLayout.slots.filter((slot) => slot.id === selectedImageSlotId).map((slot) => (
-                    <Group key={`guide-${slot.id}`}>
-                      {/* 가로선 - 슬롯의 세로 중앙을 가로지름 */}
-                      <Line
-                        points={[slot.x, slot.y + slot.height / 2, slot.x + slot.width, slot.y + slot.height / 2]}
-                        stroke="red"
-                        strokeWidth={0.5}
-                        dash={[10, 20]}
-                        listening={false}
-                      />
-                      {/* 세로선 - 슬롯의 가로 중앙을 가로지름 */}
-                      <Line
-                        points={[slot.x + slot.width / 2, slot.y, slot.x + slot.width / 2, slot.y + slot.height]}
-                        stroke="red"
-                        strokeWidth={0.5}
-                        dash={[10, 20]}
-                        listening={false}
-                      />
-                    </Group>
-                  ))}
-                </Layer>
-              )}
-
-              {/* 슬롯 인터랙션 레이어 */}
+              {/* 가이드라인 + 슬롯 인터랙션 레이어 (가이드라인은 listening={false}라 상호작용에 영향 없이 단일 레이어에 결합) */}
               <Layer>
+                {!exportMode && (
+                  <>
+                    {/* 프레임 전체 중앙선 */}
+                    {(() => {
+                      const isHorizontal = /v$/.test(selectedLayout.id);
+                      const centerX = selectedLayout.canvasWidth / 2;
+                      const centerY = selectedLayout.canvasHeight / 2;
+
+                      if (isHorizontal) {
+                        // 가로 프레임: 가로 중앙에 세로선 그리기
+                        return (
+                          <Line
+                            points={[centerX, 0, centerX, selectedLayout.canvasHeight]}
+                            stroke="rgba(128, 128, 128, 0.5)"
+                            strokeWidth={1}
+                            listening={false}
+                          />
+                        );
+                      } else {
+                        // 세로 프레임: 세로 중앙에 가로선 그리기
+                        return (
+                          <Line
+                            points={[0, centerY, selectedLayout.canvasWidth, centerY]}
+                            stroke="rgba(128, 128, 128, 0.5)"
+                            strokeWidth={1}
+                            listening={false}
+                          />
+                        );
+                      }
+                    })()}
+
+                    {/* 고른 사진의 칸에만 브론즈 십자선. 자리를 맞추는 동안만 보이고, 고르지 않은 칸의 얼굴은 가리지 않습니다. */}
+                    {selectedLayout.slots.filter((slot) => slot.id === selectedImageSlotId).map((slot) => (
+                      <Group key={`guide-${slot.id}`}>
+                        {/* 가로선 - 슬롯의 세로 중앙을 가로지름 */}
+                        <Line
+                          points={[slot.x, slot.y + slot.height / 2, slot.x + slot.width, slot.y + slot.height / 2]}
+                          stroke="rgba(150, 116, 82, 0.72)"
+                          strokeWidth={1}
+                          dash={[8, 12]}
+                          listening={false}
+                        />
+                        {/* 세로선 - 슬롯의 가로 중앙을 가로지름 */}
+                        <Line
+                          points={[slot.x + slot.width / 2, slot.y, slot.x + slot.width / 2, slot.y + slot.height]}
+                          stroke="rgba(150, 116, 82, 0.72)"
+                          strokeWidth={1}
+                          dash={[8, 12]}
+                          listening={false}
+                        />
+                      </Group>
+                    ))}
+                  </>
+                )}
                 {selectedLayout.slots.map((slot) => {
                   const userImage = userImages.find(img => img.slotId === slot.id);
                   const loadedEntry = userImage ? loadedImages.get(userImage.id) : undefined;
@@ -2915,9 +3048,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         y={slot.y}
                         width={slot.width}
                         height={slot.height}
-                        fill={exportMode ? 'transparent' : (hasImage ? 'transparent' : (draggedSlotId === slot.id ? 'rgba(0, 123, 255, 0.2)' : 'rgba(200, 200, 200, 0.3)'))}
-                        stroke={exportMode ? 'transparent' : (hasImage ? 'transparent' : (isSelected ? 'transparent' : (draggedSlotId === slot.id ? '#007bff' : '#ccc')))}
-                        strokeWidth={exportMode ? 0 : (isSelected ? 0 : 2)}
+                        fill={exportMode ? 'transparent' : (hasImage ? 'transparent' : (draggedSlotId === slot.id ? 'rgba(150, 116, 82, 0.16)' : 'rgba(244, 244, 244, 0.62)'))}
+                        stroke={exportMode ? 'transparent' : (hasImage ? 'transparent' : (isSelected ? 'transparent' : (draggedSlotId === slot.id ? '#967452' : '#CFC2B0')))}
+                        strokeWidth={exportMode ? 0 : (isSelected ? 0 : 1.5)}
+                        dash={exportMode || hasImage || isSelected ? undefined : [6, 5]}
                         listening={!hasImage} // 이미지가 있을 때는 클릭 이벤트 비활성화
                         onMouseEnter={() => {
                           if (!hasImage) {
@@ -2949,63 +3083,44 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         }}
                       />
 
-                      {/* 슬롯 선택 표시 (캔버스 점선 바탕과 확연히 구분되도록 안쪽으로 들여서 3D Neo-Brutalism 테두리 그리기) */}
+                      {/* 슬롯 선택 표시 (밝은·어두운 사진 위에서도 선명한 아틀리에 브론즈 선택선) */}
                       {!exportMode && isSelected && (
                         <Group listening={false}>
-                          {/* 1. 그림자 (검은색 테두리) - 우측 하단으로 오프셋 */}
                           <Rect
-                            x={slot.x + 8}
-                            y={slot.y + 8}
-                            width={slot.width - 16}
-                            height={slot.height - 16}
+                            x={slot.x + 5}
+                            y={slot.y + 5}
+                            width={slot.width - 10}
+                            height={slot.height - 10}
                             fill="transparent"
-                            stroke="black"
+                            stroke="rgba(255, 255, 255, 0.94)"
                             strokeWidth={4}
-                          />
-                          {/* 2. 메인 박스 (흰색 바탕의 주황색 테두리) */}
-                          <Rect
-                            x={slot.x + 6}
-                            y={slot.y + 6}
-                            width={slot.width - 16}
-                            height={slot.height - 16}
-                            fill="transparent"
-                            stroke="white"
-                            strokeWidth={4}
+                            cornerRadius={3}
                           />
                           <Rect
-                            x={slot.x + 6}
-                            y={slot.y + 6}
-                            width={slot.width - 16}
-                            height={slot.height - 16}
+                            x={slot.x + 5}
+                            y={slot.y + 5}
+                            width={slot.width - 10}
+                            height={slot.height - 10}
                             fill="transparent"
-                            stroke="#ff6b35"
+                            stroke="#967452"
                             strokeWidth={2}
+                            cornerRadius={3}
                           />
-                          {/* 3. 모서리 앵커 (Neo-Brutalism 스타일) */}
                           {[
-                            { x: slot.x + 6, y: slot.y + 6 },
-                            { x: slot.x + slot.width - 10, y: slot.y + 6 },
-                            { x: slot.x + 6, y: slot.y + slot.height - 10 },
-                            { x: slot.x + slot.width - 10, y: slot.y + slot.height - 10 },
+                            { x: slot.x + 5, y: slot.y + 5 },
+                            { x: slot.x + slot.width - 5, y: slot.y + 5 },
+                            { x: slot.x + 5, y: slot.y + slot.height - 5 },
+                            { x: slot.x + slot.width - 5, y: slot.y + slot.height - 5 },
                           ].map((pos, i) => (
-                            <Group key={i}>
-                              <Rect
-                                x={pos.x - 4}
-                                y={pos.y - 4}
-                                width={12}
-                                height={12}
-                                fill="black"
-                              />
-                              <Rect
-                                x={pos.x - 6}
-                                y={pos.y - 6}
-                                width={12}
-                                height={12}
-                                fill="white"
-                                stroke="#ff6b35"
-                                strokeWidth={2}
-                              />
-                            </Group>
+                            <Circle
+                              key={i}
+                              x={pos.x}
+                              y={pos.y}
+                              radius={5}
+                              fill="#FFFFFF"
+                              stroke="#967452"
+                              strokeWidth={2}
+                            />
                           ))}
                         </Group>
                       )}
@@ -3018,7 +3133,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         });
                         const labelWidth = Math.min(180, slot.width - 16);
                         const labelX = slot.x + (slot.width - labelWidth) / 2;
-                        const labelHeight = labelText.includes("\n") ? 48 : 30; // 좁은 칸에서는 두 줄이 세 줄로 꺾입니다
+                        const labelHeight = labelText.includes("\n") ? 48 : 32; // 좁은 칸에서는 두 줄이 세 줄로 꺾입니다
                         const labelY = slot.y + (slot.height - labelHeight) / 2;
 
                         return (
@@ -3028,8 +3143,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                               y={labelY}
                               width={labelWidth}
                               height={labelHeight}
-                              fill="rgba(0, 0, 0, 0.7)"
-                              cornerRadius={10}
+                              fill="rgba(30, 30, 30, 0.82)"
+                              cornerRadius={16}
                             />
                             <Text
                               x={labelX}
@@ -3038,7 +3153,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                               height={labelHeight}
                               text={labelText}
                               fontSize={14}
-                              fill="white"
+                              fill="#FFFFFF"
                               align="center"
                               verticalAlign="middle"
                             />
@@ -3181,13 +3296,13 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                           keepRatio={true}
                           padding={12} // 손잡이 절반. 안쪽 끝이 스티커 가장자리에 닿고 그림을 덮지 않습니다.
                           rotateAnchorOffset={getRotateHandleOffset({ sticker, layout: selectedLayout, displayScale: zoom })}
-                          borderStroke="black"
-                          borderStrokeWidth={3}
+                          borderStroke="#967452"
+                          borderStrokeWidth={2}
                           anchorSize={24}
-                          anchorStroke="black"
-                          anchorStrokeWidth={3}
-                          anchorFill="white"
-                          anchorCornerRadius={0}
+                          anchorStroke="#967452"
+                          anchorStrokeWidth={2}
+                          anchorFill="#FFFFFF"
+                          anchorCornerRadius={999}
                           boundBoxFunc={(oldBox, newBox) => {
                             if (newBox.width < 10 || newBox.height < 10) {
                               return oldBox;
@@ -3268,13 +3383,13 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                           id={`transformer-text-${textItem.id}`}
                           padding={12} // 손잡이 절반. 안쪽 끝이 글씨 가장자리에 닿고 글자를 덮지 않습니다.
                           ref={getTransformerRef(`text:${textItem.id}`)}
-                          borderStroke="black"
-                          borderStrokeWidth={3}
+                          borderStroke="#967452"
+                          borderStrokeWidth={2}
                           anchorSize={24}
-                          anchorStroke="black"
-                          anchorStrokeWidth={3}
-                          anchorFill="white"
-                          anchorCornerRadius={0}
+                          anchorStroke="#967452"
+                          anchorStrokeWidth={2}
+                          anchorFill="#FFFFFF"
+                          anchorCornerRadius={999}
                           keepRatio={true}
                           flipEnabled={false}
                           enabledAnchors={['top-left', 'top-right', 'bottom-left', 'bottom-right']}
@@ -3384,21 +3499,41 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
         <div
           ref={setControlPanelElement}
-          className="canvas-control-panel"
+          className={`canvas-control-panel${isInspectorCollapsed ? ' canvas-control-panel--collapsed' : ''}`}
           onKeyDown={handleControlPanelKeyDown}
           style={{
             // 휴대폰 세로에서는 제어판을 스크롤 기준점에서 뺍니다. 그러지 않으면 '자세히'를 펼칠 때 문서가 밀려
             // 누른 버튼이 붙박이 캔버스 뒤로 들어갑니다(ST1-2).
             overflowAnchor: isMobilePortraitLayout ? 'none' : undefined,
             // 스크롤바가 생기고 없어질 때 맨 위의 [되돌리기]가 옆으로 밀리지 않게 그 자리를 늘 비워 둡니다.
-            scrollbarGutter: isMobilePortraitLayout ? undefined : 'stable',
+            scrollbarGutter: isMobilePortraitLayout || isInspectorCollapsed ? undefined : 'stable',
             minWidth: isPhotoEraseMode && erasePanelWidth !== null ? `${Math.min(erasePanelWidth, erasePanelAvailableWidth ?? erasePanelWidth)}px` : undefined,
             // 768px 이하 낮은 가로: 768px 이하용 CSS(전체 폭·가로 줄바꿈)를 되돌려 세로 목록으로 두고, 캔버스 몫을 남깁니다(Codex 필수 5).
-            ...(isNarrowLandscapeLayout ? { width: 'auto', maxWidth: '50%', flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'stretch', justifyContent: 'flex-start' } : {}),
+            ...(isNarrowLandscapeLayout ? { maxWidth: '50%', flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'stretch', justifyContent: 'flex-start' } : {}),
           }}
         >
+          {(isShortLandscapeLayout || isNarrowLandscapeLayout) && !exportMode && (
+            <div className="atelier-mobile-editor-bar atelier-mobile-editor-bar--landscape">
+              <div className="atelier-mobile-editor-bar__meta">
+                <span className="atelier-mobile-editor-bar__title">{selectedLayout.label}</span>
+                <span className={`atelier-chip${filledSlotCount === selectedLayout.slots.length ? ' atelier-chip--sage' : ''}`}>
+                  사진 {filledSlotCount}/{selectedLayout.slots.length}
+                </span>
+              </div>
+              {onOpenTutorial && (
+                <button
+                  type="button"
+                  className="linear-button linear-button--secondary linear-button--pill"
+                  onClick={onOpenTutorial}
+                  style={{ minHeight: '44px', padding: '0 12px', fontSize: '13px', flexShrink: 0 }}
+                >
+                  사용법
+                </button>
+              )}
+            </div>
+          )}
           {/* [다시 살리기]와 비교 버튼은 쓸 수 있을 때만 보입니다. 자리는 비워 두어 [되돌리기]를 연달아 누르는 손 밑이 바뀌지 않습니다. */}
-          <div style={{ display: 'flex', gap: '6px', marginBottom: '8px', ...(isMobilePortraitLayout ? {} : HISTORY_ROW_FIXED_STYLE) }}>
+          <div style={{ display: 'flex', gap: '6px', marginBottom: '8px', ...(isTouchStickerLayout || isInspectorCollapsed ? {} : HISTORY_ROW_FIXED_STYLE) }} className="canvas-history-row">
             <button
               ref={undoButtonRef}
               type="button"
@@ -3406,7 +3541,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               onClick={historyControls.onUndo}
               data-analytics-repeat // 여러 번 눌러 쓰는 버튼이라 연타(rage_click)로 세지 않습니다
               disabled={!historyControls.canUndo}
-              style={{ flex: 1, minHeight: '44px', minWidth: 'min-content', padding: HISTORY_BUTTON_PADDING, fontSize: '14px', border: 'var(--border-width) solid var(--linear-neutral-500)' }}
+              style={{ flex: 1, minHeight: '44px', minWidth: 'min-content', padding: HISTORY_BUTTON_PADDING, fontSize: '14px' }}
               title={historyControls.canUndo ? '마지막 변경을 되돌립니다 (Ctrl+Z)' : '아직 되돌릴 것이 없어요'}
             >
               되돌리기
@@ -3417,7 +3552,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               className="linear-button linear-button--secondary"
               onClick={historyControls.onRedo}
               data-analytics-repeat // 여러 번 눌러 쓰는 버튼이라 연타(rage_click)로 세지 않습니다
-              style={{ visibility: historyControls.canRedo ? undefined : 'hidden', flex: 1, minHeight: '44px', minWidth: 'min-content', padding: HISTORY_BUTTON_PADDING, fontSize: '14px', border: 'var(--border-width) solid var(--linear-neutral-500)', ...historyButtonOneLineStyle }}
+              style={{ visibility: historyControls.canRedo ? undefined : 'hidden', flex: 1, minHeight: '44px', minWidth: 'min-content', padding: HISTORY_BUTTON_PADDING, fontSize: '14px', ...historyButtonOneLineStyle }}
               title="방금 되돌린 것을 다시 살려요 (Ctrl+Shift+Z)"
             >
               다시 살리기
@@ -3426,7 +3561,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               <button
                 ref={compareButtonRef}
                 type="button"
-                className="linear-button linear-button--secondary"
+                className={`linear-button linear-button--secondary atelier-compare-btn${!hasEditedPhotos ? ' atelier-compare-btn--hidden' : ''}`}
                 onPointerDown={startCompare}
                 onPointerUp={endCompare}
                 onPointerLeave={endCompare}
@@ -3455,7 +3590,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   minWidth: '44px',
                   padding: HISTORY_BUTTON_PADDING,
                   fontSize: '14px',
-                  border: 'var(--border-width) solid var(--linear-neutral-500)',
                   touchAction: 'none',
                   userSelect: 'none',
                   ...historyButtonOneLineStyle
@@ -3467,171 +3601,317 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             )}
             <span id="compare-description" hidden>{COMPARE_DESCRIPTION}</span>
           </div>
-          {/* 잘못 넣은 사진은 빼지 않고 바로 바꿉니다. 가장 자주 쓰는 사진 조작이라 맨 위에 두고, [이 사진 빼기]는 맨 아래에 떨어뜨립니다. */}
-          {selectedImage && !isPhotoEraseMode && !isCutoutPickMode && (
-            <div style={{ display: 'flex', gap: '6px' }}>
-              <button
-                type="button"
-                className="linear-button linear-button--secondary"
-                onClick={() => requestPhotoForSlot(selectedImage.slotId)}
-                style={{ ...PHOTO_PANEL_BUTTON_STYLE, flex: 2, minWidth: 'min-content', padding: HISTORY_BUTTON_PADDING }}
-              >
-                다른 사진으로 바꾸기
-              </button>
-              {selectedLayout.slots.length > 1 && (
+          {isInspectorCollapsed ? (
+            <>
+              <h2 className="sr-only">{inspectorHeading}</h2>
+              {onToggleDesktopInspector && (
                 <button
-                  ref={swapButtonRef}
                   type="button"
-                  data-swap-control
-                  className="linear-button linear-button--secondary"
-                  onClick={isSwapMode ? () => setSwapStart(null) : handleSwapStart}
-                  style={{ ...PHOTO_PANEL_BUTTON_STYLE, flex: 1, minWidth: 'min-content', padding: HISTORY_BUTTON_PADDING }}
+                  className="linear-button linear-button--secondary atelier-inspector-toggle"
+                  aria-expanded={false}
+                  onClick={onToggleDesktopInspector}
                 >
-                  {isSwapMode ? '바꾸기 취소' : '자리 바꾸기'}
+                  <span>{selectedSticker ? '스티커 편집 펼치기' : selectedImage ? '사진 편집 펼치기' : '사진·프레임 편집 펼치기'}</span>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
                 </button>
               )}
-            </div>
-          )}
-          {/* 작은 캔버스에서는 안내가 누를 칸을 가리므로 방금 누른 버튼 바로 아래(목록에서 고를 때는 목록 위)에 보입니다. */}
-          {isSwapMode && (isCanvasGuideSmall || isSwapListShown) && (
-            <p role="status" className="linear-status--warning" style={{ margin: 0, padding: '8px 12px', fontSize: '16px', fontWeight: 800, textAlign: 'center', wordBreak: 'keep-all', width: 0, minWidth: '100%', boxSizing: 'border-box' }}>{swapGuide}</p>
-          )}
-          {/* 첫 고르기: 못 찾았을 때 칸 사진을 눌러 고르게 하는 안내(설계 5.2).
-              긴 안내(준비 실패 등)가 제어판을 넓혀 누를 사진을 옮기지 않게, 제어판 너비 안에서 줄바꿈합니다. */}
-          {cutoutEdit.pick && cutoutEdit.pick.stickerId === null && (
-            <div style={{
-              border: 'var(--border-width) solid var(--linear-neutral-500)',
-              padding: '12px',
-              background: 'var(--linear-neutral-700)',
-              marginTop: '8px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '10px',
-              width: 0,
-              minWidth: '100%',
-              boxSizing: 'border-box'
-            }}>
-              <h4 style={{ margin: '0', fontSize: '14px', color: 'var(--linear-neutral-50)' }}>{CUTOUT_COPY.sectionTitle}</h4>
-              <p
-                role="status"
-                style={{ margin: 0, fontSize: '14px', color: 'var(--linear-secondary-300)' }}
+              <div
+                role="group"
+                aria-labelledby="slot-list-title"
+                className={isSlotListFocused ? undefined : 'sr-only'}
+                style={isSlotListFocused ? SLOT_LIST_VISIBLE_STYLE : undefined}
+                onFocus={() => setIsSlotListFocused(true)}
+                onBlur={(event) => {
+                  if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+                  setIsSlotListFocused(false);
+                }}
               >
-                {cutoutEdit.pick.message}
-              </p>
-              <button
-                ref={cutoutEdit.firstPickCancelRef}
-                type="button"
-                className="linear-button linear-button--secondary"
-                onClick={cutoutEdit.onPickCancel}
-                style={PHOTO_PANEL_BUTTON_STYLE}
-              >
-                {CUTOUT_COPY.cancel}
-              </button>
-            </div>
-          )}
-          {/* 칸 버튼 목록: 키보드로 들어오면 보이고, 마우스 손님에게는 숨깁니다(설계 7.4). 자리 바꾸기에서 칸이 작으면 모두에게 보이고 자리를 바꿉니다. */}
-          <div
-            role="group"
-            aria-labelledby="slot-list-title"
-            data-swap-control={isSwapListShown || undefined}
-            style={isSwapListShown ? SWAP_LIST_STYLE : isSlotListFocused ? SLOT_LIST_VISIBLE_STYLE : VISUALLY_HIDDEN_STYLE}
-            onFocus={() => setIsSlotListFocused(true)}
-            onBlur={(event) => {
-              if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
-              setIsSlotListFocused(false);
-            }}
-          >
-            <p id="slot-list-title" style={isSwapListShown ? VISUALLY_HIDDEN_STYLE : { margin: 0, fontSize: '14px', color: 'var(--linear-neutral-50)' }}>{isSwapListShown ? '자리 바꾸기' : '칸에 사진 넣기'}</p>
-            {selectedLayout.slots.map((slot, slotIndex) => {
-              const hasPhoto = userImages.some((image) => image.slotId === slot.id);
-              const swapLabel = slot.id === swapImage?.slotId ? '취소' : hasPhoto ? `${slotIndex + 1}번 칸과 바꾸기` : `${slotIndex + 1}번 칸으로 옮기기`;
-              return (
-                <button
-                  key={slot.id}
-                  ref={isSwapListShown && slot.id === firstSwapTargetId ? firstSwapTargetRef : undefined}
-                  type="button"
-                  className="linear-button linear-button--secondary"
-                  onClick={() => (isSwapListShown ? handleSwapTargetClick(slot.id) : handleSlotClick(slot.id))}
-                  style={{ minHeight: '44px', fontSize: '14px', ...(isSwapListShown ? { padding: '0 4px', border: 'var(--border-width) solid var(--linear-neutral-500)' } : {}) }}
-                >
-                  {isSwapListShown ? swapLabel : getSlotButtonLabel(slotIndex, hasPhoto)}
-                </button>
-              );
-            })}
-          </div>
-          {isPhotoEraseMode && (
-            <div
-              className="linear-status--warning"
-              role="group"
-              aria-labelledby="erase-mode-title"
-              style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '10px', width: 0, minWidth: '100%', boxSizing: 'border-box' }}
-            >
-              <h4 id="erase-mode-title" style={{ margin: 0, fontSize: '16px', color: 'var(--linear-neutral-50)' }}>바닥 얼룩 지우는 중</h4>
-              {renderBrushControls("얼룩을 손가락(마우스)으로 칠하세요. 손을 떼면 지워져요.")}
-            </div>
-          )}
-
-          {!isPhotoEraseMode && (
+                <p id="slot-list-title" className={isSlotListFocused ? undefined : 'sr-only'} style={isSlotListFocused ? { margin: 0, fontSize: '14px', color: 'var(--linear-neutral-50)' } : undefined}>칸에 사진 넣기</p>
+                {selectedLayout.slots.map((slot, slotIndex) => {
+                  const hasPhoto = userImages.some((image) => image.slotId === slot.id);
+                  return (
+                    <button
+                      key={slot.id}
+                      type="button"
+                      className="linear-button linear-button--secondary"
+                      onClick={() => handleSlotClick(slot.id)}
+                      style={{ minHeight: '44px', fontSize: '14px' }}
+                    >
+                      {getSlotButtonLabel(slotIndex, hasPhoto)}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          ) : (
             <>
-              {selectedImage && photoEditSections.showErase && (
-                <div ref={tutorialAnchorRefs?.erase} style={{ display: 'flex', flexDirection: 'column', gap: '6px', width: '100%', boxSizing: 'border-box' }}>
+              <div className="atelier-inspector-head">
+                <h2 className="atelier-panel-title">{inspectorHeading}</h2>
+                {isDesktopInspectorManuallyExpanded && onToggleDesktopInspector && (
                   <button
-                    ref={eraseStartButtonRef}
                     type="button"
-                    className="linear-button linear-button--primary"
-                    aria-describedby={selectedImage.edits.erase.length === 0 ? 'erase-start-guide' : undefined}
-                    onClick={(event) => {
-                      eraseFocusTargetRef.current = getEraseModeFocusTarget({ change: "enter", isKeyboardFocused: event.detail === 0 });
-                      setShowCustomPalette(false);
-                      setErasePanelWidth(controlPanelRef.current?.getBoundingClientRect().width ?? null);
-                      setPhotoEraseBrushSize(getDefaultBrushSize(getErasePhotoScreenWidth(selectedImage)));
-                      photoEdit.onToolModeChange("erase-photo");
-                    }}
-                    style={{ width: '100%', minHeight: '52px', gap: '8px', fontSize: '16px', border: 'var(--border-width) solid var(--linear-neutral-500)' }}
+                    className="linear-button linear-button--secondary linear-button--pill"
+                    aria-expanded={true}
+                    onClick={onToggleDesktopInspector}
+                    style={{ minHeight: '34px', padding: '0 10px', fontSize: '13px' }}
                   >
-                    <svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M14 3l7 7-9 9-7-7z" />
-                      <path d="M9 8l7 7" />
-                      <path d="M3 22h18" />
-                    </svg>
-                    바닥 얼룩 지우기
+                    접기
                   </button>
-                  {selectedImage.edits.erase.length === 0 && (
-                    <p id="erase-start-guide" style={{ margin: 0, fontSize: '14px', color: 'var(--linear-neutral-50)' }}>이 버튼을 누른 뒤 얼룩을 칠하면 지워져요.</p>
+                )}
+              </div>
+
+              {photoImagesState.kind === 'failed' && (() => {
+                const failedSlots = photoImagesState.imageIds
+                  .map((failedId) => {
+                    const failedImg = userImages.find((img) => img.id === failedId);
+                    if (!failedImg) return null;
+                    const slotIndex = selectedLayout.slots.findIndex((slot) => slot.id === failedImg.slotId);
+                    return slotIndex >= 0 ? { slotId: failedImg.slotId, slotNumber: slotIndex + 1 } : null;
+                  })
+                  .filter((entry): entry is { slotId: string; slotNumber: number } => entry !== null)
+                  .sort((left, right) => left.slotNumber - right.slotNumber);
+                const firstFailedSlot = failedSlots[0] ?? null;
+                const slotLabelText = failedSlots.length > 0
+                  ? `${failedSlots.map((item) => `${item.slotNumber}번`).join('·')} 칸 사진을 불러오지 못했어요. JPG나 PNG 사진으로 다시 골라 주세요.`
+                  : '불러오지 못한 사진이 있어요. JPG나 PNG 사진으로 다시 골라 주세요.';
+                return (
+                  <div role="status" className="atelier-inline-status atelier-inline-status--warning" style={{ display: 'flex', flexDirection: 'column', gap: '6px', margin: 0, fontSize: '13.5px' }}>
+                    <p style={{ margin: 0, color: 'inherit', fontSize: 'inherit' }}>{slotLabelText}</p>
+                    {firstFailedSlot && (
+                      <button
+                        type="button"
+                        className="linear-button linear-button--secondary"
+                        onClick={() => requestPhotoForSlot(firstFailedSlot.slotId)}
+                        style={{ minHeight: '44px', fontSize: '13.5px' }}
+                      >
+                        {firstFailedSlot.slotNumber}번 칸 사진 다시 고르기
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* 잘못 넣은 사진은 빼지 않고 바로 바꿉니다. 가장 자주 쓰는 사진 조작이라 맨 위에 두고, [이 사진 빼기]는 맨 아래에 떨어뜨립니다. */}
+              {selectedImage && !isPhotoEraseMode && !isCutoutPickMode && (
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  <button
+                    type="button"
+                    className="linear-button linear-button--secondary"
+                    onClick={() => requestPhotoForSlot(selectedImage.slotId)}
+                    style={{ ...PHOTO_PANEL_BUTTON_STYLE, flex: 2, minWidth: 'min-content', padding: HISTORY_BUTTON_PADDING }}
+                  >
+                    다른 사진으로 바꾸기
+                  </button>
+                  {selectedLayout.slots.length > 1 && (
+                    <button
+                      ref={swapButtonRef}
+                      type="button"
+                      data-swap-control
+                      className="linear-button linear-button--secondary"
+                      onClick={isSwapMode ? () => setSwapStart(null) : handleSwapStart}
+                      style={{ ...PHOTO_PANEL_BUTTON_STYLE, flex: 1, minWidth: 'min-content', padding: HISTORY_BUTTON_PADDING }}
+                    >
+                      {isSwapMode ? '바꾸기 취소' : '자리 바꾸기'}
+                    </button>
+                  )}
+                </div>
+              )}
+              {/* 작은 캔버스에서는 안내가 누를 칸을 가리므로 방금 누른 버튼 바로 아래(목록에서 고를 때는 목록 위)에 보입니다. */}
+              {isSwapMode && (isCanvasGuideSmall || isSwapListShown) && (
+                <p role="status" className="linear-status--warning" style={{ margin: 0, padding: '8px 12px', fontSize: '16px', fontWeight: 800, textAlign: 'center', wordBreak: 'keep-all', width: 0, minWidth: '100%', boxSizing: 'border-box' }}>{swapGuide}</p>
+              )}
+              {/* 첫 고르기: 못 찾았을 때 칸 사진을 눌러 고르게 하는 안내(설계 5.2).
+                  긴 안내(준비 실패 등)가 제어판을 넓혀 누를 사진을 옮기지 않게, 제어판 너비 안에서 줄바꿈합니다. */}
+              {cutoutEdit.pick && cutoutEdit.pick.stickerId === null && (
+                <div style={{
+                  borderTop: '1px solid var(--atelier-line)',
+                  paddingTop: '10px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px',
+                  width: 0,
+                  minWidth: '100%',
+                  boxSizing: 'border-box'
+                }}>
+                  <h3 style={{ margin: '0', fontSize: '14.5px', color: 'var(--linear-neutral-50)' }}>{CUTOUT_COPY.sectionTitle}</h3>
+                  <p
+                    role="status"
+                    style={{ margin: 0, fontSize: '14px', color: 'var(--linear-secondary-300)' }}
+                  >
+                    {cutoutEdit.pick.message}
+                  </p>
+                  <button
+                    ref={cutoutEdit.firstPickCancelRef}
+                    type="button"
+                    className="linear-button linear-button--secondary"
+                    onClick={cutoutEdit.onPickCancel}
+                    style={PHOTO_PANEL_BUTTON_STYLE}
+                  >
+                    {CUTOUT_COPY.cancel}
+                  </button>
+                </div>
+              )}
+              {/* 칸 버튼 목록: 키보드로 들어오면 보이고, 마우스 손님에게는 숨깁니다(설계 7.4). 자리 바꾸기에서 칸이 작으면 모두에게 보이고 자리를 바꿉니다. */}
+              <div
+                role="group"
+                aria-labelledby="slot-list-title"
+                data-swap-control={isSwapListShown || undefined}
+                className={isSwapListShown || isSlotListFocused ? undefined : 'sr-only'}
+                style={isSwapListShown ? SWAP_LIST_STYLE : isSlotListFocused ? SLOT_LIST_VISIBLE_STYLE : undefined}
+                onFocus={() => setIsSlotListFocused(true)}
+                onBlur={(event) => {
+                  if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+                  setIsSlotListFocused(false);
+                }}
+              >
+                <p id="slot-list-title" className={isSwapListShown || !isSlotListFocused ? 'sr-only' : undefined} style={isSwapListShown || !isSlotListFocused ? undefined : { margin: 0, fontSize: '14px', color: 'var(--linear-neutral-50)' }}>{isSwapListShown ? '자리 바꾸기' : '칸에 사진 넣기'}</p>
+                {selectedLayout.slots.map((slot, slotIndex) => {
+                  const hasPhoto = userImages.some((image) => image.slotId === slot.id);
+                  const swapLabel = slot.id === swapImage?.slotId ? '취소' : hasPhoto ? `${slotIndex + 1}번 칸과 바꾸기` : `${slotIndex + 1}번 칸으로 옮기기`;
+                  return (
+                    <button
+                      key={slot.id}
+                      ref={isSwapListShown && slot.id === firstSwapTargetId ? firstSwapTargetRef : undefined}
+                      type="button"
+                      className="linear-button linear-button--secondary"
+                      onClick={() => (isSwapListShown ? handleSwapTargetClick(slot.id) : handleSlotClick(slot.id))}
+                      style={{ minHeight: '44px', fontSize: '14px', ...(isSwapListShown ? { padding: '0 4px' } : {}) }}
+                    >
+                      {isSwapListShown ? swapLabel : getSlotButtonLabel(slotIndex, hasPhoto)}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {isPhotoDeletedNoticeVisible && (
+                <div role="status" className="atelier-inline-undo-bar">
+                  <span style={{ fontSize: '13.5px', color: 'var(--atelier-ink)' }}>사진을 뺐어요</span>
+                  {onUndoPhotoDelete && (
+                    <button
+                      ref={photoDeleteUndoButtonRef}
+                      type="button"
+                      className="linear-button linear-button--secondary"
+                      onClick={(event) => {
+                        const isKeyboardFocused = event.detail === 0 || event.currentTarget.matches(':focus-visible');
+                        onUndoPhotoDelete();
+                        if (isKeyboardFocused) {
+                          window.requestAnimationFrame(() => {
+                            stageWrapperRef.current?.focus({ preventScroll: true });
+                          });
+                        }
+                      }}
+                      style={{ minHeight: '44px', minWidth: '44px', fontSize: '13.5px', padding: '0 12px' }}
+                    >
+                      되돌리기
+                    </button>
                   )}
                 </div>
               )}
 
-              {selectedImage && photoEditSections.showAdjust && (
+              {emptySlotCount >= 2 && !isPhotoEraseMode && !isCutoutPickMode && !selectedSticker && !onRequestImageImport && onBatchImageUpload && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <button
+                    type="button"
+                    className="linear-button linear-button--secondary"
+                    onClick={() => multiFileInputRef.current?.click()}
+                    style={{ ...PHOTO_PANEL_BUTTON_STYLE, width: '100%', gap: '8px' }}
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <rect x="3" y="3" width="18" height="18" rx="2" />
+                      <circle cx="8.5" cy="8.5" r="1.5" />
+                      <polyline points="21 15 16 10 5 21" />
+                    </svg>
+                    사진 한 번에 넣기 (빈 칸 {emptySlotCount}개)
+                  </button>
+                </div>
+              )}
+              {isPhotoEraseMode && (
                 <div
-                  ref={tutorialAnchorRefs?.color}
+                  className="atelier-erase-section"
                   role="group"
-                  aria-labelledby="photo-color-title"
-                  style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%', boxSizing: 'border-box', borderTop: '1px solid var(--linear-neutral-500)', paddingTop: '12px' }}
+                  aria-labelledby="erase-mode-title"
                 >
-                  <h4 id="photo-color-title" style={{ margin: 0, fontSize: '16px', color: 'var(--linear-neutral-50)' }}>사진 색</h4>
-                  {isDefaultPhotoEdits(selectedImage.edits) && (
-                    <p style={{ margin: 0, fontSize: '14px', color: 'var(--linear-neutral-50)' }}>
-                      버튼을 누르면 바로 바뀌어요. [되돌리기]로 돌아갈 수 있어요.
-                    </p>
-                  )}
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                    {PHOTO_PRESETS.map((preset) => {
-                      const isPresetSelected = selectedImage.edits.presetId === preset.id;
-                      return (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          className="linear-button linear-button--secondary"
-                          aria-pressed={isPresetSelected}
-                          onClick={() => photoEdit.onEditsChange(selectedImage.id, applyPresetToEdits(selectedImage.edits, preset.id))}
-                          style={{ ...PHOTO_PANEL_BUTTON_STYLE, minWidth: '44px', padding: '0 8px' }}
-                        >
-                          {isPresetSelected ? <span aria-hidden="true">✓ </span> : null}{preset.label}
-                        </button>
-                      );
-                    })}
+                  <div className="atelier-erase-section__head">
+                    <h3 id="erase-mode-title" style={{ margin: 0, fontSize: '15px', color: 'var(--atelier-ink)' }}>바닥 얼룩 지우는 중</h3>
+                    <span className="atelier-chip atelier-chip--bronze">지우기 모드</span>
                   </div>
+                  {renderBrushControls("얼룩을 손가락(마우스)으로 칠하세요. 손을 떼면 지워져요.")}
+                </div>
+              )}
+
+              {!isPhotoEraseMode && (
+                <>
+                  {selectedImage && photoEditSections.showErase && (
+                    <div ref={tutorialAnchorRefs?.erase} style={{ display: 'flex', flexDirection: 'column', gap: '4px', width: '100%', boxSizing: 'border-box' }}>
+                      <button
+                        ref={eraseStartButtonRef}
+                        type="button"
+                        className="linear-button linear-button--secondary"
+                        aria-describedby={selectedImage.edits.erase.length === 0 ? 'erase-start-guide' : undefined}
+                        onClick={(event) => {
+                          eraseFocusTargetRef.current = getEraseModeFocusTarget({ change: "enter", isKeyboardFocused: event.detail === 0 });
+                          setShowCustomPalette(false);
+                          setErasePanelWidth(controlPanelRef.current?.getBoundingClientRect().width ?? null);
+                          setPhotoEraseBrushSize(getDefaultBrushSize(getErasePhotoScreenWidth(selectedImage)));
+                          photoEdit.onToolModeChange("erase-photo");
+                        }}
+                        style={{ width: '100%', minHeight: '44px', gap: '8px', fontSize: '14.5px' }}
+                      >
+                        <svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M14 3l7 7-9 9-7-7z" />
+                          <path d="M9 8l7 7" />
+                          <path d="M3 22h18" />
+                        </svg>
+                        바닥 얼룩 지우기
+                      </button>
+                      {selectedImage.edits.erase.length === 0 && (
+                        <p id="erase-start-guide" style={{ margin: 0, fontSize: '12.5px', lineHeight: 1.35, color: 'var(--atelier-muted)' }}>누른 뒤 얼룩을 칠하면 지워져요.</p>
+                      )}
+                    </div>
+                  )}
+
+                  {selectedImage && photoEditSections.showAdjust && (
+                    <div
+                      ref={tutorialAnchorRefs?.color}
+                      role="group"
+                      aria-labelledby="photo-color-title"
+                      style={{ display: 'flex', flexDirection: 'column', gap: '6px', width: '100%', boxSizing: 'border-box', borderTop: '1px solid var(--atelier-line)', paddingTop: '8px' }}
+                    >
+                      <div className="atelier-inspector-section-head">
+                        <h3 id="photo-color-title" style={{ margin: 0, fontSize: '14.5px', color: 'var(--atelier-ink)' }}>사진 색</h3>
+                        <button
+                          type="button"
+                          className="linear-button linear-button--secondary linear-button--pill atelier-inspector-detail-btn"
+                          onClick={() => setIsAdjustDetailOpen(!isAdjustDetailOpen)}
+                          aria-expanded={isAdjustDetailOpen}
+                        >
+                          {isAdjustDetailOpen ? '접기' : '자세히'}
+                        </button>
+                      </div>
+                      {isDefaultPhotoEdits(selectedImage.edits) && (
+                        <p style={{ margin: 0, fontSize: '12.5px', lineHeight: 1.35, color: 'var(--atelier-muted)' }}>
+                          누르면 바로 바뀌고 [되돌리기]로 돌아가요.
+                        </p>
+                      )}
+                      <div className="atelier-preset-strip">
+                        {PHOTO_PRESETS.map((preset) => {
+                          const isPresetSelected = selectedImage.edits.presetId === preset.id;
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              className="linear-button linear-button--secondary atelier-preset-btn"
+                              aria-pressed={isPresetSelected}
+                              onClick={() => photoEdit.onEditsChange(selectedImage.id, applyPresetToEdits(selectedImage.edits, preset.id))}
+                            >
+                              {isPresetSelected ? <span aria-hidden="true">✓</span> : null}
+                              <span>{preset.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
 
                   {userImages.length >= 2 && (
                     <div style={{ display: 'flex', flexDirection: 'column' }}>
@@ -3650,7 +3930,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         {appliedToAllCount !== null && (
                           <p
                             className="linear-status--success"
-                            style={{ margin: '10px 0 0', fontSize: '14px' }}
+                            style={{ margin: '6px 0 0', fontSize: '13.5px' }}
                           >
                             사진 {appliedToAllCount}장에 적용했어요
                           </p>
@@ -3658,16 +3938,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       </div>
                     </div>
                   )}
-
-                  <button
-                    type="button"
-                    className="linear-button linear-button--secondary"
-                    onClick={() => setIsAdjustDetailOpen(!isAdjustDetailOpen)}
-                    aria-expanded={isAdjustDetailOpen}
-                    style={PHOTO_PANEL_BUTTON_STYLE}
-                  >
-                    {isAdjustDetailOpen ? '접기' : '자세히'}
-                  </button>
 
                   {isAdjustDetailOpen && PHOTO_ADJUST_FIELDS.map((field) => {
                     const adjustValue = selectedImage.edits.adjust[field.key];
@@ -3715,57 +3985,57 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 <div
                   role="group"
                   aria-labelledby="photo-position-title"
-                  style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%', boxSizing: 'border-box', borderTop: '1px solid var(--linear-neutral-500)', paddingTop: '12px' }}
+                  style={{ display: 'flex', flexDirection: 'column', gap: '6px', width: '100%', boxSizing: 'border-box', borderTop: '1px solid var(--atelier-line)', paddingTop: '8px' }}
                 >
-                  <h4 id="photo-position-title" style={{ margin: 0, fontSize: '16px', color: 'var(--linear-neutral-50)' }}>사진 크기와 위치</h4>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <label htmlFor="photo-scale-input" style={{ color: 'var(--linear-neutral-50)', fontSize: '14px' }}>크기</label>
-                    <input
-                      id="photo-scale-input"
-                      type="number"
-                      className="linear-input"
-                      value={getScalePercent(selectedImage.scaleX)}
-                      onChange={(e) => {
-                        const nextScale = getScaleFromPercent(parseFloat(e.target.value));
-                        if (nextScale === null) return;
-                        handleImageTransform(selectedImage.id, { scaleX: nextScale, scaleY: nextScale });
-                      }}
-                      min="10"
-                      step="10"
-                      style={{ width: '80px', fontSize: '14px', minHeight: '44px' }}
-                      title="사진 크기(%)"
-                    />
-                    <span style={{ color: 'var(--linear-secondary-400)', fontSize: '14px' }}>%</span>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                    <h3 id="photo-position-title" style={{ margin: 0, fontSize: '14.5px', color: 'var(--atelier-ink)' }}>사진 크기와 위치</h3>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                      <label htmlFor="photo-scale-input" style={{ color: 'var(--atelier-muted)', fontSize: '13.5px' }}>크기</label>
+                      <input
+                        id="photo-scale-input"
+                        type="number"
+                        className="linear-input atelier-scale-input"
+                        value={getScalePercent(selectedImage.scaleX)}
+                        onChange={(e) => {
+                          const nextScale = getScaleFromPercent(parseFloat(e.target.value));
+                          if (nextScale === null) return;
+                          handleImageTransform(selectedImage.id, { scaleX: nextScale, scaleY: nextScale });
+                        }}
+                        min="10"
+                        step="10"
+                        title="사진 크기(%)"
+                      />
+                      <span style={{ color: 'var(--atelier-muted)', fontSize: '13.5px' }}>%</span>
+                    </div>
+                  </div>
+                  <div className="atelier-position-actions">
                     <button
                       type="button"
-                      className="linear-button linear-button--secondary"
+                      className="linear-button linear-button--secondary atelier-position-action-btn"
                       onClick={() => rotateSelectedImageBy(-90)}
-                      style={{ minHeight: '44px', fontSize: '14px', padding: '0 12px' }}
                     >
                       왼쪽으로 돌리기
                     </button>
                     <button
                       type="button"
-                      className="linear-button linear-button--secondary"
+                      className="linear-button linear-button--secondary atelier-position-action-btn"
                       onClick={() => rotateSelectedImageBy(90)}
-                      style={{ minHeight: '44px', fontSize: '14px', padding: '0 12px' }}
                     >
                       오른쪽으로 돌리기
                     </button>
+                    <button
+                      type="button"
+                      className="linear-button linear-button--secondary atelier-position-detail-btn"
+                      onClick={() => setIsPositionDetailOpen(!isPositionDetailOpen)}
+                      aria-expanded={isPositionDetailOpen}
+                    >
+                      {isPositionDetailOpen ? '접기' : '자세히'}
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className="linear-button linear-button--secondary"
-                    onClick={() => setIsPositionDetailOpen(!isPositionDetailOpen)}
-                    aria-expanded={isPositionDetailOpen}
-                    style={PHOTO_PANEL_BUTTON_STYLE}
-                  >
-                    {isPositionDetailOpen ? '접기' : '자세히'}
-                  </button>
                   {isPositionDetailOpen && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                       <p style={{ margin: 0, fontSize: '14px', color: 'var(--linear-secondary-300)' }}>사진 옮기기</p>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                      <div className="atelier-move-grid">
                         {MOVE_BUTTONS.map((moveButton) => (
                           <button
                             key={moveButton.label}
@@ -3802,8 +4072,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               )}
 
           {!selectedLayout.isFrameColorLocked && (
-            <div ref={tutorialAnchorRefs?.frameColor}>
-              <div ref={paletteAnchorRef} style={{ marginBottom: 6 }}>
+            !selectedSticker && (
+            <div ref={tutorialAnchorRefs?.frameColor} style={{ borderTop: selectedImage ? '1px solid var(--atelier-line)' : undefined, paddingTop: selectedImage ? '8px' : undefined }}>
+              <div ref={paletteAnchorRef} style={{ marginBottom: isFrameColorOpen ? 8 : 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
                   <button
                     type="button"
@@ -3813,7 +4084,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       setIsFrameColorOpen((open) => !open);
                       setShowCustomPalette(false);
                     }}
-                    style={{ minHeight: '44px', fontSize: '14px' }}
+                    style={{ flex: 1, minHeight: '44px', fontSize: '14px' }}
                   >
                     프레임 색 바꾸기
                   </button>
@@ -3822,7 +4093,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       ref={customPickButtonRef}
                       type="button"
                       className="linear-button linear-button--secondary"
-                      style={{ height: 32, padding: '0 8px', fontSize: 14 }}
+                      style={{ minHeight: '44px', padding: '0 12px', fontSize: '13.5px', flexShrink: 0 }}
                       onClick={() => setShowCustomPalette((v) => !v)}
                       aria-expanded={showCustomPalette}
                     >
@@ -3832,14 +4103,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 </div>
                 {showCustomPalette && (
                   <div
-                    className="linear-card"
                     style={{
-                      marginTop: 6,
-                      padding: 8,
-                      border: 'var(--border-width) solid var(--linear-neutral-500)',
-                      borderRadius: '0',
-                      background: 'var(--linear-neutral-600)',
-                      boxShadow: 'var(--shadow-lg)'
+                      marginTop: 8,
+                      paddingTop: 10,
+                      borderTop: '1px solid var(--atelier-line)',
                     }}
                     role="group"
                     aria-label="원형 색상 팔레트"
@@ -3866,10 +4133,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                             top: palettePreview.y - 16,
                             width: 32,
                             height: 32,
-                            borderRadius: '0',
+                            borderRadius: '999px',
                             background: palettePreview.color,
-                            border: 'var(--border-width) solid var(--linear-neutral-500)',
-                            boxShadow: 'var(--shadow-sm)',
+                            border: '2px solid #FFFFFF',
+                            boxShadow: '0 2px 8px rgba(34, 29, 25, 0.22)',
                             pointerEvents: 'none',
                           }}
                           aria-hidden
@@ -3877,12 +4144,23 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         />
                       )}
                     </div>
+                    <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginTop: '10px', fontSize: '13.5px', color: 'var(--atelier-muted)' }}>
+                      <span>키보드로 색 고르기</span>
+                      <input
+                        type="color"
+                        className="linear-input"
+                        aria-label="프레임 색 직접 입력"
+                        value={frameColor}
+                        onChange={(event) => onFrameColorChange?.(event.target.value)}
+                        style={{ width: '44px', height: '44px', borderRadius: '8px' }}
+                      />
+                    </label>
                   </div>
                 )}
               </div>
               {/* 쉬운 팔레트: 외부 설정 기반 스와치 */}
               {isFrameColorOpen && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   {presetColors.map((color) => {
                     const isSelected = color.toLowerCase() === frameColor.toLowerCase();
                     return (
@@ -3891,22 +4169,13 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         type="button"
                         aria-label={getSwatchName(color)}
                         aria-pressed={isSelected}
-                        className="linear-button linear-button--secondary"
+                        className="linear-button linear-button--secondary atelier-frame-color-swatch"
                         onClick={() => onFrameColorChange?.(color)}
                         style={{
-                          width: 32,
-                          height: 32,
-                          minHeight: 32,
-                          borderRadius: '0',
-                          padding: 0,
                           backgroundColor: color,
-                          border: 'var(--border-width) solid var(--linear-neutral-500)',
-                          boxShadow: 'var(--shadow-sm)',
-                          flexShrink: 0,
+                          border: isSelected ? '2px solid var(--atelier-ink)' : '1px solid rgba(34, 29, 25, 0.2)',
+                          boxShadow: isSelected ? '0 0 0 2px var(--atelier-focus-ring)' : 'none',
                           color: getReadableMarkColor(color),
-                          fontSize: '18px',
-                          fontWeight: 900,
-                          lineHeight: 1,
                         }}
                         title={getSwatchName(color)}
                       >
@@ -3918,6 +4187,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               )}
               {/* 기본 컬러 인풋 제거: 커스텀 원형 팔레트 사용 */}
             </div>
+            )
           )}
 
           {/* 내 사진 스티커는 메뉴를 열어야만 보였습니다. 사진을 고른 자리에서 바로 만들 수 있게 합니다. */}
@@ -3926,7 +4196,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               type="button"
               className="linear-button linear-button--secondary"
               onClick={() => cutoutEdit.onCreate?.(selectedImage.id)}
-              style={{ ...PHOTO_PANEL_BUTTON_STYLE, width: '100%', marginTop: '8px' }}
+              style={{ ...PHOTO_PANEL_BUTTON_STYLE, width: '100%' }}
             >
               {CUTOUT_COPY.fromPhoto}
             </button>
@@ -3934,18 +4204,19 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
           {/* 사진 빼기 버튼 */}
           {selectedImage && (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', marginTop: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <button
                 type="button"
-                className="linear-button linear-button--secondary"
-                onClick={() => onImageDelete?.(selectedImage.id)}
+                className="linear-button linear-button--danger"
+                onClick={(event) => {
+                  isPhotoDeleteFocusRequestedRef.current = event.detail === 0 || event.currentTarget.matches(':focus-visible');
+                  onImageDelete?.(selectedImage.id);
+                }}
                 style={{
                   minHeight: '44px',
+                  width: '100%',
                   padding: '0 12px',
                   fontSize: '14px',
-                  backgroundColor: 'var(--linear-accent-error)',
-                  color: 'var(--linear-accent-white)',
-                  border: 'var(--border-width) solid var(--linear-neutral-500)'
                 }}
               >
                 이 사진 빼기
@@ -3958,15 +4229,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           {/* 선택된 스티커 편집 도구 */}
           {selectedSticker && (
             <div style={{
-              border: 'var(--border-width) solid var(--linear-neutral-500)',
-              padding: '12px',
-              background: 'var(--linear-neutral-700)',
-              marginTop: '8px',
+              borderTop: '1px solid var(--atelier-line)',
+              paddingTop: '10px',
               display: 'flex',
               flexDirection: 'column',
               gap: '10px'
             }}>
-              <h4 style={{ margin: '0', fontSize: '14px', color: 'var(--linear-neutral-50)' }}>{selectedSticker.cutout ? CUTOUT_COPY.sectionTitle : '스티커 편집'}</h4>
 
               {/* 낮은 가로 화면에서도 고른 직후 버튼이 다 보이게 안내보다 위에 둡니다 */}
               <div role="group" aria-label="스티커 크기" style={{ display: 'flex', gap: '6px' }}>
@@ -4057,7 +4325,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     {isCenterNoticeShown && stickerMoveGuide}
                     <button
                       type="button"
-                      className={`linear-button ${outline ? 'linear-button--primary' : 'linear-button--secondary'}`}
+                      className="linear-button linear-button--secondary"
                       onClick={() => cutoutEdit.onRegenerate(selectedSticker.id, { outline: !outline })}
                       aria-pressed={outline}
                       disabled={isCutoutCacheMissing}
@@ -4089,7 +4357,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                             <button
                               key={action}
                               type="button"
-                              className={`linear-button ${isActionSelected ? "linear-button--primary" : "linear-button--secondary"}`}
+                              className="linear-button linear-button--secondary"
                               aria-pressed={isActionSelected}
                               onClick={() => setCutoutBrushAction(action)}
                               style={{ flex: 1, minHeight: "44px", fontSize: "14px" }}
@@ -4135,7 +4403,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               <div style={{ display: 'flex', gap: '6px' }}>
                 <button
                   type="button"
-                  className={`linear-button ${selectedSticker.flipX ? 'linear-button--primary' : 'linear-button--secondary'}`}
+                  className="linear-button linear-button--secondary"
                   onClick={() => onStickerUpdate?.(selectedSticker.id, { flipX: !selectedSticker.flipX })}
                   aria-pressed={Boolean(selectedSticker.flipX)}
                   style={{
@@ -4148,7 +4416,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     minWidth: 0,
                     padding: '0 6px',
                     fontSize: '14px',
-                    border: 'var(--border-width) solid var(--linear-neutral-500)',
                   }}
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -4161,7 +4428,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 </button>
                 <button
                   type="button"
-                  className={`linear-button ${selectedSticker.flipY ? 'linear-button--primary' : 'linear-button--secondary'}`}
+                  className="linear-button linear-button--secondary"
                   onClick={() => onStickerUpdate?.(selectedSticker.id, { flipY: !selectedSticker.flipY })}
                   aria-pressed={Boolean(selectedSticker.flipY)}
                   style={{
@@ -4174,7 +4441,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     minWidth: 0,
                     padding: '0 6px',
                     fontSize: '14px',
-                    border: 'var(--border-width) solid var(--linear-neutral-500)',
                   }}
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -4190,23 +4456,52 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               {/* 색상 틴트 */}
               {!selectedSticker.cutout && (
                 <div>
-                  <p style={{ fontSize: '14px', color: 'var(--linear-secondary-300)', margin: '0 0 4px 0' }}>색 바꾸기</p>
-                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                    <input
-                      type="color"
-                      className="linear-input"
-                      value={selectedSticker.tintColor ?? '#000000'}
-                      onChange={(e) => onStickerUpdate?.(selectedSticker.id, { tintColor: e.target.value })}
-                      style={{
-                        width: '32px',
-                        height: '32px',
-                        padding: '2px',
-                        border: 'var(--border-width) solid var(--linear-neutral-500)',
-                        cursor: 'pointer',
-                      }}
+                  <p style={{ fontSize: '14px', color: 'var(--linear-secondary-300)', margin: '0 0 6px 0' }}>색 바꾸기</p>
+                  <div className="atelier-sticker-color-row">
+                    <label
+                      className="linear-button linear-button--secondary atelier-sticker-color-trigger"
                       title="스티커 색 고르기"
-                      aria-label="스티커 색 고르기"
-                    />
+                    >
+                      <input
+                        type="color"
+                        className="atelier-sticker-color-trigger__input"
+                        value={selectedSticker.tintColor ?? '#888888'}
+                        onChange={(e) => onStickerUpdate?.(selectedSticker.id, { tintColor: e.target.value })}
+                        title="스티커 색 고르기"
+                        aria-label="스티커 색 고르기"
+                      />
+                      {selectedSticker.tintColor ? (
+                        <>
+                          <span
+                            className="atelier-sticker-color-trigger__swatch"
+                            style={{ backgroundColor: selectedSticker.tintColor }}
+                            aria-hidden="true"
+                          />
+                          <span>색 바꾸기</span>
+                        </>
+                      ) : (
+                        <>
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <circle cx="13.5" cy="6.5" r=".8" fill="currentColor" />
+                            <circle cx="17.5" cy="10.5" r=".8" fill="currentColor" />
+                            <circle cx="8.5" cy="7.5" r=".8" fill="currentColor" />
+                            <circle cx="6.5" cy="12.5" r=".8" fill="currentColor" />
+                            <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.75 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z" />
+                          </svg>
+                          <span>원래 색 · 색 고르기</span>
+                        </>
+                      )}
+                    </label>
+                    {selectedSticker.tintColor !== null && (
+                      <button
+                        type="button"
+                        className="linear-button linear-button--secondary"
+                        onClick={() => onStickerUpdate?.(selectedSticker.id, { tintColor: null })}
+                        style={{ minHeight: '44px', padding: '0 12px', fontSize: '13.5px', whiteSpace: 'nowrap', flexShrink: 0 }}
+                      >
+                        원래 색
+                      </button>
+                    )}
                   </div>
                 </div>
               )}
@@ -4223,7 +4518,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               {isStickerDetailOpen && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   <p style={{ margin: 0, fontSize: '14px', color: 'var(--linear-secondary-300)' }}>스티커 옮기기</p>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                  <div className="atelier-move-grid">
                     {MOVE_BUTTONS.map((moveButton) => (
                       <button
                         key={moveButton.label}
@@ -4277,18 +4572,59 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     onClick={() => onStickerUpdate?.(selectedSticker.id, getStickerEditResetUpdates())}
                     disabled={!canResetStickerEdit}
                     style={{
-                      height: stickerControlHeight,
+                      minHeight: stickerControlHeight,
                       fontSize: '14px',
-                      border: 'var(--border-width) solid var(--linear-neutral-500)',
                     }}
                   >
                     처음대로
                   </button>
                 </div>
               )}
+              {onStickerDelete && (
+                <button
+                  type="button"
+                  className="linear-button linear-button--danger"
+                  onClick={(event) => {
+                    const isKeyboardFocused = event.detail === 0 || event.currentTarget.matches(':focus-visible');
+                    onStickerDelete(selectedSticker.id);
+                    if (isKeyboardFocused) {
+                      window.requestAnimationFrame(() => {
+                        if (undoButtonRef.current && !undoButtonRef.current.disabled) {
+                          undoButtonRef.current.focus();
+                        } else {
+                          stageWrapperRef.current?.focus({ preventScroll: true });
+                        }
+                      });
+                    }
+                  }}
+                  style={{ minHeight: '44px', width: '100%', padding: '0 12px', fontSize: '14px' }}
+                >
+                  고른 것 지우기
+                </button>
+              )}
             </div>
           )}
+
+          {!isTouchStickerLayout && (
+            <p className="atelier-shortcut-hint">
+              {isPhotoEraseMode || photoEdit.toolMode === "erase-cutout"
+                ? "Esc 지우기 끝내기 · Ctrl+Z 되돌리기"
+                : "Ctrl+Z 되돌리기 · Ctrl+S 저장 · 방향키 이동 · +/− 크기 · R 회전 · Del 삭제"}
+            </p>
+          )}
+            </>
+          )}
         </div>
+      </div>
+
+      <div style={{ display: 'none' }}>
+        <input
+          ref={multiFileInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          onChange={handleMultiFileSelect}
+        />
       </div>
 
       <input

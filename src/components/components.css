@@ -1,7 +1,7 @@
 /*
- * Neo-Brutalism Design System
- * Main Color: Beige
- * App UI Transformation
+ * Command Atelier Design System (Linear × Apple Hybrid)
+ * Brand Palette: Bright Ivory (#FBF9F5) & Warm Beige (#F3ECE1)
+ * 1px warm hairlines, calm elevation, WCAG 2.2 AA+ contrast, 44px+ touch ergonomics
  */
 
 *,
@@ -14,209 +14,268 @@ html,
 body {
   word-break: keep-all;
   overflow-wrap: break-word;
+  color-scheme: light;
 }
 
 :root {
   /* ================================
-     Neo-Brutalism Colors
+     Command Atelier Brand Palette
      ================================ */
 
-  --linear-primary-500: #E3D5CA;
-  /* Beige Primary */
-  --linear-primary-hover: #D5BFAF;
-  --linear-primary-active: #D5BFAF;
+  --atelier-bg: #FBF9F5;
+  --atelier-bg-gradient: linear-gradient(160deg, #FDFBF8 0%, #F4ECE1 100%);
+  --atelier-beige: #F3ECE1;
+  --atelier-beige-hover: #EAE1D3;
+  --atelier-stage-mat: rgba(243, 236, 225, 0.58);
+  --atelier-surface: #FFFFFF;
+  --atelier-glass: rgba(255, 255, 255, 0.88);
+  --atelier-line: #E8DFD2;
+  --atelier-line-strong: #D4C6B3;
+  --atelier-line-hover: #BFA98E;
+  --atelier-ink: #221D19;
+  --atelier-ink-hover: #362F2A;
+  --atelier-muted: #5E544A;
+  --atelier-bronze: #967452;
+  --atelier-bronze-text: #7A5B3D;
+  --atelier-focus-ring: rgba(150, 116, 82, 0.28);
 
-  --linear-neutral-900: #F5EBE6;
-  /* Main Background (Beige) */
-  --linear-neutral-700: #FFF9F5;
-  /* Sub Background */
+  /* Semantic Design Tokens (shared across components) */
+  --linear-primary-500: #221D19;
+  --linear-primary-hover: #362F2A;
+  --linear-primary-active: #181411;
+
+  --linear-neutral-900: #F3ECE1;
+  --linear-neutral-700: #FBF9F5;
   --linear-neutral-600: #FFFFFF;
-  /* Card Background */
-  --linear-neutral-500: #000000;
-  /* Deep Black Borders */
-  --linear-neutral-400: #000000;
-  /* Input Borders */
-  --linear-neutral-300: #555555;
-  /* Muted Borders */
+  --linear-neutral-500: #E8DFD2;
+  --linear-neutral-400: #D4C6B3;
+  --linear-neutral-300: #D4C6B3;
 
-  --linear-neutral-50: #000000;
-  /* Main Text */
-  --linear-secondary-400: #333333;
-  /* Secondary Text */
-  --linear-secondary-300: #000000;
-  /* Subheading */
-  --linear-secondary-200: #444444;
-  /* Muted Text */
+  --linear-neutral-50: #221D19;
+  --linear-text-primary: #221D19;
+  --linear-secondary-400: #5E544A;
+  --linear-secondary-300: #3B332C;
+  --linear-secondary-200: #6A5F54;
 
-  --linear-accent-white: #000000;
-  /* Brutalism buttons often use black text */
-  --linear-accent-success: #52B788;
-  --linear-accent-success-bg: #95D5B2;
-  --linear-accent-warning: #FFB703;
-  --linear-accent-warning-bg: #FFE6A7;
-  --linear-accent-error: #E63946;
-  --linear-accent-error-bg: #FF9B9B;
-  --linear-accent-info: #A2D2FF;
+  --linear-accent-white: #FFFEFA;
+  --linear-accent-success: #3E6B38;
+  --linear-accent-success-bg: #EEF4EC;
+  --linear-accent-warning: #8C6220;
+  --linear-accent-warning-bg: #FBF4E4;
+  --linear-accent-error: #A63228;
+  --linear-accent-error-bg: #FCEEEB;
+  --linear-accent-info: #967452;
 
-  --linear-overlay-light: rgba(0, 0, 0, 0.05);
-  --linear-overlay-medium: rgba(0, 0, 0, 0.1);
-  --linear-overlay-dark: rgba(0, 0, 0, 0.2);
-  --linear-overlay-darker: rgba(0, 0, 0, 0.4);
-  --linear-backdrop: rgba(245, 235, 230, 0.8);
-  /* Beige backdrop */
+  --linear-overlay-light: rgba(150, 116, 82, 0.12);
+  --linear-overlay-medium: rgba(34, 29, 25, 0.08);
+  --linear-overlay-dark: rgba(34, 29, 25, 0.18);
+  --linear-overlay-darker: rgba(34, 29, 25, 0.36);
+  --linear-backdrop: rgba(34, 29, 25, 0.34);
 
   /* ================================
-     Neo-Brutalism Typography & Spacing
+     Typography & Spacing (Operate Mode)
      ================================ */
 
-  --linear-font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --linear-font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
 
-  --linear-text-6xl: 64px;
-  --linear-text-5xl: 56px;
-  --linear-text-xl: 24px;
-  --linear-text-lg: 18px;
-  --linear-text-base: 16px;
-  --linear-text-sm: 14px;
+  --linear-text-6xl: 36px;
+  --linear-text-5xl: 28px;
+  --linear-text-xl: 22px;
+  --linear-text-lg: 17.5px;
+  --linear-text-md: 14.5px;
+  --linear-text-base: 14px;
+  --linear-text-sm: 13.5px;
   --linear-text-xs: 12px;
-  --linear-text-xxs: 10px;
+  --linear-text-xxs: 11px;
 
-  --linear-font-normal: 600;
-  --linear-font-medium: 700;
-  --linear-font-semibold: 800;
+  --linear-font-normal: 400;
+  --linear-font-medium: 600;
+  --linear-font-semibold: 700;
+  --linear-font-bold: 700;
 
-  --linear-leading-tight: 1;
-  --linear-leading-snug: 1.1;
-  --linear-leading-normal: 1.33;
-  --linear-leading-relaxed: 1.5;
-  --linear-leading-loose: 1.7;
+  --linear-leading-tight: 1.15;
+  --linear-leading-snug: 1.25;
+  --linear-leading-normal: 1.4;
+  --linear-leading-relaxed: 1.55;
+  --linear-leading-loose: 1.65;
 
-  --linear-tracking-tight: -2px;
-  --linear-tracking-snug: -1px;
-  --linear-tracking-normal: 0px;
-  --linear-tracking-wide: 1px;
+  --linear-tracking-tight: -0.025em;
+  --linear-tracking-snug: -0.015em;
+  --linear-tracking-normal: 0em;
+  --linear-tracking-wide: 0.02em;
 
   --linear-space-1: 8px;
-  --linear-space-2: 16px;
-  --linear-space-3: 24px;
-  --linear-space-4: 32px;
-  --linear-space-6: 48px;
-  --linear-space-8: 64px;
-  --linear-space-12: 96px;
+  --linear-space-2: 14px;
+  --linear-space-3: 18px;
+  --linear-space-4: 24px;
+  --linear-space-6: 36px;
+  --linear-space-8: 48px;
+  --linear-space-12: 72px;
 
-  /* Brutalism Borders & Shadows */
-  --linear-radius-sm: 0px;
-  --linear-radius-base: 0px;
-  --linear-radius-lg: 0px;
-  --linear-radius-xl: 0px;
+  /* Geometry & Hairline Elevation */
+  --linear-radius-sm: 8px;
+  --linear-radius-base: 10px;
+  --linear-radius-lg: 14px;
+  --linear-radius-xl: 18px;
+  --radius-base: 12px;
 
-  --border-width: 3px;
-  --shadow-sm: 2px 2px 0px 0px #000;
-  --shadow-base: 4px 4px 0px 0px #000;
-  --shadow-hover: 6px 6px 0px 0px #000;
-  --shadow-active: 0px 0px 0px 0px #000;
-  --shadow-lg: 8px 8px 0px 0px #000;
+  --border-width: 1px;
+  --shadow-sm: 0 1px 2px rgba(48, 36, 24, 0.04);
+  --shadow-base: 0 1px 3px rgba(48, 36, 24, 0.05);
+  --shadow-hover: 0 4px 12px rgba(48, 36, 24, 0.08);
+  --shadow-active: 0 1px 2px rgba(48, 36, 24, 0.04);
+  --shadow-lg: 0 12px 28px rgba(34, 29, 25, 0.16), 0 2px 6px rgba(34, 29, 25, 0.06);
+}
+
+/* Browser Surface Theming */
+::selection {
+  background-color: rgba(150, 116, 82, 0.22);
+  color: var(--atelier-ink);
 }
 
 /* Base */
 html {
-  color: var(--linear-neutral-50);
-  background-color: var(--linear-neutral-900);
+  color: var(--atelier-ink);
+  background-color: var(--atelier-bg);
   font-family: var(--linear-font-family);
   font-size: var(--linear-text-base);
   font-weight: var(--linear-font-normal);
-  line-height: normal;
-  letter-spacing: normal;
+  line-height: var(--linear-leading-normal);
+  letter-spacing: var(--linear-tracking-normal);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 body {
-  color: var(--linear-neutral-50);
-  background-color: var(--linear-neutral-900);
+  color: var(--atelier-ink);
+  background: var(--atelier-bg-gradient);
   font-family: var(--linear-font-family);
   font-size: var(--linear-text-base);
   font-weight: var(--linear-font-normal);
   line-height: var(--linear-leading-relaxed);
   margin: 0;
   padding: 0;
+  caret-color: var(--atelier-bronze);
 }
 
-/* Typography Components */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+button:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid var(--atelier-bronze);
+  outline-offset: 2px;
+}
+
+/* 프로그램으로 초점을 옮기는 대화상자·시트 카드·앱 컨테이너(tabIndex=-1)의 기본 브라우저 외곽선만 정리합니다. */
+[role="dialog"][tabindex="-1"]:focus,
+.linear-card[tabindex="-1"]:focus,
+.app-mobile-sheet[tabindex="-1"]:focus,
+.atelier-calendar-lightbox[tabindex="-1"]:focus,
+.app-container[tabindex="-1"]:focus,
+.app-main[tabindex="-1"]:focus {
+  outline: none;
+}
+
+/* Typography */
 h1 {
-  color: var(--linear-neutral-50);
+  color: var(--atelier-ink);
   font-family: var(--linear-font-family);
-  font-size: var(--linear-text-6xl);
-  font-weight: 900;
+  font-size: var(--linear-text-xl);
+  font-weight: 700;
+  letter-spacing: var(--linear-tracking-tight);
   line-height: var(--linear-leading-tight);
-  text-transform: uppercase;
   margin: 0;
 }
 
 h2 {
-  color: var(--linear-neutral-50);
+  color: var(--atelier-ink);
   font-family: var(--linear-font-family);
-  font-size: var(--linear-text-5xl);
-  font-weight: 800;
+  font-size: var(--linear-text-lg);
+  font-weight: 700;
+  letter-spacing: var(--linear-tracking-tight);
   line-height: var(--linear-leading-snug);
-  text-transform: uppercase;
+  margin: 0;
+}
+
+.atelier-home-card h2,
+.atelier-category-header h2,
+.atelier-calendar-header--showcase h2 {
+  font-size: 19px;
+}
+
+.atelier-panel-title {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  color: var(--atelier-ink);
   margin: 0;
 }
 
 h3 {
-  color: var(--linear-neutral-50);
+  color: var(--atelier-ink);
   font-family: var(--linear-font-family);
-  font-size: var(--linear-text-xl);
-  font-weight: 800;
+  font-size: var(--linear-text-md);
+  font-weight: 700;
+  letter-spacing: var(--linear-tracking-snug);
   line-height: var(--linear-leading-normal);
-  text-transform: uppercase;
   margin: 0;
 }
 
 h4 {
-  color: var(--linear-neutral-50);
+  color: var(--atelier-ink);
   font-family: var(--linear-font-family);
   font-size: var(--linear-text-sm);
-  font-weight: 800;
-  line-height: var(--linear-leading-loose);
-  text-transform: uppercase;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: var(--linear-leading-normal);
   margin: 0;
 }
 
 p {
-  color: var(--linear-secondary-400);
+  color: var(--atelier-muted);
   font-family: var(--linear-font-family);
-  font-size: var(--linear-text-base);
-  font-weight: 600;
+  font-size: var(--linear-text-sm);
+  font-weight: 400;
   line-height: var(--linear-leading-relaxed);
   margin: 0;
 }
 
 /* ================================
-   UI Components
+   UI Components — Linear × Apple Hybrid
    ================================ */
 
 /* Buttons */
 .linear-button {
   font-family: var(--linear-font-family);
-  font-weight: 800;
-  border: var(--border-width) solid #000;
-  border-radius: 0;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  border: var(--border-width) solid var(--atelier-line);
+  border-radius: var(--linear-radius-base);
   box-shadow: var(--shadow-sm);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   text-decoration: none;
-  text-transform: uppercase;
-  transition: all 0.1s ease-in-out;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
 }
 
 .linear-button:hover {
-  transform: translate(-2px, -2px);
-  box-shadow: var(--shadow-base);
-  z-index: 1;
+  background-color: var(--atelier-beige);
+  border-color: var(--atelier-line-strong);
+  box-shadow: var(--shadow-sm);
 }
 
 .linear-button:active {
-  transform: translate(2px, 2px);
+  background-color: var(--atelier-beige-hover);
   box-shadow: var(--shadow-active);
 }
 
@@ -237,85 +296,148 @@ p {
 }
 
 .linear-button--primary {
-  background-color: var(--linear-primary-500);
-  color: var(--linear-neutral-50);
+  background-color: var(--atelier-ink);
+  border-color: var(--atelier-ink);
+  color: var(--linear-accent-white);
   font-size: var(--linear-text-sm);
   padding: 0 var(--linear-space-3);
-  line-height: var(--linear-leading-loose);
+  line-height: var(--linear-leading-normal);
   min-height: 40px;
 }
 
+.linear-button--primary:hover:not(:disabled) {
+  background-color: var(--atelier-ink-hover);
+  border-color: var(--atelier-ink-hover);
+  color: var(--linear-accent-white);
+}
+
+.linear-button--primary:active:not(:disabled) {
+  background-color: var(--linear-primary-active);
+  border-color: var(--linear-primary-active);
+}
+
+/* 꺼진 주 버튼은 opacity 중첩으로 대비가 떨어지지 않게 웜 스톤 면 + 5.4:1 이상 텍스트로 표현합니다. */
+.linear-button--primary:disabled {
+  opacity: 1;
+  background-color: #E7DFD3;
+  border-color: var(--atelier-line-strong);
+  color: var(--atelier-muted);
+}
+
 .linear-button--secondary {
-  background-color: var(--linear-neutral-600);
-  color: var(--linear-neutral-50);
-  font-size: var(--linear-text-xs);
+  background-color: var(--atelier-surface);
+  border-color: var(--atelier-line);
+  color: var(--atelier-ink);
+  font-size: var(--linear-text-sm);
   padding: 0 var(--linear-space-2);
   line-height: var(--linear-leading-normal);
   min-height: 32px;
 }
 
+.linear-button--secondary[aria-pressed="true"]:not([style*="background-color"]) {
+  background-color: #EFE3D4;
+  border-color: var(--atelier-bronze);
+  color: var(--atelier-ink);
+  font-weight: 700;
+}
+
+.linear-button--secondary[aria-pressed="true"]:not([style*="background-color"]):hover:not(:disabled) {
+  background-color: #E7D6C2;
+  border-color: var(--atelier-bronze-text);
+}
+
+.linear-button--danger {
+  background-color: var(--linear-accent-error-bg);
+  border-color: #EAC4BC;
+  color: var(--linear-accent-error);
+}
+
+.linear-button--danger:hover:not(:disabled) {
+  background-color: #F7DCD6;
+  border-color: #DDA89D;
+  color: #8A241C;
+}
+
+.linear-button--pill {
+  border-radius: 999px;
+}
+
 /* Navigation */
 .linear-nav {
-  background-color: var(--linear-neutral-900);
-  border-bottom: var(--border-width) solid #000;
+  background-color: var(--atelier-glass);
+  border-bottom: var(--border-width) solid var(--atelier-line);
 }
 
 .linear-nav-link {
-  color: var(--linear-neutral-50);
+  color: var(--atelier-ink);
   font-family: var(--linear-font-family);
-  font-weight: 800;
+  font-weight: 600;
   text-decoration: none;
-  text-transform: uppercase;
   border: var(--border-width) solid transparent;
+  border-radius: var(--linear-radius-sm);
   padding: var(--linear-space-1);
 }
 
 .linear-nav-link:hover {
-  background-color: var(--linear-neutral-600);
-  border-color: #000;
-  box-shadow: var(--shadow-sm);
+  background-color: var(--atelier-beige);
+  border-color: var(--atelier-line);
 }
 
-/* Header */
+/* Header / Main / Footer */
 .linear-header {
-  background-color: var(--linear-primary-500);
-  border-bottom: var(--border-width) solid #000;
-  box-shadow: var(--shadow-sm);
+  background-color: var(--atelier-glass);
+  border-bottom: var(--border-width) solid var(--atelier-line);
   z-index: 10;
   position: relative;
 }
 
-/* Main Content */
 .linear-main {
-  padding-top: var(--linear-space-8);
+  padding-top: var(--linear-space-6);
 }
 
-/* Footer */
 .linear-footer {
-  background-color: var(--linear-primary-500);
-  color: var(--linear-neutral-50);
-  border-top: var(--border-width) solid #000;
+  background-color: var(--atelier-beige);
+  color: var(--atelier-ink);
+  border-top: var(--border-width) solid var(--atelier-line);
   padding: var(--linear-space-2) 0;
-  font-weight: 800;
+  font-weight: 600;
 }
 
-/* State Colors */
+/* State Colors (Botanical Atelier Tones, WCAG AA+) */
 .linear-status--success {
-  color: var(--linear-neutral-50);
+  color: #264222;
   background-color: var(--linear-accent-success-bg);
-  border: var(--border-width) solid #000;
+  border: var(--border-width) solid #C8DEC2;
+  border-radius: var(--linear-radius-base);
+  padding: 10px 12px;
+}
+
+.linear-status--success p {
+  color: #264222;
 }
 
 .linear-status--warning {
-  color: var(--linear-neutral-50);
+  color: #5C4312;
   background-color: var(--linear-accent-warning-bg);
-  border: var(--border-width) solid #000;
+  border: var(--border-width) solid #E6D3A5;
+  border-radius: var(--linear-radius-base);
+  padding: 10px 12px;
+}
+
+.linear-status--warning p {
+  color: #5C4312;
 }
 
 .linear-status--error {
-  color: var(--linear-neutral-50);
+  color: #8C2820;
   background-color: var(--linear-accent-error-bg);
-  border: var(--border-width) solid #000;
+  border: var(--border-width) solid #ECC4BC;
+  border-radius: var(--linear-radius-base);
+  padding: 10px 12px;
+}
+
+.linear-status--error p {
+  color: #8C2820;
 }
 
 /* Container */
@@ -345,35 +467,36 @@ p {
 /* Grid System */
 .linear-grid {
   display: grid;
-  gap: var(--linear-space-3);
+  gap: var(--linear-space-2);
 }
 
 .linear-flex {
   display: flex;
-  gap: var(--linear-space-2);
+  gap: var(--linear-space-1);
 }
 
 /* Card Component */
 .linear-card {
-  background-color: var(--linear-neutral-600);
-  border-radius: 0;
+  position: relative;
+  background-color: var(--atelier-surface);
+  border-radius: 16px;
   padding: var(--linear-space-3);
-  border: var(--border-width) solid #000;
+  border: var(--border-width) solid var(--atelier-line);
   box-shadow: var(--shadow-base);
-  transition: all 0.1s ease-in-out;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 
 .linear-card:not(.linear-card--static):hover {
-  transform: translate(-2px, -2px);
-  box-shadow: var(--shadow-hover);
+  border-color: #DCD0BF;
 }
 
 /* 오래 걸리는 일을 기다리는 막대. 끝나는 때를 몰라 점점 느리게 한 번만 차오르고, 움직임을 줄인 손님에게는 보이지 않습니다. */
 .linear-progress {
   width: 100%;
-  height: 14px;
-  border: 2px solid #000;
-  background-color: var(--linear-neutral-600);
+  height: 8px;
+  border: var(--border-width) solid var(--atelier-line-strong);
+  border-radius: 999px;
+  background-color: var(--atelier-beige);
   overflow: hidden;
 }
 
@@ -381,7 +504,8 @@ p {
   content: "";
   display: block;
   height: 100%;
-  background-color: #FFB703;
+  background-color: var(--atelier-bronze);
+  border-radius: 999px;
   transform-origin: left;
 }
 
@@ -409,23 +533,65 @@ p {
 
 /* Input Field */
 .linear-input {
-  background-color: var(--linear-neutral-600);
-  border: var(--border-width) solid #000;
-  border-radius: 0;
-  box-shadow: var(--shadow-sm);
-  color: var(--linear-neutral-50);
+  background-color: var(--atelier-surface);
+  border: var(--border-width) solid var(--atelier-line-strong);
+  border-radius: var(--linear-radius-base);
+  box-shadow: inset 0 1px 2px rgba(48, 36, 24, 0.03);
+  color: var(--atelier-ink);
   font-family: var(--linear-font-family);
-  font-weight: 700;
-  padding: var(--linear-space-1) var(--linear-space-2);
-  transition: all 0.1s ease-in-out;
+  font-weight: 500;
+  font-size: var(--linear-text-sm);
+  padding: 8px 12px;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.linear-input::placeholder {
+  color: #6E6256;
+  opacity: 1;
+}
+
+.linear-input:hover:not(:disabled) {
+  border-color: var(--atelier-line-hover);
 }
 
 .linear-input:focus {
-  outline: 3px solid var(--linear-neutral-500);
-  outline-offset: 2px;
-  background-color: var(--linear-neutral-900);
-  box-shadow: var(--shadow-base);
-  transform: translate(-1px, -1px);
+  outline: 2px solid var(--atelier-bronze);
+  outline-offset: 1px;
+  border-color: var(--atelier-bronze);
+  background-color: var(--atelier-surface);
+  box-shadow: 0 0 0 4px var(--atelier-focus-ring);
+}
+
+input[type="color"].linear-input {
+  padding: 3px;
+  cursor: pointer;
+}
+
+input[type="color"].linear-input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+input[type="color"].linear-input::-webkit-color-swatch {
+  border: 1px solid rgba(34, 29, 25, 0.16);
+  border-radius: 6px;
+}
+
+input[type="color"].linear-input::-moz-color-swatch {
+  border: 1px solid rgba(34, 29, 25, 0.16);
+  border-radius: 6px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* Hide spin buttons for number input */
@@ -445,50 +611,56 @@ p {
 .linear-badge {
   display: inline-flex;
   align-items: center;
-  padding: 4px var(--linear-space-1);
-  border: 2px solid #000;
-  box-shadow: 2px 2px 0px 0px #000;
-  border-radius: 0;
+  padding: 4px 10px;
+  border: var(--border-width) solid var(--atelier-line);
+  border-radius: 999px;
   font-size: var(--linear-text-xs);
-  font-weight: 800;
-  text-transform: uppercase;
+  font-weight: 600;
+  background-color: var(--atelier-beige);
+  color: var(--atelier-ink);
 }
 
 .linear-badge--primary {
-  background-color: var(--linear-primary-500);
-  color: var(--linear-neutral-50);
+  background-color: var(--atelier-beige);
+  color: var(--atelier-ink);
 }
 
 .linear-badge--success {
-  background-color: var(--linear-accent-success);
-  color: var(--linear-neutral-50);
+  background-color: var(--linear-accent-success-bg);
+  border-color: #C8DEC2;
+  color: #264222;
 }
 
 /* Select Dropdown */
 .linear-select {
-  background-color: var(--linear-neutral-600);
-  border: var(--border-width) solid #000;
-  border-radius: 0;
+  background-color: var(--atelier-surface);
+  border: var(--border-width) solid var(--atelier-line-strong);
+  border-radius: var(--linear-radius-base);
   box-shadow: var(--shadow-sm);
-  color: var(--linear-neutral-50);
+  color: var(--atelier-ink);
   font-family: var(--linear-font-family);
-  font-weight: 700;
-  padding: var(--linear-space-1) var(--linear-space-2);
+  font-weight: 500;
+  font-size: var(--linear-text-sm);
+  padding: 8px 12px;
   cursor: pointer;
   appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpolyline points='6,9 12,15 18,9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235E544A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6,9 12,15 18,9'%3E%3C/polyline%3E%3C/svg%3E");
   background-repeat: no-repeat;
-  background-position: right var(--linear-space-1) center;
-  padding-right: calc(var(--linear-space-2) + 24px);
-  transition: all 0.1s ease-in-out;
+  background-position: right 10px center;
+  padding-right: 34px;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.linear-select:hover:not(:disabled) {
+  border-color: var(--atelier-line-hover);
 }
 
 .linear-select:focus {
-  outline: 3px solid var(--linear-neutral-500);
-  outline-offset: 2px;
-  background-color: var(--linear-neutral-900);
-  box-shadow: var(--shadow-base);
-  transform: translate(-1px, -1px);
+  outline: 2px solid var(--atelier-bronze);
+  outline-offset: 1px;
+  border-color: var(--atelier-bronze);
+  background-color: var(--atelier-surface);
+  box-shadow: 0 0 0 4px var(--atelier-focus-ring);
 }
 
 /* Number Input - Small size for 2 digits */
@@ -499,37 +671,216 @@ p {
   padding-right: 0;
 }
 
-/* App Layout Components */
+/* ================================
+   Command Atelier Shell & Top Bar
+   ================================ */
+
 .app-container {
   display: flex;
   flex-direction: column;
   height: 100vh;
   min-height: 100dvh;
   width: 100vw;
-  background-color: var(--linear-neutral-900);
-  color: var(--linear-neutral-50);
+  background: var(--atelier-bg-gradient);
+  color: var(--atelier-ink);
+}
+
+.atelier-skip-link {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: 10010;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 16px;
+  border-radius: 10px;
+  background: var(--atelier-ink);
+  color: var(--linear-accent-white);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: var(--shadow-lg);
+}
+
+.atelier-skip-link:focus {
+  top: 12px;
+  outline: 2px solid var(--atelier-bronze);
+  outline-offset: 2px;
+}
+
+.atelier-topbar {
+  margin: 12px 16px 0;
+  padding: 6px 14px;
+  min-height: 52px;
+  background: var(--atelier-surface);
+  border: 1px solid var(--atelier-line);
+  border-radius: 14px;
+  box-shadow: var(--shadow-base);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.atelier-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.atelier-brand__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background-color: var(--atelier-bronze);
+  box-shadow: 0 0 0 3px var(--atelier-beige);
+  flex-shrink: 0;
+}
+
+.atelier-brand__title {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  color: var(--atelier-ink);
+  white-space: nowrap;
+}
+
+.atelier-brand__sep {
+  color: #C9BBA8;
+  font-size: 13px;
+  user-select: none;
+}
+
+.atelier-brand__context {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--atelier-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.atelier-steps {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.atelier-step-chevron {
+  color: #C4B5A2;
+  font-size: 13px;
+  line-height: 1;
+  user-select: none;
+}
+
+.atelier-step {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--atelier-muted);
+  font-size: 13px;
+  font-weight: 500;
+  min-height: 36px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.atelier-step--indicator {
+  color: var(--atelier-muted);
+  font-weight: 500;
+  cursor: default;
+}
+
+button.atelier-step {
+  cursor: pointer;
+}
+
+button.atelier-step:hover:not(:disabled) {
+  background-color: var(--atelier-beige);
+  color: var(--atelier-ink);
+}
+
+button.atelier-step:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.atelier-step__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: #D2C4B2;
+  flex-shrink: 0;
+}
+
+.atelier-step.is-active {
+  background-color: var(--atelier-beige);
+  border-color: var(--atelier-line);
+  color: var(--atelier-ink);
+  font-weight: 600;
+}
+
+.atelier-step.is-active .atelier-step__dot {
+  background-color: var(--atelier-bronze);
+}
+
+.atelier-step.is-done .atelier-step__dot {
+  background-color: var(--linear-accent-success);
+}
+
+.atelier-topbar__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.atelier-topbar-save {
+  min-height: 40px;
+  padding: 0 16px;
+  gap: 6px;
+  font-size: 13.5px;
+  border-radius: 999px;
+}
+
+.atelier-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background-color: var(--atelier-beige);
+  color: var(--atelier-ink);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.atelier-chip--bronze {
+  background-color: #F4EAE0;
+  color: var(--atelier-bronze-text);
+}
+
+.atelier-chip--sage {
+  background-color: var(--linear-accent-success-bg);
+  color: #264222;
 }
 
 .app-header {
-  background-color: var(--linear-primary-500);
-  border-bottom: var(--border-width) solid #000;
-  box-shadow: var(--shadow-sm);
+  background-color: var(--atelier-glass);
+  border-bottom: var(--border-width) solid var(--atelier-line);
   padding: var(--linear-space-2) var(--linear-space-3);
   z-index: 10;
-}
-
-.app-header h1 {
-  margin: 0;
-  font-size: var(--linear-text-xl);
-  font-weight: 900;
-  color: var(--linear-neutral-50);
-}
-
-.app-header p {
-  margin: 4px 0 0 0;
-  font-size: var(--linear-text-sm);
-  font-weight: 700;
-  color: var(--linear-neutral-50);
 }
 
 .app-main {
@@ -537,17 +888,151 @@ p {
   flex-direction: row;
   flex: 1;
   min-height: 0;
-  gap: var(--linear-space-3);
-  padding: var(--linear-space-3);
-  background-color: var(--linear-neutral-700);
+  gap: 14px;
+  padding: 12px 16px 16px;
+  background: transparent;
   overflow: hidden;
 }
 
+/* Floating Left Icon Rail — stacking context를 만들지 않아 튜토리얼 강조(z-index: 999)가 오버레이(998) 위로 선명하게 올라옵니다. */
+.atelier-rail {
+  width: 72px;
+  background: var(--atelier-surface);
+  border: 1px solid var(--atelier-line);
+  border-radius: 14px;
+  box-shadow: var(--shadow-base);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 6px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.atelier-rail-btn {
+  width: 100%;
+  min-height: 52px;
+  padding: 6px 2px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--atelier-muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.atelier-rail-btn:hover {
+  background-color: var(--atelier-beige);
+  color: var(--atelier-ink);
+}
+
+.atelier-rail-btn.is-active {
+  background-color: #EFE3D4;
+  border-color: var(--atelier-bronze);
+  color: var(--atelier-ink);
+}
+
+.atelier-rail-btn__label {
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.15;
+  white-space: nowrap;
+  letter-spacing: -0.01em;
+}
+
+.atelier-rail-btn__label--wrap {
+  white-space: normal;
+  word-break: keep-all;
+  text-align: center;
+}
+
+.atelier-rail-save {
+  width: 100%;
+  min-height: 54px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 2px;
+  border-radius: 10px;
+  background-color: var(--atelier-beige);
+  border-color: var(--atelier-line-strong);
+  color: var(--atelier-ink);
+}
+
+.atelier-rail-save:hover:not(:disabled) {
+  background-color: #EFE3D4;
+  border-color: var(--atelier-bronze);
+}
+
+.atelier-rail-save:disabled {
+  background-color: var(--atelier-bg);
+  border-color: var(--atelier-line);
+  color: var(--atelier-muted);
+}
+
 .app-desktop-side-panel {
+  width: 296px;
+  flex-shrink: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: visible;
+}
+
+.app-desktop-side-panel--calendar {
+  width: 320px;
+}
+
+.app-desktop-side-panel--calendar-showcase {
+  width: auto;
+  flex: 1;
+  min-width: 0;
+}
+
+.app-desktop-center-panel[hidden] {
+  display: none;
+}
+
+.atelier-choice-btn {
+  width: 100%;
+  height: 44px;
+  padding: 0;
+  font-size: 14px;
+  border-radius: 10px;
+}
+
+.atelier-choice-btn--compact {
+  height: 38px;
+  font-size: 13px;
+}
+
+.atelier-font-option {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 12px 14px;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  border-bottom: 1px solid var(--atelier-line);
+  font-size: 14px;
+  background: transparent;
+}
+
+.atelier-font-option:last-child {
+  border-bottom: none;
+}
+
+.atelier-font-option.is-selected {
+  background: var(--atelier-beige);
 }
 
 .app-desktop-center-panel {
@@ -559,6 +1044,424 @@ p {
   overflow: visible;
   position: relative;
 }
+
+.atelier-rechoose-pill {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 10;
+  background: var(--atelier-surface);
+  border: 1px solid var(--atelier-line);
+  border-radius: 999px;
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+  color: var(--atelier-muted);
+  box-shadow: var(--shadow-sm);
+}
+
+.atelier-rechoose-pill:hover {
+  background: var(--atelier-surface);
+  border-color: var(--atelier-line-strong);
+  color: var(--atelier-ink);
+}
+
+.atelier-empty-guard-wrap {
+  padding-right: var(--panel-right-room, var(--linear-space-3));
+}
+
+.atelier-empty-guard {
+  background: var(--atelier-bg);
+  border: 1px solid var(--atelier-line);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.atelier-empty-guard__title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--atelier-ink);
+  line-height: 1.35;
+}
+
+.atelier-empty-guard__desc {
+  font-size: 13.5px;
+  color: var(--atelier-muted);
+  line-height: 1.5;
+}
+
+.atelier-empty-guard__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.atelier-category-back-btn,
+.atelier-category-pill {
+  min-height: 38px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+/* ================================
+   Asymmetric Command Atelier Home Gallery
+   ================================ */
+
+.atelier-home-wrap {
+  height: 100%;
+  width: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  container-type: inline-size;
+  container-name: atelier-home;
+}
+
+.atelier-home {
+  flex: 0 0 auto;
+  min-height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  gap: 14px;
+  align-items: stretch;
+}
+
+.atelier-home-card {
+  background: var(--atelier-surface);
+  border: 1px solid var(--atelier-line);
+  border-radius: 16px;
+  padding: 18px 20px;
+  box-shadow: var(--shadow-base);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  min-width: 0;
+}
+
+.atelier-home-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.atelier-home-stage {
+  flex: 1 1 200px;
+  min-height: 170px;
+  background: var(--atelier-beige);
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.atelier-home-stage img {
+  max-height: min(380px, 46vh);
+  max-width: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 4px;
+  box-shadow: 0 12px 30px rgba(56, 42, 28, 0.14), 0 1px 3px rgba(56, 42, 28, 0.06);
+}
+
+.atelier-cut-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.atelier-cut-strip--home {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.atelier-cut-pill {
+  min-height: 44px;
+  min-width: 0;
+  width: 100%;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.atelier-home-subgrid {
+  flex: 1 0 auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-content: start;
+}
+
+.atelier-mini-card {
+  border: 1px solid var(--atelier-line);
+  background: var(--atelier-bg);
+  border-radius: 12px;
+  padding: 10px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 44px;
+  min-width: 0;
+  color: var(--atelier-ink);
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.atelier-mini-card:hover {
+  border-color: var(--atelier-line-hover);
+  background: var(--atelier-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.atelier-mini-card__img {
+  width: 100%;
+  background: var(--atelier-beige);
+  border-radius: 8px;
+  padding: 8px;
+  aspect-ratio: 4 / 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.atelier-mini-card__img img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 2px;
+}
+
+.atelier-mini-card__meta {
+  min-width: 0;
+}
+
+.atelier-mini-card__title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--atelier-ink);
+  line-height: 1.25;
+}
+
+.atelier-mini-card__desc {
+  font-size: 12px;
+  color: var(--atelier-muted);
+  margin-top: 2px;
+  line-height: 1.3;
+}
+
+/* 홈 화면 2027 포토 달력 대형 쇼케이스 카드 */
+.atelier-calendar-hero-card {
+  grid-column: 1 / -1;
+  border: 1px solid var(--atelier-line);
+  background-color: #FAF5EC;
+  border-radius: 14px;
+  padding: 14px 16px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  color: var(--atelier-ink);
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.atelier-calendar-hero-card:hover {
+  border-color: var(--atelier-line-hover);
+  box-shadow: var(--shadow-hover);
+}
+
+.atelier-calendar-hero-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.atelier-calendar-hero-card__title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.atelier-calendar-hero-card__title {
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--atelier-ink);
+  line-height: 1.25;
+}
+
+.atelier-calendar-hero-card__desc {
+  font-size: 12.5px;
+  color: var(--linear-secondary-300);
+  margin-top: -2px;
+  line-height: 1.35;
+}
+
+.atelier-calendar-hero-card__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #EFE3D4;
+  border: 1px solid #C9B193;
+  color: var(--atelier-ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.atelier-calendar-hero-card__strip {
+  flex: 1 0 auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: stretch;
+  margin-top: 2px;
+}
+
+.atelier-calendar-hero-card__sample {
+  background: var(--atelier-surface);
+  border: 1px solid var(--atelier-line);
+  border-radius: 10px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  align-items: center;
+  justify-content: flex-start;
+  min-width: 0;
+}
+
+.atelier-calendar-hero-card__thumb {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  max-height: clamp(148px, 32vh, 286px);
+  background: var(--atelier-beige);
+  border-radius: 6px;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.atelier-calendar-hero-card__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 2px;
+}
+
+.atelier-calendar-hero-card__name {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--atelier-muted);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.atelier-category-view {
+  height: 100%;
+  width: 100%;
+  background: var(--atelier-surface);
+  border: 1px solid var(--atelier-line);
+  border-radius: 16px;
+  box-shadow: var(--shadow-base);
+  padding: 20px 22px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.atelier-category-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--atelier-line);
+}
+
+.atelier-home-mobile-brand {
+  display: none;
+}
+
+.app-main--mobile-editor .atelier-panel-title {
+  font-size: 19px;
+}
+
+.app-main--mobile-editor .atelier-home-mobile-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 2px 2px;
+}
+
+.atelier-home-mobile-brand .atelier-brand {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.atelier-home-mobile-brand .atelier-brand__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.atelier-home-tutorial-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.app-main--mobile-editor .atelier-home-mobile-brand .atelier-brand__title {
+  font-size: 21px;
+}
+
+.app-main--mobile-editor .atelier-cut-pill,
+.app-main--mobile-editor .atelier-category-back-btn,
+.app-main--mobile-editor .atelier-category-pill {
+  min-height: 44px;
+  font-size: 13.5px;
+}
+
+.app-main--mobile-editor .atelier-frame-color-swatch {
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+}
+
+/* ================================
+   Mobile Shell, Toolbar & Sheets
+   ================================ */
 
 .app-mobile-canvas-shell {
   min-height: 0;
@@ -574,25 +1477,34 @@ p {
 .app-mobile-toolbar {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: 8px;
   align-items: stretch;
+  background: var(--atelier-surface);
+  border-radius: 16px;
+  box-shadow: 0 8px 26px rgba(34, 29, 25, 0.09);
 }
 
 .app-mobile-toolbar .linear-button {
   width: 100%;
-  min-height: 52px;
+  min-height: 46px;
+  font-size: 12px;
+  line-height: 1.2;
+  border-radius: 10px;
+  text-align: center;
+  word-break: keep-all;
 }
 
 .app-main--mobile-editor {
   display: flex;
   flex-direction: column;
   gap: var(--linear-space-2);
+  padding: 10px;
   overflow: hidden;
 }
 
 .app-main--mobile-editor > .app-mobile-canvas-shell {
   flex: 1;
-  min-height: min(62dvh, 680px);
+  min-height: 0;
   min-width: 0;
 }
 
@@ -647,14 +1559,28 @@ p {
       position: sticky;
       top: 0;
       z-index: 3;
-      background: var(--linear-neutral-600);
+      height: min(42dvh, 340px);
+      max-height: min(42dvh, 340px);
+      align-items: center;
+      justify-content: center;
+      background: #F4EDE2;
+      padding: 8px;
+      border-radius: 14px 14px 0 0;
+      border-bottom: 1px solid var(--atelier-line);
     }
 
-    .app-main--mobile-editor .canvas-control-panel > div:first-child {
+    .app-main--mobile-editor .canvas-control-panel {
+      border-radius: 0 0 16px 16px;
+    }
+
+    .app-main--mobile-editor .canvas-control-panel > .canvas-history-row {
       position: sticky;
       top: var(--mobile-canvas-height, 0px);
       z-index: 2;
-      background: var(--linear-neutral-600);
+      background: var(--atelier-surface);
+      padding: 10px 14px;
+      margin: -14px -14px 4px !important;
+      border-bottom: 1px solid var(--atelier-line);
     }
 
     .app-mobile-toolbar {
@@ -665,7 +1591,7 @@ p {
 
     html {
       scroll-padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px));
-      scroll-padding-top: calc(var(--mobile-canvas-height, 0px) + 64px);
+      scroll-padding-top: calc(var(--mobile-canvas-height, 0px) + 74px);
     }
   }
 }
@@ -674,20 +1600,53 @@ p {
   position: fixed;
   inset: 0;
   background: var(--linear-backdrop);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
-  padding: 16px;
+  padding: 16px 0 0;
   z-index: 9998;
+}
+
+/* 글씨 바텀시트는 상단 캔버스 라이브 프리뷰를 흐리지 않고 선명하게 노출합니다. */
+.app-mobile-sheet-backdrop--live-preview {
+  background: rgba(34, 29, 25, 0.08);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .app-mobile-sheet {
   width: min(760px, 100%);
-  max-height: min(78dvh, 720px);
+  max-height: min(76dvh, 680px);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   overflow: hidden;
+  border: 0;
+  border-radius: 22px 22px 0 0;
+  padding: 10px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  box-shadow: var(--shadow-lg);
+}
+
+.app-mobile-sheet::before {
+  content: "";
+  display: block;
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--atelier-line-strong);
+  margin: 0 auto 2px;
+  flex-shrink: 0;
+}
+
+.app-mobile-sheet--text {
+  max-height: min(48dvh, 390px);
+}
+
+.app-mobile-sheet--calendar {
+  width: min(860px, 100%);
+  max-height: min(86dvh, 800px);
 }
 
 .app-mobile-sheet__header {
@@ -695,6 +1654,13 @@ p {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--atelier-line);
+}
+
+.app-mobile-sheet__header h2,
+.atelier-calendar-lightbox__head h2 {
+  font-size: 18.5px;
 }
 
 .app-mobile-sheet__content {
@@ -704,7 +1670,7 @@ p {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
-  /* 편집 패널이 PC에서 스크롤바 자리로 비워 두는 오른쪽 여백(24px)을 버튼 그림자가 잘리지 않을 만큼으로 줄입니다. 휴대폰 스크롤바는 내용 위에 뜹니다. */
+  /* 편집 패널이 PC에서 스크롤바 자리로 비워 두는 오른쪽 여백을 시트에서는 그림자 여유만 남깁니다. */
   --panel-right-room: 4px;
 }
 
@@ -720,16 +1686,282 @@ p {
   transform: none;
 }
 
-/* 글씨 색 원클릭 스와치 + 직접 색 고르기. 데스크톱은 7열 1행(36px), 모바일 시트는 아래 44px 규칙과 4열 배치를 따릅니다. */
+/* 글씨 색 원클릭 스와치 + 직접 색 고르기. 넓은 데스크톱은 7열 1행 정사각(32px+), 좁은 데스크톱·모바일 시트는 4열×2행 배치를 따릅니다. */
 .editor-text-color-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 4px;
+  gap: 5px;
   align-items: stretch;
 }
 
 .editor-text-color-grid > .linear-button,
-.editor-text-color-grid > .linear-input {
+.editor-text-color-grid > .linear-input,
+.editor-text-color-grid > .editor-color-picker-btn {
+  min-height: 32px;
+  aspect-ratio: 1;
+}
+
+.editor-color-picker-btn {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-width: 0;
+  border-radius: 8px;
+  background: var(--atelier-bg);
+  color: var(--atelier-ink);
+  padding: 0;
+  cursor: pointer;
+  border: 1px solid var(--atelier-line-strong);
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.editor-color-picker-btn:hover {
+  background: var(--atelier-beige);
+  border-color: var(--atelier-bronze);
+}
+
+.editor-color-picker-btn:focus-within {
+  outline: 2px solid var(--atelier-bronze);
+  outline-offset: 2px;
+}
+
+.editor-color-picker-btn__icon {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.editor-color-picker-btn__input {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* 보조 패널·모드 완료용 웜 브론즈 강조 버튼(상단·하단 주 저장 Primary CTA와 시각 위계를 명확히 분리) */
+.atelier-accent-action {
+  background-color: #EFE3D4;
+  border-color: #C9B193;
+  color: var(--atelier-ink);
+  font-weight: 700;
+}
+
+.atelier-accent-action:hover:not(:disabled) {
+  background-color: #E6D5BF;
+  border-color: var(--atelier-bronze);
+  color: var(--atelier-ink);
+}
+
+.atelier-accent-action:active:not(:disabled) {
+  background-color: #DEC8AC;
+}
+
+/* 내 사진 스티커 카드 하단 [오리기] 띠: 다중 검정 Primary 대신 웜 베이지 푸터로 정돈 */
+.atelier-cutout-photo-card > span.linear-button--primary {
+  background-color: var(--atelier-beige);
+  color: var(--atelier-ink);
+  border-top: 1px solid var(--atelier-line) !important;
+  font-weight: 700;
+  font-size: 13.5px;
+}
+
+.atelier-cutout-photo-card:hover > span.linear-button--primary {
+  background-color: var(--atelier-beige-hover);
+  color: var(--atelier-ink);
+}
+
+.atelier-text-editing-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.atelier-text-done-btn {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.atelier-erase-section {
+  border-top: 1px solid var(--atelier-line);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 0;
+  min-width: 100%;
+  box-sizing: border-box;
+}
+
+.atelier-erase-section__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.atelier-inline-undo-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--atelier-line);
+}
+
+/* 카드 내부 인라인 상태 구획: 중첩 카드(border+radius+배경 박스) 없이 상단 헤어라인과 시맨틱 텍스트·강조선으로 계층을 유지합니다. */
+.atelier-inline-status {
+  border-top: 1px solid var(--atelier-line);
+  border-left: 3px solid var(--atelier-bronze);
+  border-radius: 0;
+  background: transparent;
+  padding: 8px 0 4px 10px;
+}
+
+.atelier-inline-status--warning {
+  border-left-color: #B9872B;
+  color: #5C4312;
+}
+
+.atelier-inline-status--warning p {
+  color: #5C4312;
+}
+
+.atelier-inline-status--success {
+  border-left-color: #4D7C47;
+  color: #264222;
+}
+
+.atelier-inline-status--success p {
+  color: #264222;
+}
+
+.atelier-inline-status--error {
+  border-left-color: #B44339;
+  color: #8C2820;
+}
+
+.atelier-inline-status--error p {
+  color: #8C2820;
+}
+
+/* 카드(.canvas-control-panel / 사이드 패널 / 시트) 안의 상태 메시지도 중첩 카드로 보이지 않게 플랫하게 정리합니다. */
+.canvas-control-panel .linear-status--warning,
+.canvas-control-panel .linear-status--success,
+.canvas-control-panel .linear-status--error,
+.app-desktop-side-panel .linear-card .linear-status--warning,
+.app-desktop-side-panel .linear-card .linear-status--success,
+.app-desktop-side-panel .linear-card .linear-status--error,
+.app-mobile-sheet .linear-status--warning,
+.app-mobile-sheet .linear-status--success,
+.app-mobile-sheet .linear-status--error {
+  border: 0;
+  border-left: 3px solid var(--atelier-bronze);
+  border-radius: 0;
+  background-color: transparent;
+  padding: 6px 0 6px 10px;
+}
+
+.canvas-control-panel .linear-status--warning,
+.app-desktop-side-panel .linear-card .linear-status--warning,
+.app-mobile-sheet .linear-status--warning {
+  border-left-color: #B9872B;
+}
+
+.canvas-control-panel .linear-status--success,
+.app-desktop-side-panel .linear-card .linear-status--success,
+.app-mobile-sheet .linear-status--success {
+  border-left-color: #4D7C47;
+}
+
+.canvas-control-panel .linear-status--error,
+.app-desktop-side-panel .linear-card .linear-status--error,
+.app-mobile-sheet .linear-status--error {
+  border-left-color: #B44339;
+}
+
+.atelier-sticker-color-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.atelier-sticker-color-trigger {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  gap: 8px;
+  font-size: 13.5px;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.atelier-sticker-color-trigger:focus-within {
+  outline: 2px solid var(--atelier-bronze);
+  outline-offset: 2px;
+}
+
+.atelier-sticker-color-trigger__input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.atelier-sticker-color-trigger__swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: 1px solid rgba(34, 29, 25, 0.22);
+  flex-shrink: 0;
+}
+
+.atelier-move-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.atelier-move-grid > .linear-button {
+  min-width: 0;
+  width: 100%;
+  white-space: nowrap;
+}
+
+.atelier-tutorial-jump {
+  min-width: 0;
+  flex: 1;
+  min-height: 30px;
+  padding: 2px 8px;
+  font-size: 12px;
+  border-radius: 8px;
+  background-color: var(--atelier-bg);
+  border-color: var(--atelier-line-strong);
+  color: var(--atelier-ink);
+}
+
+.atelier-font-trigger {
+  min-height: 40px;
+}
+
+.atelier-style-toggle {
   min-height: 36px;
 }
 
@@ -740,14 +1972,80 @@ p {
   min-height: 44px;
 }
 
-@media (max-width: 520px) {
-  .app-mobile-sheet .editor-text-color-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px;
-  }
+.app-mobile-sheet .atelier-font-trigger,
+.app-mobile-sheet .atelier-style-toggle,
+.app-mobile-sheet .editor-color-picker-btn {
+  min-height: 44px;
 }
 
-/* Canvas Stage Responsive Adjustments */
+.app-mobile-sheet .editor-color-picker-btn__input {
+  min-height: 0;
+}
+
+.app-mobile-sheet .editor-text-color-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.app-mobile-sheet .editor-text-color-grid > .linear-button,
+.app-mobile-sheet .editor-text-color-grid > .linear-input,
+.app-mobile-sheet .editor-text-color-grid > .editor-color-picker-btn {
+  min-height: 44px;
+  aspect-ratio: auto;
+}
+
+/* ================================
+   Canvas Stage & Linear 1px Inspector
+   ================================ */
+
+.atelier-stage-shell {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+}
+
+.atelier-stage-shell:hover {
+  border-color: transparent;
+}
+
+.atelier-mobile-editor-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 2px 8px;
+  flex-shrink: 0;
+}
+
+.atelier-mobile-editor-bar--landscape {
+  min-height: 44px;
+  padding: 0 0 6px;
+  border-bottom: 1px solid var(--atelier-line);
+  flex-wrap: nowrap;
+}
+
+.atelier-mobile-editor-bar__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.atelier-mobile-editor-bar__title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--atelier-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-desktop-center-panel .canvas-stage-area {
+  padding: 56px 14px 14px;
+}
+
 .canvas-stage-layout {
   display: flex;
   align-items: center;
@@ -757,7 +2055,7 @@ p {
   max-width: 100%;
   min-height: 0;
   overflow: hidden;
-  gap: var(--linear-space-4);
+  gap: 14px;
 }
 
 .canvas-stage-area {
@@ -769,52 +2067,718 @@ p {
   height: 100%;
   min-height: 0;
   overflow: hidden;
+  background: #F4EDE2;
+  border: 1px solid var(--atelier-line);
+  border-radius: 16px;
 }
 
 .canvas-control-panel {
   align-self: flex-start; /* 내용이 늘고 줄어도 맨 위의 [되돌리기]가 제자리에 있게 합니다 */
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   min-width: 100px;
-  padding: 16px;
-  border-radius: 0;
-  background: var(--linear-neutral-600);
-  border: var(--border-width) solid var(--linear-neutral-500);
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--atelier-surface);
+  border: var(--border-width) solid var(--atelier-line);
   box-shadow: var(--shadow-base);
-  margin-right: 4px;
-  margin-bottom: 4px;
+  margin-right: 0;
+  margin-bottom: 0;
   max-height: 100%;
   min-height: 0;
   overflow-y: auto;
 }
 
-/* Scrollbar Styling for Brutalism */
+.app-desktop-center-panel .canvas-control-panel {
+  width: 372px;
+  max-width: 372px;
+  flex-shrink: 0;
+  padding: 11px 14px;
+  gap: 7px;
+}
+
+.app-desktop-center-panel .canvas-control-panel > .canvas-history-row {
+  margin-bottom: 0 !important;
+}
+
+.atelier-inspector-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.atelier-inspector-detail-btn {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.app-main--mobile-editor .atelier-inspector-detail-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 13.5px;
+}
+
+.atelier-scale-input {
+  width: 68px;
+  font-size: 14px;
+  min-height: 36px;
+  text-align: center;
+}
+
+.app-main--mobile-editor .atelier-scale-input {
+  width: 74px;
+  min-height: 44px;
+}
+
+.atelier-position-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 6px;
+}
+
+.atelier-position-action-btn {
+  min-height: 44px;
+  font-size: 13.5px;
+  padding: 0 8px;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.atelier-position-detail-btn {
+  min-height: 44px;
+  font-size: 13.5px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+@media (max-width: 1240px) {
+  .atelier-position-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .atelier-position-detail-btn {
+    grid-column: 1 / -1;
+  }
+}
+
+.app-main--mobile-editor .atelier-position-actions {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.app-main--mobile-editor .atelier-position-detail-btn {
+  grid-column: 1 / -1;
+}
+
+.app-desktop-center-panel .canvas-control-panel.canvas-control-panel--collapsed {
+  width: 236px;
+  max-width: 236px;
+  padding: 10px 12px;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.canvas-control-panel--collapsed .canvas-history-row {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 0 !important;
+}
+
+.canvas-control-panel--collapsed .canvas-history-row > .linear-button {
+  min-width: 0 !important;
+  padding: 0 6px !important;
+  font-size: 13px !important;
+}
+
+.canvas-control-panel--collapsed .atelier-compare-btn {
+  grid-column: 1 / -1;
+}
+
+.canvas-control-panel--collapsed .atelier-compare-btn--hidden {
+  display: none !important;
+}
+
+.atelier-inspector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.atelier-inspector-toggle {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  justify-content: space-between;
+  font-size: 13.5px;
+  background: var(--atelier-bg);
+}
+
+.atelier-preset-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.atelier-preset-btn {
+  min-height: 44px;
+  min-width: 0;
+  padding: 0 6px;
+  gap: 3px;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+.atelier-preset-btn:nth-child(-n+3) {
+  grid-column: span 2;
+}
+
+.atelier-preset-btn:nth-child(n+4) {
+  grid-column: span 3;
+}
+
+.atelier-frame-color-swatch {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  border-radius: 999px;
+  padding: 0;
+  flex-shrink: 0;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.atelier-shortcut-hint {
+  margin: 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--atelier-line);
+  font-size: 11.5px;
+  color: var(--atelier-muted);
+  line-height: 1.35;
+}
+
+.atelier-stage-canvas {
+  border-radius: 4px;
+  box-shadow: 0 6px 18px rgba(56, 42, 28, 0.11), 0 1px 3px rgba(56, 42, 28, 0.06);
+}
+
+.app-main--mobile-editor .atelier-stage-canvas {
+  box-shadow: 0 4px 12px rgba(56, 42, 28, 0.10), 0 1px 2px rgba(56, 42, 28, 0.05);
+}
+
+.atelier-sticker-btn {
+  aspect-ratio: 1;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--atelier-bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.atelier-sticker-btn:hover:not(:disabled) {
+  background: var(--atelier-beige);
+  border-color: var(--atelier-line);
+}
+
+/* Export Preview Mat */
+.atelier-export-tags {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.atelier-export-mat {
+  background: var(--atelier-beige);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+
+/* Refined Minimal Scrollbar */
 ::-webkit-scrollbar {
-  width: 12px;
-  height: 12px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--linear-neutral-600);
-  border-left: var(--border-width) solid #000;
-  border-top: var(--border-width) solid #000;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--linear-primary-500);
-  border: var(--border-width) solid #000;
+  background: #D8CCBC;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #BFA98E;
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 
 ::-webkit-scrollbar-corner {
-  background: var(--linear-neutral-600);
+  background: transparent;
 }
 
-/* Responsive */
+/* Responsive — 데스크톱 전용 컨테이너(.app-desktop-center-panel / .atelier-rail)로 한정해 터치 가로폰(844×390) 누수를 차단하고
+   pointer: none(헤드리스) 및 터치 키오스크 PC(1280×720)에서도 정상 적용됩니다. */
+@media (max-height: 780px) and (min-width: 769px) {
+  .atelier-rail {
+    gap: 4px;
+    padding: 6px 5px;
+  }
+
+  .atelier-rail-btn {
+    min-height: 45px;
+    padding: 4px 2px;
+    gap: 2px;
+  }
+
+  .atelier-rail-save {
+    min-height: 48px;
+  }
+
+  .app-desktop-center-panel .atelier-home-card {
+    padding: 12px 16px;
+    gap: 8px;
+  }
+
+  .app-desktop-center-panel .atelier-home-stage {
+    min-height: 120px;
+    padding: 10px;
+  }
+
+  .app-desktop-center-panel .atelier-home-stage img {
+    max-height: min(300px, 44vh);
+  }
+
+  .app-desktop-center-panel .atelier-cut-pill {
+    min-height: 38px;
+    font-size: 13px;
+  }
+
+  .app-desktop-center-panel .atelier-mini-card {
+    padding: 7px 8px;
+    gap: 5px;
+  }
+
+  .app-desktop-center-panel .atelier-mini-card__img {
+    aspect-ratio: 16 / 9;
+    padding: 4px;
+  }
+
+  .app-desktop-center-panel .atelier-mini-card__title {
+    font-size: 13px;
+  }
+
+  .app-desktop-center-panel .atelier-mini-card__desc {
+    font-size: 11.5px;
+  }
+
+  .app-desktop-center-panel .atelier-calendar-hero-card {
+    padding: 10px 12px;
+    gap: 6px;
+  }
+
+  .app-desktop-center-panel .atelier-calendar-hero-card__sample {
+    padding: 5px;
+    gap: 3px;
+  }
+
+  .app-desktop-center-panel .atelier-calendar-hero-card__thumb {
+    max-height: clamp(104px, 21vh, 148px);
+  }
+}
+
+@media (max-height: 600px) and (min-width: 769px) {
+  .app-desktop-center-panel .atelier-home-card {
+    padding: 10px 14px;
+    gap: 6px;
+  }
+
+  .app-desktop-center-panel .atelier-home-stage {
+    min-height: 100px;
+    padding: 8px;
+  }
+
+  .app-desktop-center-panel .atelier-home-stage img {
+    max-height: min(210px, 35vh);
+  }
+
+  .app-desktop-center-panel .atelier-calendar-hero-card {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .app-desktop-center-panel .atelier-calendar-hero-card__thumb {
+    max-height: clamp(92px, 18vh, 124px);
+  }
+}
+
+@media (max-height: 560px) and (min-width: 769px) {
+  .atelier-rail {
+    gap: 2px;
+    padding: 4px 4px;
+  }
+
+  .atelier-rail-btn {
+    min-height: 36px;
+    padding: 2px;
+    gap: 1px;
+  }
+
+  .atelier-rail-btn svg,
+  .atelier-rail-save svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .atelier-rail-btn__label {
+    font-size: 11px;
+  }
+
+  .atelier-rail-save {
+    min-height: 38px;
+    padding: 2px;
+    gap: 1px;
+  }
+}
+
+/* 홈 컨테이너 폭 기준 반응형: 좌측 패널이 열리거나 좁은 가로 화면일 때도 메뉴·달력 찌그러짐을 방지합니다. */
+@container atelier-home (max-width: 730px) {
+  .atelier-home {
+    grid-template-columns: 1fr;
+    flex: 0 0 auto;
+    min-height: auto;
+  }
+
+  .atelier-home-card {
+    min-height: auto;
+  }
+
+  .atelier-home-stage {
+    flex: 0 0 auto;
+    min-height: 170px;
+  }
+
+  .atelier-home-stage img {
+    max-height: 220px;
+  }
+}
+
+@container atelier-home (max-width: 480px) {
+  .atelier-cut-strip--home {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .atelier-home-subgrid {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto;
+    gap: 8px;
+  }
+
+  .atelier-calendar-hero-card {
+    order: -1;
+  }
+
+  .atelier-mini-card {
+    flex-direction: row;
+    align-items: center;
+    padding: 8px 10px;
+    gap: 12px;
+  }
+
+  .atelier-mini-card__img {
+    width: 68px;
+    height: 54px;
+    aspect-ratio: auto;
+    padding: 5px;
+  }
+}
+
+@media (max-width: 1240px) {
+  .app-desktop-side-panel {
+    width: 244px;
+  }
+
+  .app-desktop-side-panel--calendar {
+    width: 280px;
+  }
+
+  .app-desktop-side-panel--calendar-showcase {
+    width: auto;
+  }
+
+  .editor-text-color-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .editor-text-color-grid > .linear-button,
+  .editor-text-color-grid > .linear-input,
+  .editor-text-color-grid > .editor-color-picker-btn {
+    min-height: 36px;
+    aspect-ratio: auto;
+  }
+
+  .app-desktop-center-panel .canvas-control-panel {
+    width: 312px;
+    max-width: 312px;
+    padding: 12px;
+  }
+
+  .app-desktop-center-panel .canvas-control-panel.canvas-control-panel--collapsed {
+    width: 224px;
+    max-width: 224px;
+    padding: 10px;
+  }
+}
+
+@media (max-width: 1080px) {
+  .app-desktop-side-panel--calendar {
+    width: 260px;
+  }
+
+  .app-desktop-center-panel .canvas-control-panel {
+    width: 288px;
+    max-width: 288px;
+    padding: 10px;
+  }
+
+  .app-desktop-center-panel .canvas-control-panel .canvas-history-row {
+    gap: 4px;
+  }
+
+  .app-desktop-center-panel .canvas-control-panel .canvas-history-row > .linear-button {
+    padding: 0 5px !important;
+    font-size: 13px !important;
+  }
+
+  .app-desktop-center-panel .atelier-position-action-btn {
+    padding: 0 4px;
+    font-size: 12.5px;
+  }
+
+  .app-desktop-center-panel .atelier-move-grid > .linear-button {
+    padding: 0 4px !important;
+    font-size: 13px !important;
+  }
+}
+
+@media (max-width: 960px) {
+  .atelier-topbar {
+    padding: 6px 10px;
+    gap: 8px;
+  }
+
+  .atelier-home {
+    grid-template-columns: 1fr;
+    flex: 0 0 auto;
+    min-height: auto;
+  }
+
+  .atelier-home-card {
+    min-height: auto;
+  }
+
+  .atelier-home-stage {
+    flex: 0 0 auto;
+    min-height: 180px;
+  }
+
+  .atelier-home-stage img {
+    max-height: 240px;
+  }
+
+  .app-desktop-center-panel .canvas-control-panel {
+    width: 264px;
+    max-width: 264px;
+  }
+
+  .app-desktop-center-panel .canvas-control-panel .canvas-history-row {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .app-desktop-center-panel .canvas-control-panel .canvas-history-row > .linear-button {
+    min-width: 0 !important;
+  }
+
+  .app-desktop-center-panel .canvas-control-panel .atelier-compare-btn {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 840px) {
+  .atelier-brand__sep,
+  .atelier-brand__context {
+    display: none;
+  }
+}
+
 @media (max-width: 768px) {
   .app-container {
     height: auto;
     min-height: 100dvh;
+  }
+
+  .atelier-home-wrap {
+    padding-bottom: 16px;
+  }
+
+  .atelier-home-mobile-brand {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 2px 2px;
+  }
+
+  .atelier-home-mobile-brand .atelier-brand__title {
+    font-size: 21px;
+  }
+
+  .atelier-category-back-btn,
+  .atelier-category-pill {
+    min-height: 44px;
+    font-size: 13.5px;
+  }
+
+  .atelier-frame-color-swatch {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+
+  .atelier-home-card {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+
+  /* 모바일 홈 최상단에 컴팩트 4컷 원탭 퀵스타트 카드를 배치해 스크롤 없이 4컷과 달력 모두 1탭 진입 */
+  .atelier-home-card--featured {
+    order: 1;
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    column-gap: 12px;
+    row-gap: 8px;
+    align-items: center;
+    padding: 12px;
+  }
+
+  .atelier-home-card--featured .atelier-home-stage {
+    grid-column: 1;
+    grid-row: 1 / 3;
+    width: 64px;
+    height: 88px;
+    min-height: 0;
+    padding: 5px;
+    border-radius: 10px;
+  }
+
+  .atelier-home-card--featured .atelier-home-stage img {
+    max-height: 78px;
+  }
+
+  .atelier-home-card--featured .atelier-home-card__head {
+    grid-column: 2;
+    grid-row: 1;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .atelier-home-card--featured .atelier-home-card__head h2 {
+    font-size: 16.5px;
+  }
+
+  .atelier-home-card--featured .atelier-home-card__head p {
+    font-size: 12.5px;
+    margin-top: 2px !important;
+  }
+
+  .atelier-home-card--featured > .linear-button--primary {
+    grid-column: 2;
+    grid-row: 2;
+    min-height: 44px !important;
+    font-size: 13.5px !important;
+    padding: 0 12px;
+  }
+
+  .atelier-home-card--picker {
+    order: 2;
+  }
+
+  .atelier-home-card--picker h2 {
+    font-size: 17px;
+  }
+
+  .atelier-cut-strip--home {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .atelier-category-view {
+    padding: 14px;
+    gap: 12px;
+  }
+
+  .atelier-category-header {
+    padding-bottom: 10px;
+    gap: 10px;
+  }
+
+  .atelier-cut-strip--category {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .atelier-cut-strip--category .linear-button {
+    width: 100%;
+    padding: 0 6px !important;
+  }
+
+  .atelier-calendar-hero-card {
+    padding: 12px;
+    gap: 8px;
+  }
+
+  .atelier-calendar-hero-card__head .atelier-chip {
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+
+  .atelier-calendar-hero-card__cta {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+
+  .atelier-calendar-hero-card__strip {
+    gap: 8px;
+  }
+
+  .atelier-calendar-hero-card__thumb {
+    max-height: 120px;
+  }
+
+  .atelier-stage-shell {
+    padding: 0;
   }
 
   .canvas-stage-layout {
@@ -832,20 +2796,88 @@ p {
 
   .canvas-control-panel {
     width: 100%;
-    flex-direction: row;
-    flex-wrap: wrap;
-    justify-content: center;
-    align-items: center;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    align-items: stretch;
     max-height: none;
     overflow-y: visible;
   }
 }
 
+@media (pointer: coarse) {
+  .atelier-frame-color-swatch {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 560px) {
+  .atelier-home-subgrid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .atelier-calendar-hero-card {
+    order: -1;
+  }
+
+  .atelier-mini-card {
+    flex-direction: row;
+    align-items: center;
+    padding: 8px 10px;
+    gap: 12px;
+  }
+
+  .atelier-mini-card__img {
+    width: 68px;
+    height: 54px;
+    aspect-ratio: auto;
+    padding: 5px;
+  }
+}
+
+@media (max-width: 360px) {
+  .app-mobile-toolbar .linear-button {
+    font-size: 11px;
+  }
+
+  .atelier-home-mobile-brand .atelier-brand {
+    gap: 6px;
+  }
+
+  .app-main--mobile-editor .atelier-home-mobile-brand .atelier-brand__title,
+  .atelier-home-mobile-brand .atelier-brand__title {
+    font-size: 16.5px;
+    letter-spacing: -0.03em;
+  }
+
+  .atelier-home-tutorial-btn {
+    padding: 0 10px !important;
+    font-size: 12.5px !important;
+  }
+
+  .atelier-home-card--featured .atelier-home-stage {
+    grid-row: 1;
+  }
+
+  .atelier-home-card--featured > .linear-button--primary {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
 /* 모바일 가로모드 최적화 */
 @media (orientation: landscape) and (max-height: 500px) {
+  .app-container {
+    height: 100dvh;
+  }
+
   .app-main--mobile-editor {
     flex-direction: row;
-    gap: var(--linear-space-2);
+    gap: 8px;
+    padding: 8px;
   }
 
   .app-main--mobile-editor > .app-mobile-canvas-shell {
@@ -853,7 +2885,90 @@ p {
     flex: 1;
   }
 
+  .app-main--mobile-editor .atelier-home-wrap {
+    gap: 8px;
+    padding-bottom: 8px;
+  }
+
+  .app-main--mobile-editor .atelier-home {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    min-height: auto;
+    align-items: start;
+  }
+
+  .app-main--mobile-editor .atelier-home-card {
+    padding: 10px 12px;
+    gap: 8px;
+    min-height: auto;
+  }
+
+  .app-main--mobile-editor .atelier-home-card--featured {
+    order: 1;
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr) auto;
+    grid-template-rows: auto;
+    column-gap: 12px;
+    row-gap: 6px;
+    align-items: center;
+  }
+
+  .app-main--mobile-editor .atelier-home-card--featured .atelier-home-stage {
+    grid-column: 1;
+    grid-row: 1;
+    flex: 0 0 auto;
+    width: 52px;
+    height: 68px;
+    min-height: 0;
+    padding: 4px;
+    border-radius: 8px;
+  }
+
+  .app-main--mobile-editor .atelier-home-card--featured .atelier-home-stage img {
+    max-height: 60px;
+  }
+
+  .app-main--mobile-editor .atelier-home-card--featured .atelier-home-card__head {
+    grid-column: 2;
+    grid-row: 1;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
+  .app-main--mobile-editor .atelier-home-card--featured .atelier-home-card__head h2 {
+    font-size: 16.5px;
+  }
+
+  .app-main--mobile-editor .atelier-home-card--featured .atelier-home-card__head p {
+    font-size: 12.5px;
+    margin-top: 2px !important;
+  }
+
+  .app-main--mobile-editor .atelier-home-card--featured > .linear-button--primary {
+    grid-column: 3;
+    grid-row: 1;
+    width: auto !important;
+    min-height: 44px !important;
+    padding: 0 16px;
+    font-size: 13.5px !important;
+    white-space: nowrap;
+  }
+
+  .app-main--mobile-editor .atelier-home-card--picker {
+    order: 2;
+  }
+
+  .app-main--mobile-editor .atelier-home-card--picker h2 {
+    font-size: 16.5px;
+  }
+
   .app-main--mobile-editor .canvas-control-panel {
+    width: clamp(248px, 42vw, 352px);
+    max-width: 50%;
+    flex-shrink: 0;
+    padding: 10px 12px;
+    gap: 8px;
     min-height: 0;
     max-height: 100%;
     overflow-y: auto;
@@ -866,30 +2981,113 @@ p {
     width: 72px;
     flex-shrink: 0;
     align-self: stretch;
+    overflow-y: auto;
   }
 
   .app-mobile-toolbar .linear-button {
     min-height: 0;
-    padding: 8px 4px;
+    padding: 4px 2px;
     font-size: 12px;
   }
 
   .app-mobile-sheet {
     max-height: 90dvh;
+    border-radius: 20px;
+    padding: 12px 16px;
+  }
+
+  .app-mobile-sheet::before {
+    display: none;
   }
 
   .app-mobile-sheet-backdrop {
     align-items: center;
+    padding: 8px 16px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 600px) {
+  .app-main--mobile-editor .atelier-cut-strip--home {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 599px) {
+  .app-main--mobile-editor .atelier-home-card--featured {
+    grid-template-columns: 52px minmax(0, 1fr);
+  }
+
+  .app-main--mobile-editor .atelier-home-card--featured > .linear-button--primary {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100% !important;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 640px) {
+  .app-main--mobile-editor .canvas-control-panel {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .app-main--mobile-editor .atelier-mobile-editor-bar--landscape {
+    gap: 4px;
+    padding-bottom: 5px;
+  }
+
+  .app-main--mobile-editor .atelier-mobile-editor-bar--landscape .atelier-mobile-editor-bar__meta {
+    gap: 4px;
+  }
+
+  .app-main--mobile-editor .atelier-mobile-editor-bar--landscape .atelier-mobile-editor-bar__title {
+    font-size: 13px;
+  }
+
+  .app-main--mobile-editor .atelier-mobile-editor-bar--landscape .atelier-chip {
+    padding: 3px 7px;
+    font-size: 11.5px;
+  }
+
+  .app-main--mobile-editor .atelier-mobile-editor-bar--landscape .linear-button {
+    padding: 0 9px !important;
+    font-size: 12.5px !important;
+    min-width: 44px;
+  }
+
+  .app-main--mobile-editor .canvas-control-panel .canvas-history-row {
+    align-items: center;
+    gap: 4px;
+  }
+
+  .app-main--mobile-editor .canvas-control-panel .canvas-history-row > .linear-button {
+    font-size: 12px !important;
+    line-height: 1.15;
+    padding: 4px 3px !important;
+    min-height: 44px;
+  }
+
+  .app-main--mobile-editor .atelier-position-action-btn {
+    font-size: 12px;
+    padding: 2px 4px;
+    white-space: normal;
+    line-height: 1.2;
+  }
+
+  .app-main--mobile-editor .atelier-move-grid > .linear-button {
+    font-size: 12px !important;
+    padding: 2px 4px !important;
+    white-space: normal;
+    line-height: 1.2;
   }
 }
 
 /* Animations */
 .linear-transition {
-  transition: all 0.2s ease-in-out;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
 }
 
 .linear-transition-fast {
-  transition: all 0.1s ease-in-out;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
 @keyframes linearFadeIn {
@@ -907,8 +3105,8 @@ p {
 /* Frame Gallery */
 .frame-gallery-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
 }
 
 .frame-gallery-scroll {
@@ -916,35 +3114,650 @@ p {
   flex: 1;
   min-height: 0;
   align-content: start;
+  grid-auto-rows: max-content;
   padding: 2px 6px 6px 2px;
   margin: -2px -6px -6px -2px;
 }
 
-.frame-gallery-card {
-  border: var(--border-width) solid #000;
-  box-shadow: var(--shadow-base);
-  background-color: var(--linear-neutral-600);
+/* Calendar Showcase & High-Visibility Preview System */
+.atelier-calendar-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  overflow: hidden;
+}
+
+.atelier-calendar-panel--showcase {
+  padding: 20px 22px;
+}
+
+.atelier-calendar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.atelier-calendar-header--sidebar {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.atelier-calendar-header--showcase {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--atelier-line);
+}
+
+@media (max-height: 760px) and (min-width: 769px) {
+  .atelier-calendar-panel--showcase {
+    padding: 14px 18px;
+    gap: 10px;
+  }
+
+  .atelier-calendar-header--showcase {
+    padding-bottom: 10px;
+  }
+
+  .atelier-calendar-grid--showcase {
+    gap: 12px;
+  }
+}
+
+.atelier-calendar-months {
+  display: grid;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.atelier-calendar-months--showcase {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.atelier-calendar-months--showcase .atelier-choice-btn {
+  width: auto;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 13.5px;
+}
+
+.atelier-calendar-ranges {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.atelier-calendar-ranges--showcase {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: 0;
+}
+
+.atelier-calendar-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-bottom: 10px;
+}
+
+.atelier-calendar-view-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  background: var(--atelier-beige);
+  border: 1px solid var(--atelier-line);
+  border-radius: 999px;
+}
+
+.atelier-calendar-view-btn {
+  border: none;
+  background: transparent;
+  color: var(--atelier-muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 12px;
+  border-radius: 999px;
   cursor: pointer;
-  transition: transform 0.1s ease-in-out, box-shadow 0.1s ease-in-out, background-color 0.1s ease-in-out;
+  min-height: 32px;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.app-desktop-side-panel--calendar .atelier-calendar-months {
+  margin-bottom: 8px !important;
+}
+
+.app-desktop-side-panel--calendar .atelier-calendar-months .atelier-choice-btn {
+  height: 38px;
+  font-size: 13.5px;
+}
+
+.app-desktop-side-panel--calendar .atelier-calendar-ranges {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.app-desktop-side-panel--calendar .atelier-calendar-ranges .atelier-choice-btn--compact {
+  height: 34px;
+  font-size: 12.5px;
+  padding: 0 4px;
+}
+
+.app-desktop-side-panel--calendar .atelier-calendar-toolbar {
+  margin-bottom: 6px;
+}
+
+.app-desktop-side-panel--calendar .atelier-calendar-grid--large .frame-gallery-image-container {
+  max-height: clamp(180px, 32vh, 280px);
+}
+
+.atelier-calendar-view-btn.is-active {
+  background: var(--atelier-surface);
+  color: var(--atelier-ink);
+  box-shadow: var(--shadow-sm);
+}
+
+.app-mobile-sheet .atelier-calendar-view-btn {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  font-size: 13.5px;
+}
+
+.atelier-calendar-well {
+  background-color: var(--atelier-bg);
+  border-radius: var(--radius-base);
+  border: var(--border-width) solid var(--atelier-line);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.atelier-calendar-well--flush {
+  background-color: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+}
+
+.atelier-calendar-grid {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  grid-auto-rows: max-content;
+}
+
+.atelier-calendar-grid--showcase {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.atelier-calendar-grid--large {
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+
+.atelier-calendar-grid--compact {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.atelier-calendar-item {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: var(--border-width) solid var(--atelier-line);
+  border-radius: 12px;
+  background: var(--atelier-surface);
+  overflow: hidden;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.atelier-calendar-item:hover {
+  border-color: var(--atelier-line-hover);
+}
+
+.atelier-calendar-item--selected {
+  border-color: var(--atelier-ink);
+  box-shadow: 0 0 0 1px var(--atelier-ink);
+}
+
+.atelier-calendar-item .frame-gallery-card {
+  width: 100%;
+  flex: 1;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.atelier-calendar-item .frame-gallery-label {
+  align-items: center;
+  text-align: center;
+  padding: 8px 10px;
+  gap: 2px;
+}
+
+.atelier-calendar-item .frame-gallery-label .label-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  font-size: 13.5px;
+}
+
+.atelier-calendar-item__footer {
+  border-top: 1px solid var(--atelier-line);
+  background: var(--atelier-bg);
+  padding: 4px;
+}
+
+.atelier-calendar-zoom-btn {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--atelier-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.atelier-calendar-zoom-btn:hover {
+  background: var(--atelier-beige);
+  color: var(--atelier-ink);
+}
+
+.app-mobile-sheet .atelier-calendar-zoom-btn {
+  min-height: 44px;
+  font-size: 13px;
+}
+
+.atelier-calendar-lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(34, 29, 25, 0.46);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 10002;
+}
+
+.atelier-calendar-lightbox {
+  width: min(620px, 100%);
+  max-height: min(92dvh, 880px);
+  background: var(--atelier-surface);
+  border: 0;
+  border-radius: 20px;
+  box-shadow: var(--shadow-lg);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.atelier-calendar-lightbox__head {
+  grid-area: head;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.atelier-calendar-lightbox__stage {
+  grid-area: stage;
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  background: var(--atelier-beige);
+  border-radius: 14px;
+  padding: 14px 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.atelier-calendar-lightbox__stage img {
+  max-width: 100%;
+  max-height: min(60dvh, 560px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 6px;
+  box-shadow: 0 14px 36px rgba(56, 42, 28, 0.18), 0 2px 6px rgba(56, 42, 28, 0.08);
+}
+
+.atelier-calendar-lightbox__nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  padding: 0;
+  font-size: 18px;
+}
+
+.atelier-lightbox-pill {
+  min-height: 38px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+.atelier-calendar-lightbox__nav--prev {
+  left: 10px;
+}
+
+.atelier-calendar-lightbox__nav--next {
+  right: 10px;
+}
+
+.atelier-calendar-lightbox__meta {
+  grid-area: meta;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.atelier-calendar-lightbox__months,
+.atelier-calendar-lightbox__ranges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.atelier-calendar-lightbox__actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 1120px) {
+  .atelier-calendar-grid--showcase {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 860px) {
+  .atelier-calendar-grid--showcase {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .app-mobile-sheet--calendar {
+    max-height: 95dvh;
+    padding: 10px 14px;
+    gap: 6px;
+  }
+
+  .app-mobile-sheet--calendar .app-mobile-sheet__header {
+    padding-bottom: 6px;
+  }
+
+  .app-mobile-sheet--calendar .atelier-calendar-panel {
+    height: auto;
+    overflow: visible;
+  }
+
+  .app-mobile-sheet--calendar .atelier-calendar-header {
+    display: none;
+  }
+
+  .app-mobile-sheet--calendar .atelier-calendar-months {
+    margin-bottom: 6px !important;
+  }
+
+  .app-mobile-sheet--calendar .atelier-calendar-ranges {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+
+  .app-mobile-sheet--calendar .atelier-calendar-ranges .atelier-choice-btn {
+    flex: 1 0 auto;
+    width: auto;
+    padding: 0 10px;
+    white-space: nowrap;
+  }
+
+  .app-mobile-sheet--calendar .atelier-choice-btn {
+    height: 44px;
+    min-height: 44px;
+    font-size: 13.5px;
+  }
+
+  .app-mobile-sheet--calendar .atelier-calendar-toolbar {
+    display: none;
+  }
+
+  .app-mobile-sheet .atelier-calendar-grid--sheet {
+    display: flex;
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    gap: 10px;
+    margin: 0;
+    padding: 4px 10px 6px;
+    align-items: stretch;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 10px;
+  }
+
+  .app-mobile-sheet .atelier-calendar-grid--sheet .atelier-calendar-item {
+    flex: 0 0 132px;
+    scroll-snap-align: start;
+  }
+
+  .app-mobile-sheet .atelier-calendar-grid--sheet .frame-gallery-image-container {
+    aspect-ratio: auto;
+    height: 108px;
+    max-height: min(108px, 30dvh);
+    padding: 4px;
+  }
+
+  .app-mobile-sheet--calendar .atelier-calendar-panel--has-ranges .atelier-calendar-grid--sheet .frame-gallery-image-container {
+    height: 76px;
+    max-height: min(76px, 20dvh);
+  }
+
+  .app-mobile-sheet .atelier-calendar-grid--sheet .atelier-calendar-item .frame-gallery-label {
+    padding: 4px 6px;
+    gap: 1px;
+  }
+
+  .app-mobile-sheet .atelier-calendar-grid--sheet .atelier-calendar-item .label-text {
+    font-size: 12px;
+  }
+
+  .app-mobile-sheet .atelier-calendar-grid--sheet .atelier-calendar-item .label-desc {
+    font-size: 11px;
+  }
+
+  .app-mobile-sheet .atelier-calendar-grid--sheet .atelier-calendar-item__footer {
+    padding: 2px;
+  }
+
+  .app-mobile-sheet .atelier-calendar-grid--sheet .atelier-calendar-zoom-btn {
+    min-height: 44px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+
+  .atelier-calendar-lightbox {
+    width: min(740px, 100%);
+    height: min(94dvh, 420px);
+    max-height: 94dvh;
+    padding: 12px 14px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas:
+      "stage head"
+      "stage meta"
+      "stage actions";
+    column-gap: 14px;
+    row-gap: 8px;
+  }
+
+  .atelier-calendar-lightbox__stage {
+    height: 100%;
+    padding: 8px 44px;
+  }
+
+  .atelier-calendar-lightbox__stage img {
+    max-height: 100%;
+  }
+
+  .atelier-calendar-lightbox__meta {
+    align-items: flex-start;
+    justify-content: center;
+    overflow-y: auto;
+  }
+
+  .atelier-calendar-lightbox__months,
+  .atelier-calendar-lightbox__ranges {
+    justify-content: flex-start;
+  }
+
+  .atelier-calendar-lightbox__actions {
+    justify-content: flex-end;
+  }
+}
+
+@media (min-width: 560px) and (min-height: 501px) {
+  .app-mobile-sheet .atelier-calendar-grid--large {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .app-mobile-sheet .atelier-calendar-grid--compact {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 360px) {
+  .app-mobile-sheet--calendar {
+    max-height: 98dvh;
+    padding: 6px 12px;
+    gap: 4px;
+  }
+
+  .app-mobile-sheet--calendar .app-mobile-sheet__header {
+    padding-bottom: 4px;
+  }
+
+  .app-mobile-sheet--calendar .atelier-calendar-months,
+  .app-mobile-sheet--calendar .atelier-calendar-ranges {
+    margin-bottom: 4px !important;
+  }
+
+  .app-mobile-sheet--calendar .atelier-calendar-panel--has-ranges .atelier-calendar-grid--sheet {
+    padding: 2px 6px 4px;
+  }
+
+  .app-mobile-sheet--calendar .atelier-calendar-panel--has-ranges .atelier-calendar-grid--sheet .atelier-calendar-item {
+    flex: 0 0 176px;
+  }
+
+  .app-mobile-sheet--calendar .atelier-calendar-panel--has-ranges .atelier-calendar-grid--sheet .frame-gallery-card {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .app-mobile-sheet--calendar .atelier-calendar-panel--has-ranges .atelier-calendar-grid--sheet .frame-gallery-image-container {
+    width: 48px;
+    height: 62px;
+    max-height: 62px;
+    border-bottom: 0;
+    border-right: 1px solid var(--atelier-line);
+    padding: 3px;
+  }
+
+  .app-mobile-sheet--calendar .atelier-calendar-panel--has-ranges .atelier-calendar-grid--sheet .frame-gallery-label {
+    flex: 1;
+    min-width: 0;
+    align-items: flex-start;
+    text-align: left;
+    padding: 4px 8px;
+  }
+}
+
+/* 기본 .atelier-lightbox-pill(38px) 뒤에 배치해 터치·모바일·가로모드에서 44px 타깃이 덮어쓰이지 않도록 보장합니다. */
+@media (pointer: coarse), (max-width: 768px), (orientation: landscape) and (max-height: 500px) {
+  .atelier-lightbox-pill {
+    min-height: 44px;
+    font-size: 13.5px;
+  }
+
+  .atelier-tutorial-jump {
+    min-height: 44px;
+    font-size: 13px;
+  }
+}
+
+.frame-gallery-card {
+  border: var(--border-width) solid var(--atelier-line);
+  border-radius: 12px;
+  box-shadow: var(--shadow-sm);
+  background-color: var(--atelier-surface);
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
   display: flex;
   flex-direction: column;
   position: relative;
 }
 
 .frame-gallery-card:not(.frame-gallery-card--selected):hover {
-  background-color: var(--linear-neutral-900);
+  background-color: #FFFDF9;
+  border-color: var(--atelier-line-hover);
 }
 
 /* 모바일에서는 터치 즉시 선택 효과를 위해 hover 미적용 (어차피 media 조절됨) */
 @media (prefers-reduced-motion: no-preference) {
   .frame-gallery-card:not(.frame-gallery-card--selected):hover {
-    transform: translate(-2px, -2px);
     box-shadow: var(--shadow-hover);
     z-index: 1;
   }
 
   .linear-fade-in {
-    animation: linearFadeIn 0.3s ease-out;
+    animation: linearFadeIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .frame-gallery-image-container.loading {
@@ -957,15 +3770,14 @@ p {
 }
 
 .frame-gallery-card:active {
-  transform: translate(2px, 2px);
   box-shadow: var(--shadow-active);
   z-index: 1;
 }
 
 .frame-gallery-card--selected {
-  background-color: var(--linear-primary-500);
-  box-shadow: var(--shadow-lg);
-  transform: translate(-4px, -4px);
+  background-color: var(--atelier-beige);
+  border-color: var(--atelier-ink);
+  box-shadow: 0 0 0 1px var(--atelier-ink), var(--shadow-base);
   z-index: 2;
   position: relative;
 }
@@ -977,8 +3789,10 @@ p {
 .frame-gallery-image-container {
   width: 100%;
   aspect-ratio: 2/3;
-  background-color: var(--linear-neutral-700);
-  border-bottom: var(--border-width) solid #000;
+  flex-shrink: 0;
+  background-color: var(--atelier-beige);
+  border-bottom: var(--border-width) solid var(--atelier-line);
+  padding: 8px;
   overflow: hidden;
   position: relative;
 }
@@ -989,15 +3803,15 @@ p {
 
 @keyframes bgPulse {
   0% {
-    background-color: var(--linear-neutral-900);
+    background-color: var(--atelier-beige);
   }
 
   50% {
-    background-color: #E3D5CA;
+    background-color: #E7DCCB;
   }
 
   100% {
-    background-color: var(--linear-neutral-900);
+    background-color: var(--atelier-beige);
   }
 }
 
@@ -1006,7 +3820,7 @@ p {
   height: 100%;
   object-fit: contain;
   opacity: 0;
-  transition: opacity 0.3s ease-in-out;
+  transition: opacity 0.25s ease-out;
 }
 
 .frame-gallery-image-container.loaded img {
@@ -1014,29 +3828,30 @@ p {
 }
 
 .frame-gallery-label {
-  padding: 12px;
+  padding: 10px 8px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   align-items: center;
   justify-content: center;
   text-align: center;
 }
 
 .frame-gallery-label .label-text {
-  font-weight: 800;
+  font-weight: 600;
   font-size: var(--linear-text-sm);
-  color: var(--linear-neutral-50);
+  color: var(--atelier-ink);
 }
 
 .frame-gallery-label .label-desc {
   font-size: var(--linear-text-xs);
-  color: var(--linear-secondary-300);
+  color: var(--atelier-muted);
 }
 
 @media (max-width: 768px) {
   .frame-gallery-grid {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
 
   .frame-gallery-card.span-2 {
@@ -1047,23 +3862,24 @@ p {
 /* Tutorial Highlight */
 @keyframes tutorial-pulse {
   0%, 100% {
-    box-shadow: 0 0 0 3px #fff, 0 0 0 6px #000;
+    box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 4.5px #967452;
   }
   50% {
-    box-shadow: 0 0 0 5px #fff, 0 0 0 9px #000;
+    box-shadow: 0 0 0 2.5px #FFFFFF, 0 0 0 5.5px #967452;
   }
 }
 
 .tutorial-highlight {
-  background: #FFB703 !important;
-  color: #000 !important;
-  border-radius: 4px;
+  background: #F7E3B5 !important;
+  color: #221D19 !important;
+  border-color: #967452 !important;
+  border-radius: 10px;
   position: relative;
   z-index: 999;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .tutorial-highlight {
-    box-shadow: 0 0 0 3px #fff, 0 0 0 6px #000 !important;
+    box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 4.5px #967452 !important;
   }
 }

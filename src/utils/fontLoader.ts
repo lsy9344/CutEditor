@@ -22,6 +22,41 @@ export const DEFAULT_FONT: FontSource = {
 // 나머지는 fonts.json 순서 그대로인데, 그 순서는 만드는 PC의 언어 설정에 따라 한글 이름이 맨 뒤로 가기도 합니다.
 export const POPULAR_FONT_NAMES = ["온글잎 위씨리스트", "Aritaburi", "온글잎 박다현체", "GowunBatang-Regular", "MemomentKkukkukk"];
 
+// 영문 파일명 대신 비전문가도 한눈에 알아보는 한글 표시명으로 매핑합니다.
+const FONT_DISPLAY_NAMES: Record<string, string> = {
+  "솔뫼 김대건 Light": "솔뫼 김대건 (가늘게)",
+  "온글잎 박다현체": "온글잎 박다현체",
+  "온글잎 위씨리스트": "온글잎 위씨리스트",
+  Aritaburi: "아리따 부리",
+  BMEULJIROTTF: "배민 을지로체",
+  BookkGothic_Light: "부크크 고딕 (가늘게)",
+  BookkMyungjo_Light: "부크크 명조 (가늘게)",
+  DungGeunMo: "둥근모꼴 (레트로)",
+  "GowunBatang-Regular": "고운 바탕",
+  "Griun_PolSensibility-Rg": "그리운 폴감성체",
+  "MBC 1961 M": "MBC 1961",
+  MemomentKkukkukk: "메모먼트 꾹꾹체",
+  "NanumSquareNeo-aLt": "나눔스퀘어 네오",
+  "NotoSansKR-Light": "본고딕 (가늘게)",
+  "NotoSansKR-Thin": "본고딕 (아주 가늘게)",
+  "NotoSansKR-VariableFont_wght": "본고딕",
+  "Paperlogy-2ExtraLight": "페이퍼로지 (가늘게)",
+  "SB 어그로 L": "어그로체 (가늘게)",
+  Ycomputer: "Y컴퓨터체",
+  "YPairingFont-Regular": "Y페어링체",
+};
+
+// 중복 변형 폰트(NotoSansKR 3종 중 얇은 변형 2종)는 글씨체 고르기 목록에서 숨겨 선택 피로를 줄입니다.
+export const HIDDEN_DUPLICATE_FONT_NAMES: ReadonlySet<string> = new Set([
+  "NotoSansKR-Thin",
+  "NotoSansKR-Light",
+]);
+
+export const getFontDisplayName = (fontName: string): string => {
+  const normalized = fontName.normalize("NFC");
+  return FONT_DISPLAY_NAMES[normalized] ?? normalized;
+};
+
 export const orderPopularFontsFirst = <TFont extends { name: string }>(fonts: TFont[]): TFont[] => {
   // 한글 파일 이름은 자모가 풀린 꼴(NFD)로 올 수 있어 합친 꼴로 맞춰 견줍니다.
   const popularFonts = POPULAR_FONT_NAMES.flatMap((popularName) => fonts.filter((font) => font.name.normalize("NFC") === popularName));

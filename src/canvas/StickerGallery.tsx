@@ -40,7 +40,6 @@ export const StickerGallery: React.FC<StickerGalleryProps> = ({
                 textAlign: 'center',
                 backgroundColor: 'var(--linear-neutral-700)',
             }}>
-                <div style={{ fontSize: '48px', marginBottom: '16px' }}>🎨</div>
                 <h2 style={{
                     fontSize: 'var(--linear-text-xl)',
                     fontWeight: 'var(--linear-font-bold)',

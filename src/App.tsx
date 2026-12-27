@@ -37,7 +37,7 @@ import {
   type UserImage,
 } from './types/frame'
 import { getFrameEditorLayout, getLayoutTargetLayout, type CalendarPageChoice, type EditorLayout, type LayoutTarget } from './types/editorLayout'
-import { CALENDAR_CATALOG_PATH, getCalendarPageNames, getCalendarPicker, toCalendarEditorLayout, type CalendarMonthsOption, type CalendarPage } from './templates/calendarCatalog'
+import { CALENDAR_CATALOG_PATH, getCalendarPageNames, getCalendarPicker, getDefaultCalendarPage, toCalendarEditorLayout, type CalendarMonthsOption, type CalendarPage } from './templates/calendarCatalog'
 import { FRAME_OPTIONS_BY_CATEGORY } from './ui/SidebarLeft'
 import {
   DEFAULT_STICKER_HEIGHT,
@@ -566,6 +566,13 @@ function App() {
       setTextDeleteRecord(null);
     }
   }, [textDeleteRecord, isTextDeletedNoticeVisible, selectedTextId]);
+  const [photoDeleteRecord, setPhotoDeleteRecord] = useState<TextDeleteRecord | null>(null);
+  const isPhotoDeletedNoticeVisible = canUndoTextDelete({ record: photoDeleteRecord, history, currentDocument });
+  useEffect(() => {
+    if (photoDeleteRecord !== null && (!isPhotoDeletedNoticeVisible || editorState.selection !== null)) {
+      setPhotoDeleteRecord(null);
+    }
+  }, [photoDeleteRecord, isPhotoDeletedNoticeVisible, editorState.selection]);
   const currentDocumentRef = useRef(currentDocument);
   currentDocumentRef.current = currentDocument;
   const trackedObjectUrlsRef = useRef(new Set<string>());
@@ -868,6 +875,12 @@ function App() {
     handleUndo();
   };
 
+  const handleUndoPhotoDelete = () => {
+    if (!canUndoTextDelete({ record: photoDeleteRecord, history, currentDocument })) return;
+    setPhotoDeleteRecord(null);
+    handleUndo();
+  };
+
   const handleRedo = () => {
     if (isCutoutLocked()) return;
     const flushed = pushGroupedHistory(history, currentDocument, getHistoryRecordOptions(isCanvasGestureRef.current));
@@ -912,6 +925,9 @@ function App() {
   const [layoutMedia, setLayoutMedia] = useState<LayoutMediaMatches>(readLayoutMediaMatches);
   const [mobilePanel, setMobilePanel] = useState<EditorMenu | null>(null);
   const [desktopPanel, setDesktopPanel] = useState<EditorMenu | null>(null);
+  const [isDesktopInspectorOverride, setIsDesktopInspectorOverride] = useState(false);
+  const [savedPreviewBlob, setSavedPreviewBlob] = useState<Blob | null>(null);
+  const [savedPreviewUrl, setSavedPreviewUrl] = useState<string | null>(null);
   const selectedStickerIdRef = useRef<string | null>(selectedStickerId);
   selectedStickerIdRef.current = selectedStickerId;
   const stickerSheetSessionRef = useRef(0);
@@ -941,10 +957,31 @@ function App() {
   useLayoutEffect(() => {
     const previousDesktop = previousDesktopPanelRef.current;
     previousDesktopPanelRef.current = desktopPanel;
+    if (previousDesktop !== desktopPanel) {
+      setIsDesktopInspectorOverride(false);
+    }
     if (previousDesktop === 'sticker' && desktopPanel !== 'sticker') {
       cancelPendingStickerReplace();
     }
   }, [desktopPanel, cancelPendingStickerReplace]);
+
+  useEffect(() => {
+    if (notice?.kind !== 'save-done') {
+      setSavedPreviewBlob(null);
+    }
+  }, [notice?.kind]);
+
+  useEffect(() => {
+    if (!savedPreviewBlob) {
+      setSavedPreviewUrl(null);
+      return;
+    }
+    const objectUrl = URL.createObjectURL(savedPreviewBlob);
+    setSavedPreviewUrl(objectUrl);
+    return () => {
+      URL.revokeObjectURL(objectUrl);
+    };
+  }, [savedPreviewBlob]);
 
   useLayoutEffect(() => {
     const previousMode = previousCanvasModeRef.current;
@@ -1010,12 +1047,27 @@ function App() {
   const mobileSheetCardRef = useRef<HTMLDivElement>(null); // 포커스를 받는 시트 카드
   const tutorialLayerRef = useRef<HTMLDivElement>(null); // 튜토리얼 덮개(app-container의 직계 자식)
   const tutorialOpenerRef = useRef<HTMLElement | null>(null); // '사용법'을 누른 버튼
+  const wasTutorialOpenRef = useRef(false); // 초기 자동 튜토리얼이 방금 닫혔는지 추적해 스킵 링크 앞 포커스를 복구합니다
+  const saveShortcutRef = useRef<(() => void) | null>(null); // 편집 중 Ctrl/Cmd+S 저장 단축키 처리기
   const isTutorialOpen = tutorialStep !== null;
 
   // 되돌리기·다시 하기 단축키. 내보내는 중과 튜토리얼이 열린 동안은 포커스가 어디 있든 뒤 문서를 바꾸지 않습니다(UX3-4).
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (exportMode || isTutorialOpen) return;
+      if (
+        (event.ctrlKey || event.metaKey)
+        && !event.altKey
+        && !event.shiftKey
+        && event.key.toLowerCase() === 's'
+        && !isEditableElement(event.target)
+      ) {
+        if (!document.querySelector('[role="dialog"]') && saveShortcutRef.current) {
+          event.preventDefault();
+          saveShortcutRef.current();
+        }
+        return;
+      }
       const command = getHistoryShortcut({ key: event.key, ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey, isEditableTarget: isEditableElement(event.target) });
       if (!command) return;
       event.preventDefault();
@@ -1034,9 +1086,16 @@ function App() {
     return setInertOutside({ container, keep: [tutorialLayer, cutoutLockRef.current] });
   }, [isTutorialOpen]);
 
-  // '사용법'으로 연 튜토리얼이 닫히면 연 곳으로 돌아갑니다. 처음 로드 때 뜬 튜토리얼은 연 곳이 없어 돌려주지 않습니다.
+  // '사용법'으로 연 튜토리얼이 닫히면 연 곳으로 돌아갑니다.
+  // 처음 로드 때 뜬 튜토리얼이 닫히면 앱 루트로 초점을 되돌려 첫 Tab이 [본문으로 건너뛰기] 스킵 링크에 닿게 합니다.
   useEffect(() => {
-    if (isTutorialOpen || !tutorialOpenerRef.current) return;
+    const wasOpen = wasTutorialOpenRef.current;
+    wasTutorialOpenRef.current = isTutorialOpen;
+    if (isTutorialOpen) return;
+    if (!tutorialOpenerRef.current) {
+      if (wasOpen) appContainerRef.current?.focus({ preventScroll: true });
+      return;
+    }
     const candidates = [tutorialOpenerRef.current, mobileSheetOpenerRef.current];
     tutorialOpenerRef.current = null;
     mobileSheetOpenerRef.current = null;
@@ -1485,6 +1544,58 @@ function App() {
     cancelPendingStickerReplace();
   }, [cancelPendingStickerReplace]);
 
+  // 빈 칸 2개 이상일 때 여러 장의 사진을 빈 칸에 차례로 한 번에 채웁니다.
+  const handleBatchImageUpload = useCallback((files: File[]) => {
+    if (!selectedLayout || files.length === 0 || isCutoutLocked() || exportInFlightRef.current) return;
+    const imageFiles = files.filter((file) => !file.type || file.type.startsWith('image/'));
+    const skippedInvalidCount = files.length - imageFiles.length;
+    if (imageFiles.length === 0) {
+      setInlineStatus({ kind: 'batch-upload-invalid' });
+      return;
+    }
+    const occupiedSlotIds = new Set(currentDocumentRef.current.userImages.map((image) => image.slotId));
+    const emptySlots = selectedLayout.slots.filter((slot) => !occupiedSlotIds.has(slot.id));
+    if (emptySlots.length === 0) return;
+
+    const filesToPlace = imageFiles.slice(0, emptySlots.length);
+    const createdImages: UserImage[] = filesToPlace.map((file, index) => {
+      trackUsage('photo_add', { file_type: getSafeImageFileType(file.type), file_size_mb: file.size / (1024 * 1024) });
+      return {
+        id: `img-${Date.now()}-${index}-${Math.random().toString(36).substr(2, 9)}`,
+        file,
+        url: URL.createObjectURL(file),
+        slotId: emptySlots[index].id,
+        x: 0,
+        y: 0,
+        scaleX: 1,
+        scaleY: 1,
+        rotation: 0,
+        edits: createDefaultPhotoEdits(),
+      };
+    });
+    const createdSlotIds = new Set(createdImages.map((image) => image.slotId));
+
+    flushHistory();
+    setEditorState((prev) => ({
+      ...prev,
+      userImages: [...prev.userImages.filter((image) => !createdSlotIds.has(image.slotId)), ...createdImages],
+      selection: createdImages[0].id,
+      selectedSlot: createdImages[0].slotId,
+    }));
+    setSelectedTextId(null);
+    setSelectedStickerId(null);
+    selectedStickerIdRef.current = null;
+    cancelPendingStickerReplace();
+
+    if (imageFiles.length > emptySlots.length) {
+      setInlineStatus({ kind: 'batch-upload-info', filledCount: emptySlots.length, ...(skippedInvalidCount > 0 ? { skippedCount: skippedInvalidCount } : {}) });
+    } else if (skippedInvalidCount > 0) {
+      setInlineStatus({ kind: 'batch-upload-partial-invalid', filledCount: createdImages.length, skippedCount: skippedInvalidCount });
+    } else {
+      setInlineStatus(null);
+    }
+  }, [cancelPendingStickerReplace, flushHistory, selectedLayout]);
+
   const handleBoothyImportRequest = useCallback((slotId: string, requestedFrom: ImportRequestSource = 'slot') => {
     if (!isBoothyImportBridgeAvailable) {
       return false;
@@ -1790,6 +1901,10 @@ function App() {
     x: number;
     y: number;
   }) => {
+    if (!selectedLayout) {
+      setInlineStatus({ kind: 'save-blocked', message: SAVE_NEEDS_LAYOUT_MESSAGE });
+      return;
+    }
     trackUsage('text_add', {
       font_family: textData.fontFamily,
       font_size: textData.fontSize,
@@ -1800,9 +1915,34 @@ function App() {
       text_align: textData.textAlign,
       text_length: textData.text.length, // 글자 수만 보냅니다. 글 내용은 보내지 않습니다
     });
+    // 이미 같은 자리에 글씨가 있으면 새 글씨가 겹치지 않도록 살짝 옮겨 배치합니다.
+    let insertX = textData.x;
+    let insertY = textData.y;
+    const stepY = Math.max(24, Math.round(textData.fontSize * 1.6));
+    const minY = 24;
+    const maxY = Math.max(minY, selectedLayout.canvasHeight - 24);
+    let offsetStep = 0;
+    while (
+      offsetStep < 12 &&
+      texts.some((existing) => Math.abs(existing.x - insertX) < 12 && Math.abs(existing.y - insertY) < 12)
+    ) {
+      offsetStep += 1;
+      const nextDown = textData.y + stepY * offsetStep;
+      const nextUp = textData.y - stepY * offsetStep;
+      if (nextDown <= maxY) {
+        insertY = nextDown;
+      } else if (nextUp >= minY) {
+        insertY = nextUp;
+      } else {
+        insertX = Math.min(Math.max(24, selectedLayout.canvasWidth - 24), insertX + 18);
+        insertY = Math.max(minY, Math.min(maxY, textData.y + ((offsetStep % 3) - 1) * 18));
+      }
+    }
     const newText: CanvasText = {
       id: `text-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
       ...textData,
+      x: insertX,
+      y: insertY,
       boxWidth: 0,
       rotation: 0,
     };
@@ -2120,6 +2260,7 @@ function App() {
       setCutoutImagesState({ kind: "loading" }); // 캔버스가 새 PNG를 올릴 때까지 저장을 막음
       setCutoutPick(null);
       setPhotoToolMode("none");
+      setDesktopPanel(null);
     } catch {
       if (await isCancelledAfterPendingInput(isCancelled)) return;
       showCutoutMessage("first-pick", sourceImageId, CUTOUT_COPY.loadFailed); // 모드를 남김
@@ -2188,6 +2329,7 @@ function App() {
         setCutoutImagesState({ kind: "loading" }); // 캔버스가 새 PNG를 올릴 때까지 저장을 막음
         setCenterCutoutId(attemptIndex > 0 ? newSticker.id : null); // 자동으로 가운데 것을 오렸으면 카드에 알림
         setMobilePanel(null); // 모바일 시트를 닫아 붙은 결과를 바로 보여 줌
+        setDesktopPanel(null); // 데스크톱에서도 우측 스티커 편집 인스펙터를 바로 열어 다듬기를 이어 갑니다
         return;
       }
     } catch {
@@ -2376,6 +2518,11 @@ function App() {
 
   const handleImageDelete = (imageId: string) => {
     trackUsage('photo_delete');
+    flushHistory();
+    setPhotoDeleteRecord({
+      base: pushHistory(history, currentDocument, isSameEditorDocument).present,
+      deleted: { ...currentDocument, userImages: currentDocument.userImages.filter((img) => img.id !== imageId) },
+    });
     setEditorState(prev => {
       // 삭제할 이미지 찾기
       const imageToDelete = prev.userImages.find(img => img.id === imageId);
@@ -2557,6 +2704,7 @@ function App() {
     const textFontFamilies = texts.map((text) => text.fontFamily); // 누른 순간의 글씨에 쓰인 글꼴. 렌더 전에 받습니다
     let isFontLoadFailed = false;
     let missingStickerCount = 0; // 화면에도 그려지지 않는 스티커(누끼·일반) 수. 렌더할 캔버스의 보고로 prepareCanvas에서 셉니다. 저장을 막지 않음
+    let renderedBlob: Blob | null = null;
 
     const isMobileLayoutAtSave = isResponsiveMobile; // 누른 순간의 배치. 저장이 끝날 때까지 이 배치를 지킵니다(UX4-1)
 
@@ -2608,7 +2756,10 @@ function App() {
             }
             return preparation;
           },
-          render: (stage) => exportBlobFromStage({ layout, stage }),
+          render: (stage) => exportBlobFromStage({ layout, stage }).then((blob) => {
+            renderedBlob = blob;
+            return blob;
+          }),
           saveToBoothy: (blob) => saveToBoothySession({ blob, layout }),
           openShareSheet: (blob, name) => showExportOverlay(blob, name, {
             overlayMissingStickerCount: missingStickerCount,
@@ -2660,6 +2811,7 @@ function App() {
         return;
       }
       trackSaveDone({ save_location: result.location, duration_ms: performance.now() - saveStartedAt, missing_sticker_count: missingStickerCount });
+      setSavedPreviewBlob(renderedBlob);
       setNotice({ kind: 'save-done', location: result.location, missingStickerCount, isStoreSaveMissed });
     } catch (error) {
       console.error('사진 저장 실패', error);
@@ -3051,6 +3203,16 @@ function App() {
     void handleExport();
   };
 
+  saveShortcutRef.current = canvasMode === 'editor'
+    && selectedLayout !== null
+    && !isNoticeOpen
+    && !exportOverlayOpen
+    && !isExportInFlight
+    && cutoutBusyId === null
+    && mobilePanel === null
+    ? handleSaveRequest
+    : null;
+
   // 렌더할 캔버스와 그 캔버스가 낸 사진·누끼·프레임·스티커 준비 보고로 저장해도 되는지 한 곳에서 판단합니다(UX3-1·UX3-3·UX4-2).
   // ref만 읽어서 저장 위치 창을 기다린 뒤 옛 렌더의 클로저에서 불러도 지금 값을 봅니다.
   const readCanvasPreparation = (stage: Konva.Stage | null) => getCanvasPreparation({
@@ -3204,6 +3366,7 @@ function App() {
     onTextInsert: handleTextInsert,
     onTextUpdate: handleTextUpdate,
     onTextDelete: handleTextDelete,
+    onTextDeselect: () => handleSelect(null),
     isTextDeletedNoticeVisible,
     onUndoTextDelete: handleUndoTextDelete,
     onStickerInsert: (src: string, isKeyboardFocused: boolean) => handleStickerInsert(src, { isKeyboardFocused }),
@@ -3212,6 +3375,8 @@ function App() {
     onStickerUpdate: handleStickerUpdate,
     onStickerDelete: handleStickerDelete,
     onExport: handleSaveRequest,
+    onQuickStartFourCut: () => handleFrameSelect('4v_1'),
+    onOpenCalendar: handleGalleryCalendarOpen,
     isSaving: isExportInFlight,
     cutoutSection: {
       images: cutoutCandidateImages,
@@ -3239,6 +3404,13 @@ function App() {
   // 편집 화면에서만 앱 높이를 화면 높이로 묶고, 캔버스와 제어판을 844×390처럼 가로로 놓습니다. 제어판은 스스로 스크롤합니다.
   const isNarrowLandscapeEditor = isMobileEditor && canvasMode === 'editor' && layoutMedia.isNarrow && layoutMedia.isShortLandscape;
 
+  const featuredCalendarThumb = useMemo(() => {
+    if (!calendarPicker) return undefined;
+    const preferredOption = calendarPicker.find((option) => option.monthsPerPage === 12) ?? calendarPicker[0];
+    const woodland = preferredOption?.designs.find((design) => design.id === '02-Woodland') ?? preferredOption?.designs[0];
+    return woodland ? getDefaultCalendarPage(woodland).thumbnailPath : undefined;
+  }, [calendarPicker]);
+
   const mainCanvasContent = canvasMode === 'gallery' ? (
     <FrameGallery
       selectedCategory={activeCategory}
@@ -3246,9 +3418,12 @@ function App() {
       options={availableOptions}
       onSelectFrame={handleFrameSelect}
       onSelectCategory={handleCategoryPick}
+      onResetCategory={() => setSelectedCategory(null)}
       onOpenCalendar={handleGalleryCalendarOpen}
       onOpenTutorial={isMobileEditor ? handleTutorialOpen : undefined}
       browserNotice={isAndroidInAppBrowser(getCurrentUserAgent()) ? IN_APP_BROWSER_NOTICE : undefined}
+      isMobileLayout={isMobileEditor}
+      calendarThumbnailSrc={featuredCalendarThumb}
     />
   ) : (
     <CanvasStage
@@ -3293,8 +3468,15 @@ function App() {
       }}
       stageRefExternal={stageRef}
       stageDisplayRefExternal={stageDisplayRef}
+      isTouchEditor={isMobileEditor}
       isMobilePortraitLayout={layoutMedia.isMobilePortrait}
+      isShortLandscapeLayout={isMobileEditor && layoutMedia.isShortLandscape}
       isNarrowLandscapeLayout={isNarrowLandscapeEditor}
+      isDesktopInspectorCollapsed={!isMobileEditor && desktopPanel !== null && !isDesktopInspectorOverride && !isTutorialOpen}
+      isDesktopInspectorManuallyExpanded={!isMobileEditor && desktopPanel !== null && isDesktopInspectorOverride}
+      onToggleDesktopInspector={!isMobileEditor && desktopPanel !== null ? () => setIsDesktopInspectorOverride((open) => !open) : undefined}
+      onBatchImageUpload={isBoothyImportBridgeAvailable ? undefined : handleBatchImageUpload}
+      onOpenTutorial={isMobileEditor ? handleTutorialOpen : undefined}
       texts={texts}
       stickers={stickers}
       onPhotoImagesStateChange={handlePhotoImagesStateChange}
@@ -3312,6 +3494,8 @@ function App() {
       onTextMove={handleTextMove}
       onTextUpdate={handleTextUpdate}
       onImageDelete={handleImageDelete}
+      isPhotoDeletedNoticeVisible={isPhotoDeletedNoticeVisible}
+      onUndoPhotoDelete={handleUndoPhotoDelete}
       onPhotoSwap={handlePhotoSwap}
       swapEndKey={`${notice?.kind}|${tutorialStep}|${historyJumpCount}`}
       onTextDelete={handleTextDelete}
@@ -3368,50 +3552,136 @@ function App() {
         ? CUTOUT_COPY.sheetTitle
         : '스티커 편집';
 
+  const isSavingStage = isExportInFlight || exportOverlayOpen || notice?.kind === 'save-done';
+  const isDesktopCalendarShowcase = !isMobileEditor && desktopPanel === 'calendar' && canvasMode === 'gallery';
+  const filledSlotCount = selectedLayout
+    ? selectedLayout.slots.filter((slot) => editorState.userImages.some((image) => image.slotId === slot.id)).length
+    : 0;
+
   return (
     <div
       ref={appContainerRef}
       className="app-container"
+      tabIndex={-1}
       style={isNarrowLandscapeEditor ? { height: '100dvh' } : undefined}
     >
+      <a href="#atelier-main" className="atelier-skip-link">본문으로 건너뛰기</a>
       {cutoutBusyId && (
         <div
           ref={cutoutLockRef}
           aria-live="polite"
           role="status"
-          style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.32)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px', zIndex: 10000 }}
+          style={{ position: 'fixed', inset: 0, backgroundColor: 'var(--linear-backdrop)', backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px', zIndex: 10000 }}
         >
-          <div className="linear-card" style={{ width: 'min(360px, 100%)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', textAlign: 'center', boxShadow: 'var(--shadow-lg)' }}>
-            <p id="cutout-wait-state" style={{ margin: 0, fontWeight: 800 }}>{cutoutPreparing ? CUTOUT_COPY.preparing : CUTOUT_COPY.creating}</p>
+          <div className="linear-card" style={{ width: 'min(360px, 100%)', borderRadius: '20px', padding: '22px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', textAlign: 'center', boxShadow: 'var(--shadow-lg)' }}>
+            <p id="cutout-wait-state" style={{ margin: 0, fontWeight: 700, fontSize: '15.5px', color: 'var(--atelier-ink)' }}>{cutoutPreparing ? CUTOUT_COPY.preparing : CUTOUT_COPY.creating}</p>
             <div className="linear-progress" aria-hidden="true" />
-            <p id="cutout-wait-guide" style={{ margin: 0, fontSize: '14px' }}>{CUTOUT_COPY.waitForResult}</p>
+            <p id="cutout-wait-guide" style={{ margin: 0, fontSize: '13.5px' }}>{CUTOUT_COPY.waitForResult}</p>
             {/* 덮개가 뜨자마자 초점이 [취소]로 가므로, 화면 읽기에서도 버튼 이름과 함께 기다리라는 말을 읽게 잇습니다 */}
             <button
               type="button"
               className="linear-button linear-button--secondary"
               aria-describedby="cutout-wait-state cutout-wait-guide"
               onClick={handleCutoutCancel}
+              style={{ minHeight: '44px', padding: '0 20px' }}
             >
               {CUTOUT_COPY.cancel}
             </button>
           </div>
         </div>
       )}
-      {/* 튜토리얼 오버레이 */}
-      <div ref={tutorialLayerRef}>
-        {tutorialStep !== null && (
-          <TutorialOverlay
-            step={tutorialStep}
-            steps={activeTutorialSteps}
-            targetRefs={tutorialTargetRefs}
-            onNext={handleTutorialNext}
-            onSkip={handleTutorialSkip}
-            screen={tutorialScreen}
-          />
-        )}
-      </div>
 
-      <div className={`app-main${isMobileEditor ? ' app-main--mobile-editor' : ''}`}>
+      {/* 모바일 카테고리·편집 화면에서도 단일 h1 랜드마크를 유지합니다(모바일 홈은 FrameGallery 헤더가 표시). */}
+      {isMobileEditor && (canvasMode !== 'gallery' || activeCategory !== null) && (
+        <h1 className="sr-only">다비스튜디오 컷편집기</h1>
+      )}
+
+      {/* 데스크톱: 코맨드 아틀리에 상단 3단계 플로팅 바 */}
+      {!isMobileEditor && (
+        <header className="atelier-topbar" data-analytics-area="상단 바">
+          <div className="atelier-brand">
+            <span className="atelier-brand__dot" aria-hidden="true" />
+            <h1 className="atelier-brand__title">다비스튜디오</h1>
+            <span className="atelier-brand__sep" aria-hidden="true">/</span>
+            <span className="atelier-brand__context">
+              {canvasMode === 'editor' && selectedLayout
+                ? selectedLayout.label
+                : isDesktopCalendarShowcase
+                  ? '달력 고르기'
+                  : selectedCategory
+                    ? `${selectedCategory} 프레임`
+                    : '프레임 고르기'}
+            </span>
+          </div>
+
+          <nav className="atelier-steps" aria-label="작업 단계">
+            <button
+              type="button"
+              className={`atelier-step${canvasMode === 'gallery' && !isSavingStage ? ' is-active' : selectedLayout ? ' is-done' : ''}`}
+              aria-current={canvasMode === 'gallery' && !isSavingStage ? 'step' : undefined}
+              onClick={() => {
+                setCanvasMode('gallery');
+                setSelectedCategory(null);
+                setDesktopPanel(null);
+              }}
+            >
+              <span className="atelier-step__dot" aria-hidden="true" />
+              1 고르기
+            </button>
+            <span className="atelier-step-chevron" aria-hidden="true">›</span>
+            <button
+              type="button"
+              className={`atelier-step${canvasMode === 'editor' && !isSavingStage ? ' is-active' : ''}`}
+              disabled={!selectedLayout}
+              aria-current={canvasMode === 'editor' && !isSavingStage ? 'step' : undefined}
+              onClick={() => {
+                if (selectedLayout) setCanvasMode('editor');
+              }}
+            >
+              <span className="atelier-step__dot" aria-hidden="true" />
+              2 꾸미기
+            </button>
+            <span className="atelier-step-chevron" aria-hidden="true">›</span>
+            <span
+              className={`atelier-step atelier-step--indicator${isSavingStage ? ' is-active' : ''}`}
+              aria-current={isSavingStage ? 'step' : undefined}
+            >
+              <span className="atelier-step__dot" aria-hidden="true" />
+              3 저장
+            </span>
+          </nav>
+
+          <div className="atelier-topbar__meta">
+            {canvasMode === 'editor' && selectedLayout ? (
+              <>
+                <span className={`atelier-chip${filledSlotCount === selectedLayout.slots.length ? ' atelier-chip--sage' : ''}`}>
+                  사진 {filledSlotCount}/{selectedLayout.slots.length}
+                </span>
+                <span className="atelier-chip atelier-chip--bronze">인화용 고화질</span>
+                <button
+                  type="button"
+                  className="linear-button linear-button--primary atelier-topbar-save"
+                  disabled={!selectedLayout || isExportInFlight}
+                  title="완성 사진 저장 (Ctrl+S)"
+                  data-focus-return="save"
+                  onClick={handleSaveRequest}
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
+                  사진 저장
+                </button>
+              </>
+            ) : (
+              <span className="atelier-chip atelier-chip--sage">기기 내 안전 편집</span>
+            )}
+          </div>
+        </header>
+      )}
+
+      <main className={`app-main${isMobileEditor ? ' app-main--mobile-editor' : ''}`} id="atelier-main" tabIndex={-1}>
 
         {/* 데스크톱: 왼쪽 아이콘 레일 */}
         {!isMobileEditor && (
@@ -3435,15 +3705,9 @@ function App() {
           />
         )}
 
-        {/* 데스크톱: 확장 가능한 왼쪽 패널 */}
+        {/* 데스크톱: 확장 가능한 왼쪽 패널 (첫 화면에서 달력 선택 시 전체 쇼케이스로 확장) */}
         {!isMobileEditor && desktopPanel && (
-          <div
-            className="app-desktop-side-panel linear-fade-in"
-            style={{
-              width: '260px',
-              flexShrink: 0,
-            }}
-          >
+          <div className={`app-desktop-side-panel${isDesktopCalendarShowcase ? ' app-desktop-side-panel--calendar-showcase' : desktopPanel === 'calendar' ? ' app-desktop-side-panel--calendar' : ''} linear-fade-in`}>
             {desktopPanel === 'frames' || desktopPanel === 'calendar' ? (
               <SidebarLeft
                 key={desktopPanel} // 프레임↔달력 패널을 오가면 새로 그려, 다시 열 때 지금 고른 개월 수부터 보입니다
@@ -3461,6 +3725,17 @@ function App() {
                 onCalendarCatalogRetry={() => setIsCalendarCatalogFailed(false)}
                 selectedCalendarPage={selectedCalendarPage?.page ?? null}
                 onCalendarPageSelect={(page, isKeyboardFocused) => { void handleCalendarPageSelect(page, isKeyboardFocused); }}
+                isCalendarShowcase={isDesktopCalendarShowcase}
+                backButtonLabel={selectedLayout ? '← 편집 화면' : '← 처음 화면'}
+                onClosePanel={() => {
+                  setDesktopPanel(null);
+                  if (selectedLayout) {
+                    setCanvasMode('editor');
+                  } else {
+                    setSelectedCategory(null);
+                  }
+                }}
+                onExpandCalendarGallery={() => setCanvasMode('gallery')}
               />
             ) : (
               <EditorPanel
@@ -3488,7 +3763,8 @@ function App() {
               <button
                 ref={toolbarFrameButtonRef}
                 type="button"
-                className={`linear-button ${mobilePanel === 'frames' ? 'linear-button--primary' : 'linear-button--secondary'}${tutorialTargets.includes('frames') ? ' tutorial-highlight' : ''}`}
+                className={`linear-button linear-button--secondary${tutorialTargets.includes('frames') ? ' tutorial-highlight' : ''}`}
+                aria-pressed={mobilePanel === 'frames'}
                 style={mobileMenuButtonStyle}
                 onClick={(event) => {
                   mobileSheetOpenerRef.current = event.currentTarget;
@@ -3501,7 +3777,8 @@ function App() {
               <button
                 ref={toolbarCalendarButtonRef}
                 type="button"
-                className={`linear-button ${mobilePanel === 'calendar' ? 'linear-button--primary' : 'linear-button--secondary'}${tutorialTargets.includes('calendar') ? ' tutorial-highlight' : ''}`}
+                className={`linear-button linear-button--secondary${tutorialTargets.includes('calendar') ? ' tutorial-highlight' : ''}`}
+                aria-pressed={mobilePanel === 'calendar'}
                 style={mobileMenuButtonStyle}
                 onClick={(event) => {
                   mobileSheetOpenerRef.current = event.currentTarget;
@@ -3514,7 +3791,8 @@ function App() {
               <button
                 ref={toolbarTextButtonRef}
                 type="button"
-                className={`linear-button ${mobilePanel === 'text' ? 'linear-button--primary' : 'linear-button--secondary'}${tutorialTargets.includes('text') ? ' tutorial-highlight' : ''}`}
+                className={`linear-button linear-button--secondary${tutorialTargets.includes('text') ? ' tutorial-highlight' : ''}`}
+                aria-pressed={mobilePanel === 'text'}
                 style={mobileMenuButtonStyle}
                 onClick={(event) => {
                   mobileSheetOpenerRef.current = event.currentTarget;
@@ -3527,7 +3805,8 @@ function App() {
               <button
                 ref={toolbarStickerButtonRef}
                 type="button"
-                className={`linear-button ${mobilePanel === 'sticker' ? 'linear-button--primary' : 'linear-button--secondary'}${tutorialTargets.includes('sticker') ? ' tutorial-highlight' : ''}`}
+                className={`linear-button linear-button--secondary${tutorialTargets.includes('sticker') ? ' tutorial-highlight' : ''}`}
+                aria-pressed={mobilePanel === 'sticker'}
                 style={mobileMenuButtonStyle}
                 onClick={(event) => {
                   mobileSheetOpenerRef.current = event.currentTarget;
@@ -3545,7 +3824,8 @@ function App() {
                 <button
                   ref={toolbarCutoutButtonRef}
                   type="button"
-                  className={`linear-button ${mobilePanel === 'cutout' ? 'linear-button--primary' : 'linear-button--secondary'}${tutorialTargets.includes('cutout') ? ' tutorial-highlight' : ''}`}
+                  className={`linear-button linear-button--secondary${tutorialTargets.includes('cutout') ? ' tutorial-highlight' : ''}`}
+                  aria-pressed={mobilePanel === 'cutout'}
                   style={mobileMenuButtonStyle}
                   aria-label={CUTOUT_COPY.sectionTitle}
                   onClick={(event) => {
@@ -3564,6 +3844,7 @@ function App() {
                 onClick={handleSaveRequest}
                 disabled={!selectedLayout || isExportInFlight}
                 title={selectedLayout ? undefined : SAVE_NEEDS_LAYOUT_MESSAGE}
+                aria-describedby={!selectedLayout ? 'mobile-save-disabled-reason' : undefined}
                 style={{
                   minHeight: isToolbarShort ? '52px' : undefined,
                   padding: isToolbarShort ? '4px 2px' : '0 4px',
@@ -3572,16 +3853,18 @@ function App() {
               >
                 저장
               </button>
+              {!selectedLayout && (
+                <span id="mobile-save-disabled-reason" className="sr-only">{SAVE_NEEDS_LAYOUT_MESSAGE}</span>
+              )}
             </div>
           </>
         ) : (
-          <div className="app-desktop-center-panel" data-analytics-area="가운데 화면">
+          <div className="app-desktop-center-panel" data-analytics-area="가운데 화면" hidden={isDesktopCalendarShowcase}>
             {canvasMode === 'editor' && (
               <button
                 type="button"
-                className="linear-button linear-button--secondary"
+                className="linear-button linear-button--secondary atelier-rechoose-pill"
                 onClick={() => (selectedCalendarPage ? setDesktopPanel('calendar') : setCanvasMode('gallery'))}
-                style={{ position: 'absolute', top: '16px', left: '16px', zIndex: 10 }}
               >
                 {selectedCalendarPage ? '← 달력 다시 고르기' : '← 프레임 다시 고르기'}
               </button>
@@ -3589,36 +3872,41 @@ function App() {
             {mainCanvasContent}
           </div>
         )}
+      </main>
+
+      {/* 튜토리얼 오버레이 — main 뒤에 배치해 초기 튜토리얼 종료 후 Tab 1회차에 스킵 링크에 도달하도록 유지합니다 */}
+      <div ref={tutorialLayerRef}>
+        {tutorialStep !== null && (
+          <TutorialOverlay
+            step={tutorialStep}
+            steps={activeTutorialSteps}
+            targetRefs={tutorialTargetRefs}
+            onNext={handleTutorialNext}
+            onSkip={handleTutorialSkip}
+            onStepSelect={setTutorialStep}
+            screen={tutorialScreen}
+          />
+        )}
       </div>
 
       {isMobileEditor && mobilePanel && (
         <div
           ref={mobileSheetRef}
-          className="app-mobile-sheet-backdrop linear-fade-in"
+          className={`app-mobile-sheet-backdrop${mobilePanel === 'text' ? ' app-mobile-sheet-backdrop--live-preview' : ''} linear-fade-in`}
           role="dialog"
           aria-modal="true"
           aria-labelledby="mobile-sheet-title"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'var(--linear-backdrop)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 16,
-            zIndex: 9998,
-          }}
           onClick={closeMobileSheet}
         >
           <div
             ref={mobileSheetCardRef}
-            className="app-mobile-sheet linear-card"
+            className={`app-mobile-sheet${mobilePanel === 'calendar' ? ' app-mobile-sheet--calendar' : mobilePanel === 'text' ? ' app-mobile-sheet--text' : ''} linear-card`}
             tabIndex={-1}
             onKeyDown={handleMobileSheetKeyDown}
             onClick={(event) => event.stopPropagation()}
           >
             <div className="app-mobile-sheet__header">
-              <h3 id="mobile-sheet-title">{mobileSheetTitle}</h3>
+              <h2 id="mobile-sheet-title">{mobileSheetTitle}</h2>
               <div className="linear-flex" style={{ gap: '8px' }}>
                 <button
                   type="button"
@@ -3658,12 +3946,14 @@ function App() {
                   onCalendarCatalogRetry={() => setIsCalendarCatalogFailed(false)}
                   selectedCalendarPage={selectedCalendarPage?.page ?? null}
                   onCalendarPageSelect={(page, isKeyboardFocused) => { void handleCalendarPageSelect(page, isKeyboardFocused); }}
+                  isMobileSheet
                 />
               ) : (
                 <EditorPanel
                   {...sharedEditorPanelProps}
                   forcedTab={mobilePanel}
                   isShortLandscape={layoutMedia.isShortLandscape}
+                  isMobileSheet
                   showActionRail={false}
                   showExportButton={false}
                 />
@@ -3678,7 +3968,7 @@ function App() {
         aria-live="polite"
         style={{
           position: 'fixed',
-          top: 'calc(env(safe-area-inset-top, 0px) + 12px)',
+          top: isMobileEditor ? 'calc(env(safe-area-inset-top, 0px) + 12px)' : '74px',
           left: '50%',
           transform: 'translateX(-50%)',
           width: 'min(480px, calc(100% - 32px))',
@@ -3712,6 +4002,8 @@ function App() {
             position: 'fixed',
             inset: 0,
             backgroundColor: 'var(--linear-backdrop)',
+            backdropFilter: 'blur(6px)',
+            WebkitBackdropFilter: 'blur(6px)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -3732,33 +4024,43 @@ function App() {
             tabIndex={-1}
             className="linear-card"
             style={{
-              width: 'min(480px, 100%)',
+              width: 'min(460px, 100%)',
               boxShadow: 'var(--shadow-lg)',
-              borderRadius: '0',
-              border: 'var(--border-width) solid var(--linear-neutral-500)',
+              borderRadius: '20px',
+              padding: '22px',
+              border: '0',
             }}
             onClick={(event) => event.stopPropagation()}
             onKeyDown={handleNoticeKeyDown}
           >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <h3 id="app-notice-title" style={{ margin: 0 }}>{noticeView.title}</h3>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <h2 id="app-notice-title" style={{ margin: 0 }}>{noticeView.title}</h2>
               <div id="app-notice-body" aria-live="polite" className={NOTICE_TONE_CLASS[noticeView.tone] || undefined}>
                 {noticeView.lines.map((line) => (
-                  <p key={line} style={{ margin: 0, fontSize: '16px', lineHeight: 1.6 }}>{line}</p>
+                  <p key={line} style={{ margin: 0, fontSize: '15px', lineHeight: 1.6 }}>{line}</p>
                 ))}
               </div>
+              {notice?.kind === 'save-done' && savedPreviewUrl && (
+                <div className="atelier-export-mat" style={{ marginBottom: 0 }}>
+                  <img
+                    src={savedPreviewUrl}
+                    alt="저장한 사진 미리보기"
+                    style={{ maxHeight: '220px', maxWidth: '100%', width: 'auto', height: 'auto', objectFit: 'contain', borderRadius: '6px', boxShadow: '0 6px 18px rgba(56, 42, 28, 0.14)' }}
+                  />
+                </div>
+              )}
               {noticeView.actions.length > 0 && (
                 <div
                   className="linear-flex"
-                  style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}
+                  style={{ justifyContent: 'flex-end', flexWrap: 'wrap', paddingTop: 2 }}
                 >
                   {noticeView.actions.map((action) => (
                     <button
                       key={action.id}
                       type="button"
-                      className={`linear-button ${action.isPrimary ? 'linear-button--primary' : 'linear-button--secondary'}`}
+                      className={`linear-button ${action.isPrimary ? 'linear-button--primary' : action.isDanger ? 'linear-button--danger' : 'linear-button--secondary'}`}
                       onClick={() => handleNoticeAction(action.id)}
-                      style={{ minHeight: '44px', minWidth: '44px', fontSize: '16px' }}
+                      style={{ minHeight: '44px', minWidth: '44px', fontSize: '15px' }}
                     >
                       {action.label}
                     </button>
@@ -3822,8 +4124,8 @@ function App() {
               }
             }}
             style={isShortLandscapeOverlay
-              ? { width: 'auto', maxWidth: '100%', height: 'auto', maxHeight: isStickerExportPreview ? '40dvh' : '48dvh', objectFit: 'contain', display: 'block', borderRadius: 8 }
-              : { width: '100%', height: 'auto', maxHeight: isStickerExportPreview ? '40dvh' : '48dvh', objectFit: 'contain', display: 'block', borderRadius: 8, marginBottom: 12 }}
+              ? { width: 'auto', maxWidth: '100%', height: 'auto', maxHeight: isStickerExportPreview ? '40dvh' : '48dvh', objectFit: 'contain', display: 'block', borderRadius: 10, border: '1px solid var(--atelier-line)', backgroundColor: 'var(--atelier-beige)', padding: '6px' }
+              : { width: '100%', height: 'auto', maxHeight: isStickerExportPreview ? '40dvh' : '48dvh', objectFit: 'contain', display: 'block', borderRadius: 12, border: '1px solid var(--atelier-line)', backgroundColor: 'var(--atelier-beige)', padding: '10px', marginBottom: 12 }}
           />
         ) : null;
         const exportActionButtons = (
@@ -3872,6 +4174,8 @@ function App() {
               position: 'fixed',
               inset: 0,
               backgroundColor: 'var(--linear-backdrop)',
+              backdropFilter: 'blur(6px)',
+              WebkitBackdropFilter: 'blur(6px)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -3892,12 +4196,14 @@ function App() {
                 display: 'flex',
                 flexDirection: 'column',
                 overflow: 'hidden',
+                borderRadius: '20px',
+                border: '0',
                 boxShadow: 'var(--shadow-lg)',
-                ...(isShortLandscapeOverlay ? { padding: '12px 16px' } : {}),
+                ...(isShortLandscapeOverlay ? { padding: '12px 16px' } : { padding: '20px' }),
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isShortLandscapeOverlay ? 8 : 12, flexShrink: 0 }}>
-                <h3 id="export-overlay-title">사진이 준비됐어요</h3>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isShortLandscapeOverlay ? 8 : 12, paddingBottom: isShortLandscapeOverlay ? 6 : 10, borderBottom: '1px solid var(--atelier-line)', flexShrink: 0 }}>
+                <h2 id="export-overlay-title">사진이 준비됐어요</h2>
                 <button
                   type="button"
                   className="linear-button linear-button--secondary"
@@ -3907,6 +4213,23 @@ function App() {
                   닫기
                 </button>
               </div>
+              {!isShortLandscapeOverlay && (
+                <div className="atelier-export-tags" aria-hidden="true">
+                  {isStickerExportPreview ? (
+                    <>
+                      <span className="atelier-chip">배경 투명</span>
+                      <span className="atelier-chip atelier-chip--bronze">내 사진 스티커</span>
+                      <span className="atelier-chip atelier-chip--sage">기기 저장</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="atelier-chip">4×6 인화 비율</span>
+                      <span className="atelier-chip atelier-chip--bronze">인화용 고화질</span>
+                      <span className="atelier-chip atelier-chip--sage">기기 저장</span>
+                    </>
+                  )}
+                </div>
+              )}
               {isShortLandscapeOverlay ? (
                 <div style={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'row', gap: 16, alignItems: 'stretch', overflow: 'hidden' }}>
                   {exportPreviewImage && (

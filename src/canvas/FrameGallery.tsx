@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { FRAME_LAYOUTS, type FrameType, type FrameOption } from '../types/frame';
+import { CALENDAR_CATALOG_PATH } from '../templates/calendarCatalog';
 import { isActivationKey } from './keyboardShortcuts';
 
 interface FrameGalleryProps {
@@ -8,10 +9,32 @@ interface FrameGalleryProps {
     options: FrameOption[];
     onSelectFrame: (frame: FrameType, isKeyboardFocused: boolean) => void;
     onSelectCategory: (category: string, isKeyboardFocused: boolean) => void;
+    onResetCategory?: () => void; // 카테고리 화면에서 처음 홈 화면으로 돌아가기
     onOpenCalendar: () => void; // 처음 화면에서 달력 메뉴 열기
     onOpenTutorial?: () => void; // 사용법 안내가 저절로 뜨지 않는 화면(휴대폰)에서만 넘깁니다
     browserNotice?: string; // 저장이 어려운 브라우저(앱 안 화면)에서 미리 알릴 말
+    isMobileLayout?: boolean; // 모바일에서는 상단 바 대신 홈 헤더에 h1 랜드마크를 둡니다
+    calendarThumbnailSrc?: string; // 카탈로그에서 읽은 대표 달력 썸네일(불러오기 전에는 기본 경로 사용)
 }
+
+const QUICK_PICK_FRAMES: ReadonlyArray<{
+    value: FrameType;
+    label: string;
+    desc: string;
+    image: string;
+}> = [
+    { value: '2h', label: '2컷 가로', desc: '넓은 여백 · 2장', image: '/popover/2h.png' },
+    { value: '4v_2', label: '4컷 세로 2', desc: '세로 4장 길게', image: '/popover/4v_2.png' },
+    { value: '6v_1', label: '6컷 세로 1', desc: '6장 모아보기', image: '/popover/6v_1.png' },
+];
+
+const CALENDAR_ASSET_DIR = CALENDAR_CATALOG_PATH.replace(/[^/]+$/, '');
+const DEFAULT_CALENDAR_THUMB = `${CALENDAR_ASSET_DIR}02-Woodland.thumb.webp`;
+const HOME_CALENDAR_SAMPLES: ReadonlyArray<{ id: string; name: string; thumb: string; preview: string }> = [
+    { id: '01-Crayon', name: '크레용', thumb: `${CALENDAR_ASSET_DIR}01-Crayon.thumb.webp`, preview: `${CALENDAR_ASSET_DIR}01-Crayon.jpg` },
+    { id: '02-Woodland', name: '숲속 수채화', thumb: DEFAULT_CALENDAR_THUMB, preview: `${CALENDAR_ASSET_DIR}02-Woodland.jpg` },
+    { id: '08-Ribbon', name: '핑크 리본', thumb: `${CALENDAR_ASSET_DIR}08-Ribbon.thumb.webp`, preview: `${CALENDAR_ASSET_DIR}08-Ribbon.jpg` },
+];
 
 export const FrameGallery: React.FC<FrameGalleryProps> = ({
     selectedCategory,
@@ -19,9 +42,12 @@ export const FrameGallery: React.FC<FrameGalleryProps> = ({
     options,
     onSelectFrame,
     onSelectCategory,
+    onResetCategory,
     onOpenCalendar,
     onOpenTutorial,
     browserNotice,
+    isMobileLayout = false,
+    calendarThumbnailSrc,
 }) => {
     const [loadedImages, setLoadedImages] = useState<Record<string, boolean>>({});
     const [previewSources, setPreviewSources] = useState<Record<string, string>>({});
@@ -34,108 +60,202 @@ export const FrameGallery: React.FC<FrameGalleryProps> = ({
         return previewSources[option.value] ?? `/popover/${option.image}`;
     };
 
-    const handleImageError = (option: FrameOption) => {
-        const fallbackSource = FRAME_LAYOUTS[option.value]?.imagePath;
+    const handleFrameImageError = (frameType: FrameType) => {
+        const fallbackSource = FRAME_LAYOUTS[frameType]?.imagePath;
         if (!fallbackSource) return;
 
         setPreviewSources((prev) => {
-            if (prev[option.value] === fallbackSource) {
+            if (prev[frameType] === fallbackSource) {
                 return prev;
             }
-            return { ...prev, [option.value]: fallbackSource };
+            return { ...prev, [frameType]: fallbackSource };
         });
-        setLoadedImages((prev) => ({ ...prev, [option.value]: false }));
+        setLoadedImages((prev) => ({ ...prev, [frameType]: false }));
+    };
+
+    const handleImageError = (option: FrameOption) => {
+        handleFrameImageError(option.value);
     };
 
     if (!selectedCategory) {
+        const featuredSrc = previewSources['4v_1'] ?? '/popover/4v_1.png';
+        const calendarThumb = calendarThumbnailSrc ?? DEFAULT_CALENDAR_THUMB;
         return (
-            <div className="linear-fade-in" style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                height: '100%',
-                width: '100%',
-                padding: '24px',
-                textAlign: 'center',
-                backgroundColor: 'var(--linear-neutral-700)',
-            }}>
+            <div className="atelier-home-wrap">
+                {isMobileLayout && (
+                    <header className="atelier-home-mobile-brand">
+                        <div className="atelier-brand">
+                            <span className="atelier-brand__dot" aria-hidden="true" />
+                            <h1 className="atelier-brand__title">다비스튜디오 컷편집기</h1>
+                        </div>
+                        {onOpenTutorial && (
+                            <button
+                                type="button"
+                                className="linear-button linear-button--secondary linear-button--pill atelier-home-tutorial-btn"
+                                onClick={onOpenTutorial}
+                                style={{ minHeight: '44px', padding: '0 14px', fontSize: '13.5px' }}
+                            >
+                                사용법 보기
+                            </button>
+                        )}
+                    </header>
+                )}
+
                 {browserNotice && (
-                    <p className="linear-status--warning" style={{ marginBottom: '16px', padding: '8px 12px', fontSize: 'var(--linear-text-sm)' }}>
+                    <p className="linear-status--warning" style={{ fontSize: 'var(--linear-text-sm)' }}>
                         {browserNotice}
                     </p>
                 )}
-                <div style={{ fontSize: '48px', marginBottom: '16px' }}>🖼️</div>
-                <h2 style={{
-                    fontSize: 'var(--linear-text-xl)',
-                    fontWeight: 'var(--linear-font-bold)',
-                    color: 'var(--linear-text-primary)',
-                    marginBottom: '24px'
-                }}>
-                    먼저 사진 몇 장으로 만들지 골라 주세요
-                </h2>
-                <div
-                    className="linear-flex"
-                    style={{ flexWrap: 'wrap', justifyContent: 'center', gap: '12px' }}
-                >
-                    {categories.map((category, categoryIndex) => (
-                        <button
-                            key={category}
-                            type="button"
-                            data-focus-return={categoryIndex === 0 ? "first-frame-card" : undefined}
-                            className="linear-button linear-button--secondary"
-                            onClick={(event) => onSelectCategory(category, event.currentTarget.matches(':focus-visible'))}
-                            style={{ minHeight: '48px', minWidth: '88px', fontSize: '16px' }}
-                        >
-                            {category}
-                        </button>
-                    ))}
-                </div>
-                {/* 달력은 메뉴 버튼을 찾아야만 보였습니다. 처음 화면에서 바로 갈 수 있게 합니다.
-                    작은 휴대폰(360×640)에서 아래 툴바에 가리지 않게 설명 줄 없이 버튼만 둡니다. */}
-                <div
-                    className="linear-flex"
-                    style={{ flexWrap: 'wrap', justifyContent: 'center', gap: '12px', marginTop: '24px' }}
-                >
-                    <button
-                        type="button"
-                        className="linear-button linear-button--secondary"
-                        onClick={onOpenCalendar}
-                        style={{ minHeight: '48px', minWidth: '88px', fontSize: '16px' }}
-                    >
-                        달력 만들기
-                    </button>
-                    {onOpenTutorial && (
+
+                <section className="atelier-home" aria-label="프레임 추천과 선택">
+                    {/* 좌측: 가장 인기 있는 4컷 클래식 세로 바로 시작 카드 */}
+                    <div className="atelier-home-card atelier-home-card--featured">
+                        <div className="atelier-home-card__head">
+                            <div>
+                                <h2>4컷 세로 1</h2>
+                                <p style={{ marginTop: '4px' }}>가장 많이 고르는 기본 4×6 인화</p>
+                            </div>
+                            <span className="atelier-chip atelier-chip--bronze">가장 인기</span>
+                        </div>
+
+                        <div className="atelier-home-stage">
+                            <img
+                                src={featuredSrc}
+                                alt=""
+                                onError={() => handleFrameImageError('4v_1')}
+                            />
+                        </div>
+
                         <button
                             type="button"
-                            className="linear-button linear-button--secondary"
-                            onClick={onOpenTutorial}
-                            style={{ minHeight: '48px', minWidth: '88px', fontSize: '16px' }}
+                            className="linear-button linear-button--primary"
+                            onClick={(event) => onSelectFrame('4v_1', event.currentTarget.matches(':focus-visible'))}
+                            style={{ width: '100%', minHeight: '46px', fontSize: '14.5px' }}
                         >
-                            사용법 보기
+                            이 프레임으로 바로 꾸미기
                         </button>
-                    )}
-                </div>
+                    </div>
+
+                    {/* 우측: 컷 수 선택 + 인기 모양 & 달력 바로가기 */}
+                    <div className="atelier-home-card atelier-home-card--picker">
+                        <div>
+                            <h2>먼저 사진 몇 장으로 만들지 골라 주세요</h2>
+                            <p style={{ marginTop: '4px' }}>원하는 장수를 누르면 모든 모양을 한눈에 볼 수 있어요.</p>
+                        </div>
+
+                        <div className="atelier-cut-strip atelier-cut-strip--home" role="group" aria-label="사진 장수 고르기">
+                            {categories.map((category, categoryIndex) => (
+                                <button
+                                    key={category}
+                                    type="button"
+                                    data-focus-return={categoryIndex === 0 ? "first-frame-card" : undefined}
+                                    className="linear-button linear-button--secondary atelier-cut-pill"
+                                    onClick={(event) => onSelectCategory(category, event.currentTarget.matches(':focus-visible'))}
+                                >
+                                    {category}
+                                </button>
+                            ))}
+                        </div>
+
+                        <div className="atelier-home-subgrid">
+                            {QUICK_PICK_FRAMES.map((item) => (
+                                <button
+                                    key={item.value}
+                                    type="button"
+                                    className="atelier-mini-card"
+                                    onClick={(event) => onSelectFrame(item.value, event.currentTarget.matches(':focus-visible'))}
+                                >
+                                    <div className="atelier-mini-card__img">
+                                        <img
+                                            src={previewSources[item.value] ?? item.image}
+                                            alt=""
+                                            loading="lazy"
+                                            onError={() => handleFrameImageError(item.value)}
+                                        />
+                                    </div>
+                                    <div className="atelier-mini-card__meta">
+                                        <div className="atelier-mini-card__title">{item.label}</div>
+                                        <div className="atelier-mini-card__desc">{item.desc}</div>
+                                    </div>
+                                </button>
+                            ))}
+
+                            <button
+                                type="button"
+                                className="atelier-calendar-hero-card"
+                                aria-label="달력 만들기"
+                                onClick={onOpenCalendar}
+                            >
+                                <div className="atelier-calendar-hero-card__head">
+                                    <div className="atelier-calendar-hero-card__title-row">
+                                        <span className="atelier-calendar-hero-card__title">달력 만들기</span>
+                                        <span className="atelier-chip atelier-chip--bronze">2027 일러스트 9종</span>
+                                    </div>
+                                    <span className="atelier-calendar-hero-card__cta" aria-hidden="true">크게 보기 →</span>
+                                </div>
+                                <div className="atelier-calendar-hero-card__desc">3·6·12개월 포토 달력을 크게 보고 골라 보세요</div>
+                                <div className="atelier-calendar-hero-card__strip" aria-hidden="true">
+                                    {HOME_CALENDAR_SAMPLES.map((sample) => {
+                                        const thumbSrc = sample.id === '02-Woodland' ? calendarThumb : sample.thumb;
+                                        const previewSrc = sample.id === '02-Woodland' && calendarThumbnailSrc
+                                            ? calendarThumbnailSrc.replace(/\.thumb\.webp$/, '.jpg')
+                                            : sample.preview;
+                                        return (
+                                            <div key={sample.id} className="atelier-calendar-hero-card__sample">
+                                                <div className="atelier-calendar-hero-card__thumb">
+                                                    <img
+                                                        src={thumbSrc}
+                                                        srcSet={`${thumbSrc} 320w, ${previewSrc} 1200w`}
+                                                        sizes="(max-width: 768px) 30vw, 220px"
+                                                        alt=""
+                                                    />
+                                                </div>
+                                                <span className="atelier-calendar-hero-card__name">{sample.name}</span>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+                </section>
             </div>
         );
     }
 
     return (
-        <div className="linear-fade-in" style={{
-            padding: '24px',
-            overflowY: 'auto',
-            height: '100%',
-            width: '100%',
-            backgroundColor: 'var(--linear-neutral-700)',
-        }}>
-            <h2 style={{
-                fontSize: 'var(--linear-text-xl)',
-                fontWeight: 'var(--linear-font-bold)',
-                marginBottom: '24px',
-                color: 'var(--linear-text-primary)'
-            }}>
-                {selectedCategory} 모양을 골라 주세요
-            </h2>
+        <div className="atelier-category-view linear-fade-in">
+            <div className="atelier-category-header">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    {onResetCategory && (
+                        <button
+                            type="button"
+                            className="linear-button linear-button--secondary linear-button--pill atelier-category-back-btn"
+                            onClick={onResetCategory}
+                        >
+                            ← 처음 화면
+                        </button>
+                    )}
+                    <div>
+                        <h2>{selectedCategory} 모양을 골라 주세요</h2>
+                        <p style={{ marginTop: '4px' }}>마음에 드는 모양을 누르면 바로 편집이 시작돼요.</p>
+                    </div>
+                </div>
+
+                <div className="atelier-cut-strip atelier-cut-strip--category" role="group" aria-label="다른 장수로 바꾸기">
+                    {categories.map((category) => (
+                        <button
+                            key={category}
+                            type="button"
+                            className="linear-button linear-button--secondary linear-button--pill atelier-category-pill"
+                            aria-pressed={selectedCategory === category}
+                            onClick={(event) => onSelectCategory(category, event.currentTarget.matches(':focus-visible'))}
+                        >
+                            {category}
+                        </button>
+                    ))}
+                </div>
+            </div>
 
             <div className="frame-gallery-grid">
                 {options.map((option, optionIndex) => (
@@ -154,6 +274,11 @@ export const FrameGallery: React.FC<FrameGalleryProps> = ({
                     >
                         <div className={`frame-gallery-image-container ${loadedImages[option.value] ? 'loaded' : 'loading'}`}>
                             <img
+                                ref={(element) => {
+                                    if (element?.complete && element.naturalWidth > 0 && !loadedImages[option.value]) {
+                                        handleImageLoad(option.value);
+                                    }
+                                }}
                                 src={getPreviewSource(option)}
                                 alt=""
                                 loading="lazy"
