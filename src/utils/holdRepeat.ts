@@ -28,7 +28,7 @@ export type HoldRepeatController = {
   updateAction: (action: () => void) => void;
   pause: () => void;
   stop: (options?: HoldRepeatStopOptions) => void;
-  clearSuppression: () => void;
+  clearSuppression: (key?: string) => void;
   consumeClick: (action: () => void, key?: string) => void;
   isHolding: () => boolean;
 };
@@ -111,13 +111,21 @@ export const createHoldRepeatController = ({
       didRepeat = false;
       activeKey = null;
     },
-    clearSuppression() {
+    clearSuppression(key?: string) {
+      if (key !== undefined && suppressedKey !== key) return;
       clearSuppressState();
     },
     consumeClick(action: () => void, key = "") {
+      // 다른 버튼이 꾹 누르기 중일 때 도착한 click은 현재 활성 hold 타이머와 억제 상태를 깨뜨리지 않고 독립 실행합니다.
+      if (activeKey !== null && activeKey !== key) {
+        action();
+        return;
+      }
       clearTimers();
       const shouldSkip = suppressedKey !== null && suppressedKey === key;
-      clearSuppressState();
+      if (shouldSkip) {
+        clearSuppressState();
+      }
       didRepeat = false;
       activeKey = null;
       if (shouldSkip) return;

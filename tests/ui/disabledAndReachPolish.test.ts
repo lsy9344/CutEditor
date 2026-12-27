@@ -127,4 +127,9 @@ test("휴대폰 시트 안의 패널은 카드 속 카드가 되지 않고 누�
   assert.notEqual(touchStart, -1);
   const touchRule = css.slice(touchStart, css.indexOf("}", touchStart) + 1);
   assert.match(touchRule, /\.app-mobile-sheet \.linear-input,\s*\.app-mobile-sheet \.linear-select \{\s*min-height: 44px;/);
+
+  // 글씨 [자세히] 구획 버튼과 각도 input은 인라인 minHeight로 모바일 시트 44px 규칙을 무력화하지 않는다
+  assert.match(editorPanel, /const DETAIL_BUTTON_STYLE = \{ fontSize: '14px', padding: '0 8px' \} as const;/);
+  assert.doesNotMatch(editorPanel, /const DETAIL_BUTTON_STYLE = \{[^}]*minHeight/);
+  assert.match(editorPanel, /onBlur=\{\(\) => setTextAngleDraft\(null\)\}\s+style=\{\{ width: '88px', fontSize: '14px' \}\}/);
 });

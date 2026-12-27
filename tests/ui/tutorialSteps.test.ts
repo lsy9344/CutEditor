@@ -100,15 +100,29 @@ test("휴대폰 세로 말풍선은 버튼 위 가운데이고 자리가 모자�
   assert.equal(getTutorialTooltipLayout({ ...input, rect: { ...input.rect, top: 100 } }).top, 16);
 });
 
-test("낮은 가로 말풍선은 툴바 버튼 왼쪽, 데스크톱은 레일 오른쪽이다", () => {
+test("낮은 가로 말풍선은 툴바 버튼 왼쪽, 데스크톱은 레일 버튼·레일 바깥 오른쪽이다", () => {
   assert.deepEqual(
     getTutorialTooltipLayout({ placement: "left", rect: { top: 291, left: 775, width: 58, height: 67 }, tooltipHeight: 200, viewport: { width: 844, height: 390 } }),
     { top: 174, left: 535, arrowOffset: 150.5 },
   );
-  assert.deepEqual(
-    getTutorialTooltipLayout({ placement: "right", rect: { top: 301, left: 35, width: 53, height: 97 }, tooltipHeight: 200, viewport: { width: 1920, height: 1080 } }),
-    { top: 249.5, left: 85, arrowOffset: 100 },
-  );
+  // 데스크톱 레일 버튼(left 35, width 53 → right 88, 레일 우측 끝 99): 화살표(-11px)를 포함해도 레일 밖(left 112, 화살표 끝 104 > 99)에 배치된다
+  const rightLayout = getTutorialTooltipLayout({
+    placement: "right",
+    rect: { top: 301, left: 35, width: 53, height: 97 },
+    tooltipHeight: 200,
+    viewport: { width: 1920, height: 1080 },
+  });
+  assert.deepEqual(rightLayout, { top: 249.5, left: 112, arrowOffset: 100 });
+  assert.ok(rightLayout.left - 11 > 99, "화살표 여유(-11px)를 포함해도 레일 우측(99px)과 겹치지 않아야 합니다");
+
+  // 좁은 창에서도 화면 우측 여백(16px) 안에 clamp된다
+  const clampedRight = getTutorialTooltipLayout({
+    placement: "right",
+    rect: { top: 301, left: 100, width: 80, height: 97 },
+    tooltipHeight: 200,
+    viewport: { width: 360, height: 800 },
+  });
+  assert.equal(clampedRight.left, 360 - 224 - 16);
 });
 
 test("말풍선 꼬리가 없는 가운데 자리는 화면 가운데이고 작은 창에서도 위·왼쪽 16px 여백을 지킨다", () => {
@@ -369,14 +383,17 @@ test("튜토리얼 말풍선은 지금 단계·배치·움직임 줄이기로 �
   }
 });
 
-test("튜토리얼 말풍선은 움직임 줄이기 설정과 창 크기가 바뀌면 다시 고른다", () => {
+test("튜토리얼 말풍선은 움직임 줄이기 설정과 창 크기(가로·세로 모두)가 바뀌면 다시 고른다", () => {
   const overlaySource = readFileSync("src/ui/TutorialOverlay.tsx", "utf8");
   assert.ok(overlaySource.includes("'(prefers-reduced-motion: reduce)'"));
   for (const part of [
     "motionMedia.addEventListener?.('change', updateReducedMotion)",
     "motionMedia.removeEventListener?.('change', updateReducedMotion)",
-    "window.addEventListener('resize', updateViewportHeight)",
-    "window.removeEventListener('resize', updateViewportHeight)",
+    "window.addEventListener('resize', updateViewport)",
+    "window.removeEventListener('resize', updateViewport)",
+    "window.innerWidth",
+    "window.innerHeight",
+    "viewport.width",
     "getTutorialTooltipTransition({ prefersReducedMotion, isStepChanged, isDemoImageToggled, isPlacementChanged })",
   ]) {
     assert.ok(overlaySource.includes(part), `${part}가 없다`);

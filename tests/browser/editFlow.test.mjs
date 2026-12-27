@@ -1286,3 +1286,347 @@ for (const viewport of [
     }
   });
 }
+
+test("useHoldRepeat: 한 포인터로 꾹 누르는 중 다른 포인터의 pointerdown과 다른 버튼의 click이 와도 활성 hold와 종료 억제가 유지된다", { skip }, async () => {
+  const page = await openEditor(SCREENS[0]);
+  await pressButton(page, "글씨");
+  const result = await page.evaluate(async () => {
+    const plusBtn = document.querySelector('button[aria-label="글씨 크기 늘리기"]');
+    const minusBtn = document.querySelector('button[aria-label="글씨 크기 줄이기"]');
+    const sizeInput = document.querySelector('input[aria-label="글씨 크기"]');
+    const readSize = () => Number(sizeInput.value);
+
+    // 먼저 초기 크기를 올려 둔 뒤(− 버튼이 disabled가 아니게 함) 멀티포인터 시험을 시작합니다.
+    plusBtn.click();
+    plusBtn.click();
+    await new Promise((resolve) => { setTimeout(resolve, 30); });
+    const startSize = readSize();
+
+    // 포인터 10이 + 버튼을 꾹 누르기 시작
+    plusBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 10, pointerType: "touch", button: 0, buttons: 1 }));
+    await new Promise((resolve) => { setTimeout(resolve, 350); });
+    const afterFirstTick = readSize();
+
+    // 다른 손가락(pointerId: 11)이 − 버튼을 누르고 떼며 click까지 발생시켜도 + hold는 살아 있어야 함
+    minusBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 11, pointerType: "touch", button: 0, buttons: 1 }));
+    plusBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 11, pointerType: "touch", button: 0, buttons: 1 }));
+    minusBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 11, pointerType: "touch", button: 0, buttons: 0 }));
+    minusBtn.click();
+    const rightAfterOtherClick = readSize();
+
+    // 포인터 10의 + 연속 반복이 계속 진행되어야 함
+    await new Promise((resolve) => { setTimeout(resolve, 260); });
+    const afterContinuedHold = readSize();
+
+    // 포인터 10을 떼고 직후 합성 click이 도착해도 +가 중복 1회 더 증가하면 안 됨
+    plusBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 10, pointerType: "touch", button: 0, buttons: 0 }));
+    const atRelease = readSize();
+    plusBtn.click();
+    const afterSyntheticClick = readSize();
+    return { startSize, afterFirstTick, rightAfterOtherClick, afterContinuedHold, atRelease, afterSyntheticClick };
+  });
+
+  assert.ok(result.afterFirstTick > result.startSize, `첫 틱이 동작해야 합니다: ${JSON.stringify(result)}`);
+  assert.ok(result.afterContinuedHold > result.rightAfterOtherClick, `다른 포인터의 pointerdown·click 뒤에도 + hold가 계속 돌아야 합니다: ${JSON.stringify(result)}`);
+  assert.equal(result.afterSyntheticClick, result.atRelease, `다른 버튼 click이 + 종료 뒤 중복 click 억제를 깨뜨리면 안 됩니다: ${JSON.stringify(result)}`);
+});
+
+test("스티커 비동기 교체 중 선택 해제·새 스티커 삽입·모바일 시트 닫기 후 재오픈 시 옛 교체가 덮어쓰거나 새 시트를 닫지 않는다", { skip }, async () => {
+  // 1) 데스크톱: 선택 해제(handleSelect) 및 새 스티커 삽입(handleStickerInsert) 경합
+  const desktopPage = await openEditor(SCREENS[0]);
+  await pressButton(desktopPage, "스티커");
+  const [firstSrc, secondSrc, thirdSrc] = await desktopPage.waitFor("스티커 3종 준비", () => {
+    const buttons = [...document.querySelectorAll('img[alt^="기본 스티커 스티커"]')]
+      .map((img) => ({ img, button: img.closest("button") }))
+      .filter(({ button }) => button && !button.disabled);
+    if (buttons.length < 3) return null;
+    buttons[0].button.click();
+    return [buttons[0].img.getAttribute("src"), buttons[1].img.getAttribute("src"), buttons[2].img.getAttribute("src")];
+  });
+  await desktopPage.waitFor("첫 스티커 반영", (expectedSrc) => (
+    (window.Konva.stages.at(-1)?.find("Image").filter((node) => node.image()?.src?.includes(expectedSrc)) ?? []).length === 1
+  ), firstSrc);
+
+  await desktopPage.evaluate((blockedSrc) => {
+    const NativeImage = window.Image;
+    window.__raceBlockedBase = blockedSrc.replace(/\.[a-z]+$/i, "");
+    window.__raceDeferred = [];
+    window.Image = function RaceDeferredImage(...args) {
+      const img = new NativeImage(...args);
+      const srcDesc = Object.getOwnPropertyDescriptor(window.HTMLImageElement.prototype, "src");
+      Object.defineProperty(img, "src", {
+        configurable: true,
+        get() { return srcDesc.get.call(this); },
+        set(value) {
+          if (String(value).includes(window.__raceBlockedBase) && window.__raceDeferred) {
+            window.__raceDeferred.push(() => srcDesc.set.call(img, value));
+            return;
+          }
+          srcDesc.set.call(this, value);
+        },
+      });
+      return img;
+    };
+  }, secondSrc);
+
+  // 1-a) 교체 시작 → 캔버스 배경 클릭(선택 해제) → 지연 로딩 완료: 미선택 옛 스티커를 덮어쓰지 않아야 함
+  await pressButton(desktopPage, "고른 스티커 바꾸기");
+  await desktopPage.evaluate((targetSrc) => {
+    const target = [...document.querySelectorAll('img[alt^="기본 스티커 스티커"]')]
+      .map((img) => ({ img, button: img.closest("button") }))
+      .find(({ img, button }) => button && !button.disabled && img.getAttribute("src") === targetSrc);
+    target?.button.click();
+  }, secondSrc);
+  await desktopPage.waitFor("선택 해제 전 지연 교체 대기", () => window.__raceDeferred.length > 0);
+  await desktopPage.evaluate(() => {
+    const stage = window.Konva.stages.at(-1);
+    stage.fire("click", { target: stage });
+  });
+  await desktopPage.waitFor("스티커 선택 해제 확인", () => (window.Konva.stages.at(-1)?.find("Transformer") ?? []).length === 0);
+  await desktopPage.evaluate(() => { window.__raceDeferred.splice(0).forEach((fn) => fn()); });
+  await new Promise((resolve) => { setTimeout(resolve, 150); });
+  const afterDeselect = await desktopPage.evaluate((expectedFirst, unexpectedSecond) => {
+    const srcs = window.Konva.stages.at(-1)?.find("Image").map((n) => n.image()?.src ?? "") ?? [];
+    return {
+      hasFirst: srcs.some((src) => src.includes(expectedFirst)),
+      hasSecond: srcs.some((src) => src.includes(unexpectedSecond)),
+    };
+  }, firstSrc, secondSrc);
+  assert.deepEqual(afterDeselect, { hasFirst: true, hasSecond: false }, "선택 해제 뒤 도착한 교체 요청이 미선택 스티커를 덮어쓰면 안 됩니다");
+
+  // 1-b) 다시 선택 → 교체 시작 → 교체 모드 끄고 새 스티커 삽입(handleStickerInsert) → 지연 로딩 완료: 첫 스티커는 유지되고 둘째가 덮어쓰지 않음
+  await desktopPage.waitFor("첫 스티커 재선택", () => {
+    const imgNode = window.Konva.stages.at(-1)?.find("Image").find((node) => node.image()?.src?.includes("/stickers/"));
+    if (!imgNode) return false;
+    imgNode.fire("click");
+    return true;
+  });
+  await desktopPage.waitFor("[고른 스티커 바꾸기] 표시", () => (
+    [...document.querySelectorAll("button")].some((b) => b.textContent.trim().includes("고른 스티커 바꾸기"))
+  ));
+  await pressButton(desktopPage, "고른 스티커 바꾸기");
+  await desktopPage.evaluate((targetSrc) => {
+    const target = [...document.querySelectorAll('img[alt^="기본 스티커 스티커"]')]
+      .map((img) => ({ img, button: img.closest("button") }))
+      .find(({ img, button }) => button && !button.disabled && img.getAttribute("src") === targetSrc);
+    target?.button.click();
+  }, secondSrc);
+  await desktopPage.waitFor("삽입 전 지연 교체 대기", () => window.__raceDeferred.length > 0);
+  // 교체 모드를 끄고 세 번째 스티커를 새로 삽입합니다(활성화 상태라 버튼 글자가 "✓ 고른 스티커 바꾸기").
+  await pressButton(desktopPage, "✓ 고른 스티커 바꾸기");
+  await desktopPage.waitFor("교체 모드 해제 확인", () => (
+    [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "고른 스티커 바꾸기" && b.getAttribute("aria-pressed") === "false")
+  ));
+  await desktopPage.evaluate((targetSrc) => {
+    const target = [...document.querySelectorAll('img[alt^="기본 스티커 스티커"]')]
+      .map((img) => ({ img, button: img.closest("button") }))
+      .find(({ img, button }) => button && !button.disabled && img.getAttribute("src") === targetSrc);
+    target?.button.click();
+  }, thirdSrc);
+  await desktopPage.waitFor("세 번째 스티커 삽입 반영", (expectedThird) => (
+    (window.Konva.stages.at(-1)?.find("Image").filter((node) => node.image()?.src?.includes(expectedThird)) ?? []).length === 1
+  ), thirdSrc);
+  await desktopPage.evaluate(() => {
+    const pending = window.__raceDeferred.splice(0);
+    window.__raceDeferred = null;
+    pending.forEach((fn) => fn());
+  });
+  await new Promise((resolve) => { setTimeout(resolve, 150); });
+  const afterInsertRace = await desktopPage.evaluate((expectedFirst, unexpectedSecond, expectedThird) => {
+    const srcs = window.Konva.stages.at(-1)?.find("Image").map((n) => n.image()?.src ?? "") ?? [];
+    return {
+      hasFirst: srcs.some((src) => src.includes(expectedFirst)),
+      hasSecond: srcs.some((src) => src.includes(unexpectedSecond)),
+      hasThird: srcs.some((src) => src.includes(expectedThird)),
+    };
+  }, firstSrc, secondSrc, thirdSrc);
+  assert.deepEqual(afterInsertRace, { hasFirst: true, hasSecond: false, hasThird: true }, "handleStickerInsert 뒤 도착한 옛 교체 요청이 이전 스티커를 덮어쓰면 안 됩니다");
+
+  // 2) 모바일: 스티커 교체 대기 중 [스티커] 시트 닫기 → 즉시 [스티커] 시트 재오픈 → 지연 로딩 완료 시 새로 연 시트가 오닫힘하지 않음
+  const mobilePage = await openEditor(SCREENS[1]);
+  await mobilePage.waitFor("[스티커] 열기", clickButton, "스티커");
+  const [mFirstSrc, mSecondSrc] = await mobilePage.waitFor("모바일 스티커 2종 준비", () => {
+    const buttons = [...document.querySelectorAll('.app-mobile-sheet img[alt^="기본 스티커 스티커"]')]
+      .map((img) => ({ img, button: img.closest("button") }))
+      .filter(({ button }) => button && !button.disabled);
+    if (buttons.length < 2) return null;
+    buttons[0].button.click();
+    return [buttons[0].img.getAttribute("src"), buttons[1].img.getAttribute("src")];
+  });
+  await mobilePage.waitFor("삽입 후 시트 닫힘", () => !document.querySelector(".app-mobile-sheet"));
+  await mobilePage.waitFor("[스티커] 다시 열기", clickButton, "스티커");
+  await pressButton(mobilePage, "고른 스티커 바꾸기");
+  await mobilePage.evaluate((targetSrc) => {
+    const NativeImage = window.Image;
+    const base = targetSrc.replace(/\.[a-z]+$/i, "");
+    window.__reopenDeferred = [];
+    window.Image = function ReopenDeferredImage(...args) {
+      const img = new NativeImage(...args);
+      const srcDesc = Object.getOwnPropertyDescriptor(window.HTMLImageElement.prototype, "src");
+      Object.defineProperty(img, "src", {
+        configurable: true,
+        get() { return srcDesc.get.call(this); },
+        set(value) {
+          if (String(value).includes(base) && window.__reopenDeferred) {
+            window.__reopenDeferred.push(() => srcDesc.set.call(img, value));
+            return;
+          }
+          srcDesc.set.call(this, value);
+        },
+      });
+      return img;
+    };
+    const target = [...document.querySelectorAll('.app-mobile-sheet img[alt^="기본 스티커 스티커"]')]
+      .map((img) => ({ img, button: img.closest("button") }))
+      .find(({ img, button }) => button && !button.disabled && img.getAttribute("src") === targetSrc);
+    target?.button.click();
+  }, mSecondSrc);
+  await mobilePage.waitFor("모바일 지연 교체 시작", () => window.__reopenDeferred.length > 0);
+  await mobilePage.waitFor("스티커 시트 닫기", clickButton, "닫기");
+  await mobilePage.waitFor("시트 닫힘 확인", () => !document.querySelector(".app-mobile-sheet"));
+  await mobilePage.waitFor("[스티커] 시트 재오픈", clickButton, "스티커");
+  await mobilePage.waitFor("재오픈 시트 확인", () => Boolean(document.querySelector('.app-mobile-sheet [aria-label="스티커 종류"]')));
+
+  await mobilePage.evaluate(() => {
+    const pending = window.__reopenDeferred.splice(0);
+    window.__reopenDeferred = null;
+    pending.forEach((fn) => fn());
+  });
+  await new Promise((resolve) => { setTimeout(resolve, 200); });
+  const mobileAfterReopen = await mobilePage.evaluate((expectedFirst, unexpectedSecond) => {
+    const srcs = window.Konva.stages.at(-1)?.find("Image").map((n) => n.image()?.src ?? "") ?? [];
+    return {
+      stickerSheetStillOpen: Boolean(document.querySelector('.app-mobile-sheet [aria-label="스티커 종류"]')),
+      hasFirst: srcs.some((src) => src.includes(expectedFirst)),
+      hasSecond: srcs.some((src) => src.includes(unexpectedSecond)),
+    };
+  }, mFirstSrc, mSecondSrc);
+  assert.deepEqual(mobileAfterReopen, { stickerSheetStillOpen: true, hasFirst: true, hasSecond: false }, "시트를 닫고 다시 연 뒤 옛 교체가 스티커를 덮어쓰거나 새 [스티커] 시트를 닫으면 안 됩니다");
+});
+
+for (const viewport of [
+  { name: "데스크톱 FHD(1920×1080)", width: 1920, height: 1080 },
+  { name: "데스크톱 HD(1280×720)", width: 1280, height: 720 },
+]) {
+  test(`${viewport.name}: quick(3단계)·full(9단계) 튜토리얼 말풍선과 화살표가 왼쪽 레일·강조 버튼과 겹치지 않고, 가로 전용 리사이즈에도 갱신된다`, { skip }, async () => {
+    const { port } = server.httpServer.address();
+    const page = await browser.openPage({ url: `http://127.0.0.1:${port}/`, width: viewport.width, height: viewport.height, isTouch: false });
+
+    const assertNoOverlap = async (label) => {
+      await new Promise((resolve) => { setTimeout(resolve, 320); });
+      const metrics = await page.evaluate(() => {
+        const dialog = document.querySelector('[role="dialog"]');
+        const dr = dialog.getBoundingClientRect();
+        const rail = document.querySelector('aside[data-analytics-area="왼쪽 메뉴"]');
+        const railRect = rail ? rail.getBoundingClientRect() : null;
+        // 말풍선 바깥으로 뻗는 왼쪽 화살표(left: -11px)까지 포함해 겹침 여부를 확인합니다.
+        const arrowLeft = dr.left - 8;
+        const highlighted = [...document.querySelectorAll(".tutorial-highlight")].map((el) => {
+          const r = el.getBoundingClientRect();
+          return { text: el.textContent.trim(), top: r.top, left: r.left, bottom: r.bottom, right: r.right };
+        });
+        const overlapsHighlight = highlighted.some((h) => !(dr.right <= h.left || arrowLeft >= h.right || dr.bottom <= h.top || dr.top >= h.bottom));
+        const isRailTarget = highlighted.length > 0 && rail && highlighted.every((h) => h.right <= railRect.right);
+        const overlapsRail = Boolean(isRailTarget && railRect && arrowLeft < railRect.right);
+        return {
+          title: document.getElementById("tutorial-title")?.textContent ?? "",
+          left: Math.round(dr.left),
+          arrowLeft: Math.round(arrowLeft),
+          railRight: railRect ? Math.round(railRect.right) : null,
+          outOfBounds: dr.top < 0 || dr.left < 0 || dr.bottom > window.innerHeight || dr.right > window.innerWidth,
+          overlapsHighlight,
+          overlapsRail,
+        };
+      });
+      assert.equal(metrics.outOfBounds, false, `${label}: 화면 밖 이탈 ${JSON.stringify(metrics)}`);
+      assert.equal(metrics.overlapsHighlight, false, `${label}: 강조 버튼과 겹침 ${JSON.stringify(metrics)}`);
+      assert.equal(metrics.overlapsRail, false, `${label}: 왼쪽 레일과 겹침 ${JSON.stringify(metrics)}`);
+      return metrics;
+    };
+
+    // 1) quick 3단계 전 단계 검증
+    await page.waitFor("quick 1 / 3", () => document.body.textContent.includes("1 / 3"));
+    for (let stepIndex = 0; stepIndex < 3; stepIndex += 1) {
+      await assertNoOverlap(`quick ${stepIndex + 1}/3`);
+      await pressButton(page, stepIndex === 2 ? "시작하기" : "다음 →");
+    }
+    await page.waitFor("quick 닫힘", () => !document.querySelector('[role="dialog"]'));
+
+    // 2) full 9단계 전 단계 검증(첫 화면: 6~8단계는 가운데 배치이므로 가로 전용 리사이즈 검증도 함께 수행)
+    await page.waitFor("[사용법] 열기", clickButton, "사용법");
+    await page.waitFor("full 1 / 9", () => document.body.textContent.includes("1 / 9"));
+    for (let stepIndex = 0; stepIndex < 9; stepIndex += 1) {
+      const metrics = await assertNoOverlap(`full ${stepIndex + 1}/9`);
+      if (stepIndex === 5) {
+        // 6단계(가운데 배치)에서 높이는 그대로 두고 가로 폭만 줄였을 때 말풍선 left가 즉시 다시 계산되어야 합니다(Low #10).
+        const narrowedWidth = viewport.width - 200;
+        await page.resize(narrowedWidth, viewport.height);
+        const movedLeft = await page.waitFor("가로 전용 리사이즈 말풍선 이동", (prevLeft) => {
+          const left = Math.round(document.querySelector('[role="dialog"]').getBoundingClientRect().left);
+          return left !== prevLeft ? left : null;
+        }, metrics.left);
+        assert.equal(movedLeft, Math.round((narrowedWidth - 224) / 2), "가로 전용 리사이즈 뒤 가운데 말풍선 left가 갱신되어야 합니다");
+        await page.resize(viewport.width, viewport.height);
+        await page.waitFor("원래 폭 복귀", (expectedLeft) => (
+          Math.round(document.querySelector('[role="dialog"]').getBoundingClientRect().left) === expectedLeft
+        ), metrics.left);
+      }
+      await pressButton(page, stepIndex === 8 ? "시작하기" : "다음 →");
+    }
+  });
+}
+
+for (const screen of [SCREENS[1], SCREENS[2]]) {
+  test(`${screen.name}(${screen.width}×${screen.height}): 모바일 시트 글씨 [자세히] 구획 버튼과 각도 입력이 모두 44px 규칙을 지킨다`, { skip }, async () => {
+    const page = await openEditor(screen);
+    await page.waitFor("[글씨] 열기", clickButton, "글씨");
+    await pressButton(page, "평생 함께 해♥");
+    await pressButton(page, "글씨 넣기");
+    await page.waitFor("[자세히] 열기", clickButton, "자세히");
+
+    const heights = await page.waitFor("[자세히] 구획 컨트롤 높이", () => {
+      const sheet = document.querySelector(".app-mobile-sheet");
+      if (!sheet || document.getAnimations().some((animation) => animation.transitionProperty)) return null;
+      const angleInput = sheet.querySelector('input[type="number"][step="1"]');
+      if (!angleInput) return null;
+      const detailLabels = [
+        "접기", "왼쪽 맞춤", "가운데 맞춤", "오른쪽 맞춤",
+        "위로 옮기기", "아래로 옮기기", "왼쪽으로 옮기기", "오른쪽으로 옮기기",
+        "왼쪽으로 기울이기", "오른쪽으로 기울이기", "작게 하기", "크게 하기",
+      ];
+      const buttons = detailLabels.map((label) => {
+        const button = [...sheet.querySelectorAll("button")].find((el) => (el.getAttribute("aria-label") ?? el.textContent).trim() === label);
+        return { label, height: button ? Math.round(button.getBoundingClientRect().height) : 0 };
+      });
+      return {
+        buttons,
+        angleInputHeight: Math.round(angleInput.getBoundingClientRect().height),
+      };
+    });
+
+    for (const item of heights.buttons) {
+      assert.ok(item.height >= 44, `${screen.name} [${item.label}] 높이가 44px 미만입니다: ${item.height}`);
+    }
+    assert.ok(heights.angleInputHeight >= 44, `${screen.name} 글씨 각도 입력 높이가 44px 미만입니다: ${heights.angleInputHeight}`);
+  });
+}
+
+test("데스크톱(1920×1080): 글씨 [자세히] 구획 버튼은 기존 32px 컴팩트 높이를 유지한다", { skip }, async () => {
+  const page = await openEditor(SCREENS[0]);
+  await pressButton(page, "글씨");
+  await pressButton(page, "평생 함께 해♥");
+  await pressButton(page, "글씨 넣기");
+  await pressButton(page, "자세히");
+
+  const desktopHeights = await page.waitFor("데스크톱 [자세히] 버튼 높이", () => {
+    const collapseBtn = [...document.querySelectorAll("button")].find((el) => el.textContent.trim() === "접기");
+    const moveBtn = [...document.querySelectorAll("button")].find((el) => el.textContent.trim() === "위로 옮기기");
+    if (!collapseBtn || !moveBtn) return null;
+    return {
+      collapse: Math.round(collapseBtn.getBoundingClientRect().height),
+      move: Math.round(moveBtn.getBoundingClientRect().height),
+    };
+  });
+  assert.equal(desktopHeights.collapse, 32);
+  assert.equal(desktopHeights.move, 32);
+});

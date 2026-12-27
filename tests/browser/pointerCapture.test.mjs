@@ -153,3 +153,139 @@ test("글씨 손잡이 위에 마우스를 올린 채 [글씨 지우기]를 누�
 
   assert.deepEqual(await page.evaluate(() => window.pageErrors), []);
 });
+
+test("스티커·글씨 변환 중 리렌더가 발생해도 배율이 폭주하지 않고, 끌기·변환 중 tr.nodes 재설정 스래싱이 없다", { skip }, async () => {
+  const { port } = server.httpServer.address();
+  const page = await browser.openPage({ url: `http://127.0.0.1:${port}/`, width: 1920, height: 1080, isTouch: false });
+  for (const name of ["건너뛰기", "4컷", "4컷 세로 1"]) await page.waitFor(`[${name}]`, clickButton, name);
+  await page.evaluate(() => {
+    window.pageErrors = [];
+    window.addEventListener("error", (event) => window.pageErrors.push(event.message));
+  });
+
+  // 1) 스티커 변환 중 리렌더 & 스티커 끌기 스래싱 점검
+  await page.waitFor("[스티커]", () => {
+    const stickerMenu = [...document.querySelectorAll("button")].find((button) => button.textContent.trim() === "스티커");
+    stickerMenu?.click();
+    return Boolean(stickerMenu);
+  });
+  await page.waitFor("첫 스티커", clickFirstSticker);
+  const stickerPoints = await page.waitFor("스티커 손잡이", getHandleAndCanvasPoints);
+
+  const stickerBefore = await page.evaluate(() => {
+    const stage = window.Konva.stages.at(-1);
+    const tr = stage.findOne("Transformer");
+    const node = tr.nodes()[0];
+    window.__stickerNodesSetCalls = 0;
+    const originalNodes = tr.nodes.bind(tr);
+    tr.nodes = (...args) => {
+      if (args.length > 0) window.__stickerNodesSetCalls += 1;
+      return originalNodes(...args);
+    };
+    const box = node.getClientRect();
+    const stageBox = stage.container().getBoundingClientRect();
+    return {
+      scaleX: Math.abs(node.scaleX()),
+      width: box.width,
+      center: { x: stageBox.left + box.x + box.width / 2, y: stageBox.top + box.y + box.height / 2 },
+    };
+  });
+
+  // 손잡이를 잡고 소폭(+24px) 끌어 늘리는 도중 실제 리렌더(창 크기 변경 + 패널 상태 토글)를 유발합니다.
+  await page.mouse("mouseMoved", stickerPoints.handle.x, stickerPoints.handle.y);
+  await page.mouse("mousePressed", stickerPoints.handle.x, stickerPoints.handle.y, true);
+  await page.mouse("mouseMoved", stickerPoints.handle.x + 12, stickerPoints.handle.y + 12, true);
+  await page.resize(1880, 1080);
+  await page.evaluate(() => {
+    const toggleBtn = [...document.querySelectorAll("button")].find((button) => button.textContent.trim().includes("고른 스티커 바꾸기"));
+    toggleBtn?.click();
+  });
+  await new Promise((resolve) => { setTimeout(resolve, 60); });
+  const isTransformingMidSticker = await page.evaluate(() => window.Konva.stages.at(-1).findOne("Transformer")?.isTransforming() ?? false);
+  await page.mouse("mouseMoved", stickerPoints.handle.x + 24, stickerPoints.handle.y + 24, true);
+  await page.mouse("mouseReleased", stickerPoints.handle.x + 24, stickerPoints.handle.y + 24);
+  await new Promise((resolve) => { setTimeout(resolve, 80); });
+
+  const stickerAfterTransform = await page.evaluate(() => {
+    const stage = window.Konva.stages.at(-1);
+    const tr = stage.findOne("Transformer");
+    const node = tr?.nodes()[0];
+    const box = node?.getClientRect();
+    const stageBox = stage.container().getBoundingClientRect();
+    return {
+      scaleX: node ? Math.abs(node.scaleX()) : 0,
+      width: box?.width ?? 0,
+      nodesSetCalls: window.__stickerNodesSetCalls,
+      center: box ? { x: stageBox.left + box.x + box.width / 2, y: stageBox.top + box.y + box.height / 2 } : null,
+    };
+  });
+  assert.equal(isTransformingMidSticker, true, "리렌더가 일어나도 스티커 변환 상태가 끊기지 않아야 합니다");
+  assert.equal(stickerAfterTransform.nodesSetCalls, 0, "스티커 변환 중 tr.nodes가 재설정되면 안 됩니다");
+  const stickerRatio = stickerAfterTransform.scaleX / stickerBefore.scaleX;
+  assert.ok(stickerRatio > 1.02 && stickerRatio < 1.8, `스티커 배율이 비정상 폭주했습니다: ratio=${stickerRatio.toFixed(3)}`);
+
+  // 스티커 본체를 여러 프레임 끌어도(onDragMove → onStickerUpdate 매 프레임 리렌더) tr.nodes 스래싱이 0회여야 함
+  await page.mouse("mouseMoved", stickerAfterTransform.center.x, stickerAfterTransform.center.y);
+  await page.mouse("mousePressed", stickerAfterTransform.center.x, stickerAfterTransform.center.y, true);
+  for (let step = 1; step <= 5; step += 1) {
+    await page.mouse("mouseMoved", stickerAfterTransform.center.x + step * 8, stickerAfterTransform.center.y + step * 6, true);
+  }
+  await page.mouse("mouseReleased", stickerAfterTransform.center.x + 40, stickerAfterTransform.center.y + 30);
+  await new Promise((resolve) => { setTimeout(resolve, 60); });
+  const dragNodesSetCalls = await page.evaluate(() => window.__stickerNodesSetCalls);
+  assert.equal(dragNodesSetCalls, 0, "스티커 끌기 중 tr.nodes 재설정 스래싱이 발생하면 안 됩니다");
+
+  // 2) 글씨 변환 중 리렌더 안정성 점검
+  await page.resize(1920, 1080);
+  await page.waitFor("[글씨]", () => {
+    const textMenu = [...document.querySelectorAll("button")].find((button) => button.textContent.trim() === "글씨");
+    textMenu?.click();
+    return Boolean(textMenu);
+  });
+  await page.waitFor("추천 문구", clickButton, "평생 함께 해♥");
+  await page.waitFor("[글씨 넣기]", clickButton, "글씨 넣기");
+  const textPoints = await page.waitFor("글씨 손잡이", getHandleAndCanvasPoints);
+
+  const textBefore = await page.evaluate(() => {
+    const stage = window.Konva.stages.at(-1);
+    const tr = stage.findOne("Transformer");
+    const node = tr.nodes()[0];
+    window.__textNodesSetCalls = 0;
+    const originalNodes = tr.nodes.bind(tr);
+    tr.nodes = (...args) => {
+      if (args.length > 0) window.__textNodesSetCalls += 1;
+      return originalNodes(...args);
+    };
+    return { fontSize: node.fontSize(), width: node.width() };
+  });
+
+  await page.mouse("mouseMoved", textPoints.handle.x, textPoints.handle.y);
+  await page.mouse("mousePressed", textPoints.handle.x, textPoints.handle.y, true);
+  await page.mouse("mouseMoved", textPoints.handle.x + 10, textPoints.handle.y + 10, true);
+  await page.resize(1860, 1080);
+  await page.evaluate(() => {
+    const detailBtn = [...document.querySelectorAll("button")].find((button) => button.textContent.trim() === "자세히");
+    detailBtn?.click();
+  });
+  await new Promise((resolve) => { setTimeout(resolve, 60); });
+  const isTransformingMidText = await page.evaluate(() => window.Konva.stages.at(-1).findOne("Transformer")?.isTransforming() ?? false);
+  await page.mouse("mouseMoved", textPoints.handle.x + 20, textPoints.handle.y + 20, true);
+  await page.mouse("mouseReleased", textPoints.handle.x + 20, textPoints.handle.y + 20);
+  await new Promise((resolve) => { setTimeout(resolve, 80); });
+
+  const textAfter = await page.evaluate(() => {
+    const stage = window.Konva.stages.at(-1);
+    const tr = stage.findOne("Transformer");
+    const node = tr?.nodes()[0];
+    return {
+      fontSize: node?.fontSize() ?? 0,
+      width: node?.width() ?? 0,
+      nodesSetCalls: window.__textNodesSetCalls,
+    };
+  });
+  assert.equal(isTransformingMidText, true, "리렌더가 일어나도 글씨 변환 상태가 끊기지 않아야 합니다");
+  assert.equal(textAfter.nodesSetCalls, 0, "글씨 변환 중 tr.nodes가 재설정되면 안 됩니다");
+  const textRatio = textAfter.fontSize / textBefore.fontSize;
+  assert.ok(textRatio > 1.0 && textRatio < 1.35, `글씨 크기가 소폭 드래그에 비정상 폭주했습니다: before=${textBefore.fontSize}, after=${textAfter.fontSize}, ratio=${textRatio.toFixed(3)}`);
+  assert.deepEqual(await page.evaluate(() => window.pageErrors), []);
+});

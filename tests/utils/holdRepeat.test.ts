@@ -206,10 +206,62 @@ test("꾹 누르다 버튼 밖으로 나갔다 다시 들어와 뗄 때(pause �
   assert.equal(count, 5, "키보드 활성화 직전 억제가 해제되어 클릭이 삼켜지지 않아야 합니다");
 });
 
-test("useHoldRepeat는 렌더마다 컨트롤러를 재생성하지 않고 lazy useState로 1회만 생성하며 포인터 ID를 일관되게 검사한다", () => {
+test("활성 hold 중에 다른 버튼의 consumeClick이 도착해도 활성 타이머와 종료 뒤 click 억제를 깨뜨리지 않는다", () => {
+  const fake = createFakeScheduler();
+  const controller = createHoldRepeatController(fake.scheduler);
+  let plusCount = 0;
+  let minusCount = 0;
+  const incPlus = () => { plusCount += 1; };
+  const incMinus = () => { minusCount += 1; };
+
+  // 1) delay 대기 중 다른 버튼 클릭이 와도 plus hold가 살아 남아야 함
+  controller.start(incPlus, "plus");
+  controller.consumeClick(incMinus, "minus");
+  assert.equal(minusCount, 1);
+  assert.equal(controller.isHolding(), true, "다른 버튼 클릭이 활성 hold를 꺼뜨리면 안 됩니다");
+  assert.equal(fake.fireTimeout(), true, "plus delay 타이머가 살아 있어야 합니다");
+  assert.equal(plusCount, 1);
+
+  // 2) interval 반복 중 다른 버튼 클릭이 와도 반복이 계속되고, plus 종료 뒤 중복 click 억제도 유지되어야 함
+  controller.consumeClick(incMinus, "minus");
+  assert.equal(minusCount, 2);
+  assert.equal(controller.isHolding(), true);
+  assert.equal(fake.fireInterval(), true, "plus interval 타이머가 살아 있어야 합니다");
+  assert.equal(plusCount, 2);
+
+  controller.stop({ suppressNextClick: true });
+
+  // 3) plus 억제 창 안에서 다른 버튼 클릭이 먼저 도착해도 plus의 억제 상태가 지워지면 안 됨
+  controller.consumeClick(incMinus, "minus");
+  assert.equal(minusCount, 3);
+  controller.consumeClick(incPlus, "plus");
+  assert.equal(plusCount, 2, "다른 버튼 클릭 뒤 도착한 plus의 합성 click은 여전히 억제되어야 합니다");
+
+  // 4) clearSuppression(otherKey)는 plus 억제를 지우지 않고, clearSuppression('plus')만 지운다
+  controller.start(incPlus, "plus");
+  fake.fireTimeout();
+  assert.equal(plusCount, 3);
+  controller.stop({ suppressNextClick: true });
+  controller.clearSuppression("minus");
+  controller.consumeClick(incPlus, "plus");
+  assert.equal(plusCount, 3, "다른 버튼 키의 clearSuppression은 plus 억제를 풀면 안 됩니다");
+
+  controller.start(incPlus, "plus");
+  fake.fireTimeout();
+  assert.equal(plusCount, 4);
+  controller.stop({ suppressNextClick: true });
+  controller.clearSuppression("plus");
+  controller.consumeClick(incPlus, "plus");
+  assert.equal(plusCount, 5, "같은 버튼 키의 clearSuppression 뒤에는 즉시 실행되어야 합니다");
+});
+
+test("useHoldRepeat는 렌더마다 컨트롤러를 재생성하지 않고 lazy useState로 1회만 생성하며 멀티포인터를 일관되게 격리한다", () => {
   const hookSource = readFileSync("src/hooks/useHoldRepeat.ts", "utf8");
   assert.match(hookSource, /useState\(createHoldRepeatController\)/);
   assert.doesNotMatch(hookSource, /useRef\(createHoldRepeatController\(\)\)/);
+  assert.match(hookSource, /if \(activePointerIdRef\.current !== null && activePointerIdRef\.current !== event\.pointerId\) return;/);
   assert.match(hookSource, /onPointerLeave:\s*\(event\)\s*=>\s*pauseActive\(key,\s*event\.pointerId\)/);
   assert.match(hookSource, /onPointerCancel:\s*\(event\)\s*=>\s*\{[\s\S]*isOtherPointer\(event\.pointerId\)/);
+  assert.match(hookSource, /onBlur:\s*\(\)\s*=>\s*\{\s*if \(activeKeyRef\.current === key\) cancelActive\(\);\s*\}/);
+  assert.match(hookSource, /if \(activeKeyRef\.current !== null && activeKeyRef\.current !== key\)/);
 });

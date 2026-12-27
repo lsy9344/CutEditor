@@ -112,7 +112,10 @@ export const launchBrowser = async (browserPath) => {
       await call("Input.dispatchKeyEvent", { ...event, type: text && !ctrl ? "keyDown" : "rawKeyDown", ...(text && !ctrl ? { text } : {}) });
       await call("Input.dispatchKeyEvent", { ...event, type: "keyUp" });
     };
-    return { evaluate, waitFor, setFile, mouse, press, key };
+    const resize = (nextWidth, nextHeight) => call("Emulation.setDeviceMetricsOverride", {
+      width: nextWidth, height: nextHeight, deviceScaleFactor: isTouch ? 2 : 1, mobile: isTouch,
+    });
+    return { evaluate, waitFor, setFile, mouse, press, key, resize };
   };
 
   const close = async () => {

@@ -46,7 +46,8 @@ const TEXT_COLOR_SWATCHES = [
 // 패널 오른쪽에 비워 두는 자리. PC에서는 스크롤바가 서는 자리(24px)이고, 휴대폰 시트는 스크롤바가 내용 위에 뜨므로 그림자가 잘리지 않을 만큼만 둡니다(components.css).
 const PANEL_RIGHT_ROOM = 'var(--panel-right-room, var(--linear-space-3))';
 const TEXT_SIZE_BUTTON_STYLE = { minWidth: '44px', minHeight: '44px', fontSize: '14px', border: 'var(--border-width) solid var(--linear-neutral-500)' } as const;
-const DETAIL_BUTTON_STYLE = { minHeight: '32px', fontSize: '14px', padding: '0 8px' } as const;
+// 높이는 공통 CSS(.linear-button--secondary 32px / .app-mobile-sheet 44px)에 맡겨 모바일 시트 터치 타깃 규칙을 덮어쓰지 않습니다.
+const DETAIL_BUTTON_STYLE = { fontSize: '14px', padding: '0 8px' } as const;
 
 // 폰트 목록이 오기 전에 넣은 글씨도 실제 폰트 이름을 갖게 한다.
 // 빈 이름이면 캔버스가 글꼴 지정을 무시해 글씨 크기를 바꿔도 글자가 커지지 않는다.
@@ -1141,7 +1142,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                             onTextUpdate(selectedText.id, { rotation: degrees }); // rotateSelectedTextBy와 같이 rotation만 바꿉니다
                           }}
                           onBlur={() => setTextAngleDraft(null)}
-                          style={{ width: '88px', minHeight: '32px', fontSize: '14px' }}
+                          style={{ width: '88px', fontSize: '14px' }}
                         />
                       </label>
                     </>

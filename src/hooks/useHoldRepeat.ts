@@ -12,7 +12,7 @@ export type HoldRepeatButtonHandlers = {
   onBlur: () => void;
   onKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) => void;
   onContextMenu: (event: React.MouseEvent<HTMLButtonElement>) => void;
-  onClick: () => void;
+  onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
 };
 
 type HoldRepeatEntry = { action: () => void; disabled: boolean };
@@ -94,6 +94,7 @@ export const useHoldRepeat = () => {
       onPointerDown: (event) => {
         if (disabled) return;
         if (event.pointerType === "mouse" && event.button !== 0) return;
+        if (activePointerIdRef.current !== null && activePointerIdRef.current !== event.pointerId) return;
         activeKeyRef.current = key;
         activePointerIdRef.current = event.pointerId;
         controller.start(() => {
@@ -121,17 +122,32 @@ export const useHoldRepeat = () => {
         if (activeKeyRef.current !== key || isOtherPointer(event.pointerId)) return;
         cancelActive();
       },
-      onBlur: cancelActive,
+      onBlur: () => {
+        if (activeKeyRef.current === key) cancelActive();
+      },
       onKeyDown: (event) => {
         if (event.key === "Enter" || event.key === " ") {
-          controller.clearSuppression();
+          controller.clearSuppression(key);
         }
       },
       onContextMenu: (event) => {
         event.preventDefault();
       },
-      onClick: () => {
+      onClick: (event) => {
         if (disabled) return;
+        const nativeEvent = event.nativeEvent as Event & { pointerId?: number };
+        const clickPointerId = typeof nativeEvent.pointerId === "number" && nativeEvent.pointerId >= 0
+          ? nativeEvent.pointerId
+          : null;
+        // 활성 포인터가 꾹 누르기 중일 때 다른 포인터나 다른 버튼의 click은 활성 hold와 억제 상태를 건드리지 않습니다.
+        if (clickPointerId !== null && isOtherPointer(clickPointerId)) {
+          action();
+          return;
+        }
+        if (activeKeyRef.current !== null && activeKeyRef.current !== key) {
+          controller.consumeClick(action, key);
+          return;
+        }
         if (activeKeyRef.current === key) {
           activeKeyRef.current = null;
           activePointerIdRef.current = null;

@@ -929,10 +929,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   selectionRef.current = selection;
   const transformerRefs = useRef(new Map<string, Konva.Transformer>());
   const transformerRefCallbacks = useRef(new Map<string, (node: Konva.Transformer | null) => void>());
+  const stickerImageRefCallbacks = useRef(new Map<string, (node: Konva.Image | null) => void>());
+  const textNodeRefCallbacks = useRef(new Map<string, (node: Konva.Text | null) => void>());
   const { bindHoldRepeat } = useHoldRepeat();
 
   // react-konva의 Stage 내부 reconciler는 상위 컴포넌트 useEffect보다 늦게 노드를 붙일 수 있어,
   // ref 콜백과 useEffect 양쪽에서 같은 동기화 함수를 불러 Transformer가 첫 프레임부터 정확히 붙도록 보장합니다.
+  // 변환 중(tr.isTransforming)이나 끌기 중(tr.isDragging)에 불필요하게 tr.nodes를 다시 설정하면
+  // Konva 앵커 기준이 깨져 배율이 폭주하거나 프레임마다 스래싱이 생기므로 건너뜁니다.
   const syncStickerTransformer = useCallback((stickerId: string) => {
     const tr = (transformerRefs.current.get(`sticker:${stickerId}`)
       ?? stageRef.current?.findOne(`#transformer-${stickerId}`)) as Konva.Transformer | null | undefined;
@@ -940,10 +944,18 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
     const node = stickerImageRefs.current[stickerId];
     if (selectionRef.current === stickerId && node && node.getStage()) {
+      if (tr.isTransforming()) return;
       if (tr.nodes()[0] !== node || tr.nodes().length !== 1) {
         tr.nodes([node]);
+      } else if (tr.isDragging() || node.isDragging()) {
+        return;
+      } else {
+        tr.forceUpdate();
       }
     } else if (tr.nodes().length > 0) {
+      if (tr.isTransforming()) {
+        tr.stopTransform();
+      }
       tr.nodes([]);
     }
     tr.getLayer()?.batchDraw();
@@ -956,14 +968,56 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
     const node = textNodeRefs.current[textId];
     if (selectionRef.current === textId && node && node.getStage()) {
+      if (tr.isTransforming()) return;
       if (tr.nodes()[0] !== node || tr.nodes().length !== 1) {
         tr.nodes([node]);
+      } else if (tr.isDragging() || node.isDragging()) {
+        return;
+      } else {
+        tr.forceUpdate();
       }
     } else if (tr.nodes().length > 0) {
+      if (tr.isTransforming()) {
+        tr.stopTransform();
+      }
       tr.nodes([]);
     }
     tr.getLayer()?.batchDraw();
   }, []);
+
+  const getStickerImageRef = useCallback((stickerId: string) => {
+    let callback = stickerImageRefCallbacks.current.get(stickerId);
+    if (!callback) {
+      callback = (node: Konva.Image | null) => {
+        if (node) {
+          stickerImageRefs.current[stickerId] = node;
+          stickerImageRefCallbacks.current.set(stickerId, callback!);
+        } else {
+          delete stickerImageRefs.current[stickerId];
+        }
+        syncStickerTransformer(stickerId);
+      };
+      stickerImageRefCallbacks.current.set(stickerId, callback);
+    }
+    return callback;
+  }, [syncStickerTransformer]);
+
+  const getTextNodeRef = useCallback((textId: string) => {
+    let callback = textNodeRefCallbacks.current.get(textId);
+    if (!callback) {
+      callback = (node: Konva.Text | null) => {
+        if (node) {
+          textNodeRefs.current[textId] = node;
+          textNodeRefCallbacks.current.set(textId, callback!);
+        } else {
+          delete textNodeRefs.current[textId];
+        }
+        syncTextTransformer(textId);
+      };
+      textNodeRefCallbacks.current.set(textId, callback);
+    }
+    return callback;
+  }, [syncTextTransformer]);
 
   const getTransformerRef = useCallback((key: string) => {
     let callback = transformerRefCallbacks.current.get(key);
@@ -972,6 +1026,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         if (node) {
           guardTransformerAnchors(node);
           transformerRefs.current.set(key, node);
+          transformerRefCallbacks.current.set(key, callback!);
           if (key.startsWith("sticker:")) {
             syncStickerTransformer(key.slice("sticker:".length));
           } else if (key.startsWith("text:")) {
@@ -984,7 +1039,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           cleanupTransformer(previous, activePointerIdsRef.current, stageRef.current);
           transformerRefs.current.delete(key);
         }
-        transformerRefCallbacks.current.delete(key);
       };
       transformerRefCallbacks.current.set(key, callback);
     }
@@ -1380,6 +1434,16 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         delete stickerImageRefs.current[stickerId];
       }
     });
+    Array.from(stickerImageRefCallbacks.current.keys()).forEach((stickerId) => {
+      if (!activeStickerIds.has(stickerId)) {
+        stickerImageRefCallbacks.current.delete(stickerId);
+      }
+    });
+    Array.from(transformerRefCallbacks.current.keys()).forEach((key) => {
+      if (key.startsWith("sticker:") && !activeStickerIds.has(key.slice("sticker:".length))) {
+        transformerRefCallbacks.current.delete(key);
+      }
+    });
 
     setLoadedStickerImages((prev) => {
       const next = new Map<string, { src: string; image: HTMLImageElement | null }>();
@@ -1520,17 +1584,29 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   }, [exportMode, loadedStickerImages, photoEdit.toolMode, selection, stickers, syncStickerTransformer]);
 
   useEffect(() => {
-    texts.forEach((textItem) => {
-      const node = textNodeRefs.current[textItem.id];
-      if (!node || selection !== textItem.id) return;
-
-      const tr = node.getStage()?.findOne(`#transformer-text-${textItem.id}`) as Konva.Transformer | null;
-      if (!tr) return;
-
-      tr.nodes([node]);
-      tr.getLayer()?.batchDraw();
+    const activeTextIds = new Set(texts.map((textItem) => textItem.id));
+    Object.keys(textNodeRefs.current).forEach((textId) => {
+      if (!activeTextIds.has(textId)) {
+        delete textNodeRefs.current[textId];
+      }
     });
-  }, [exportMode, selection, texts]); // 저장이 끝나 Transformer가 새로 생겨도 다시 붙입니다
+    Array.from(textNodeRefCallbacks.current.keys()).forEach((textId) => {
+      if (!activeTextIds.has(textId)) {
+        textNodeRefCallbacks.current.delete(textId);
+      }
+    });
+    Array.from(transformerRefCallbacks.current.keys()).forEach((key) => {
+      if (key.startsWith("text:") && !activeTextIds.has(key.slice("text:".length))) {
+        transformerRefCallbacks.current.delete(key);
+      }
+    });
+  }, [texts]);
+
+  useEffect(() => {
+    texts.forEach((textItem) => {
+      syncTextTransformer(textItem.id);
+    });
+  }, [exportMode, selection, syncTextTransformer, texts]); // 저장이 끝나 Transformer가 새로 생겨도 다시 붙입니다
 
   // 드래그 앤 드롭 핸들러
   const handleDragOver = (e: React.DragEvent) => {
@@ -3024,10 +3100,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       )}
                       {stickerImage && (
                         <KonvaImage
-                          ref={(node) => {
-                            stickerImageRefs.current[sticker.id] = node;
-                            syncStickerTransformer(sticker.id);
-                          }}
+                          ref={getStickerImageRef(sticker.id)}
                           image={stickerImage}
                           x={sticker.x}
                           y={sticker.y}
@@ -3146,11 +3219,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   return (
                     <Group key={textItem.id}>
                       <Text
-                        ref={(node) => {
-                          if (node) textNodeRefs.current[textItem.id] = node;
-                          else delete textNodeRefs.current[textItem.id];
-                          syncTextTransformer(textItem.id);
-                        }}
+                        ref={getTextNodeRef(textItem.id)}
                         x={textItem.x}
                         y={textItem.y}
                         width={renderedTextWidth}
