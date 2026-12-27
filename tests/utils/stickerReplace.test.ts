@@ -77,8 +77,13 @@ test("App의 handleStickerReplace는 저장 중·확인창·튜토리얼·레이
     assert.ok(afterAwait.includes(guard), `await 후 ${guard} 가드가 없습니다`);
   }
 
-  // 취소 경로 완결 확인: handleExport, handleTutorialOpen, isNoticeOpen, isMobileEditor, handleImageUpload
-  assert.match(appSource, /const handleTutorialOpen = \(\) => \{\s*cancelPendingStickerReplace\(\);/);
+  // 취소 경로 완결 확인: setNotice 동기 래퍼, openExportOverlay, handleExport, handleTutorialOpen, isNoticeOpen, isMobileEditor, handleImageUpload
+  assert.match(
+    appSource,
+    /const setNotice = useCallback\(\(nextNotice: AppNotice \| null\) => \{\s*isNoticeOpenRef\.current = nextNotice !== null;\s*if \(nextNotice !== null\) \{\s*cancelPendingStickerReplace\(\);\s*\}/,
+  );
+  assert.match(appSource, /exportOverlayOpenRef\.current = true;\s*cancelPendingStickerReplace\(\);\s*setExportOverlayOpen\(true\);/);
+  assert.match(appSource, /const handleTutorialOpen = \(\) => \{\s*cancelPendingStickerReplace\(\);\s*isTutorialOpenRef\.current = true;/);
   assert.match(appSource, /if \(isNoticeOpen\) \{\s*cancelPendingStickerReplace\(\);/);
   assert.match(appSource, /if \(wasMobileEditor !== isMobileEditor\) \{\s*cancelPendingStickerReplace\(\);/);
   assert.match(

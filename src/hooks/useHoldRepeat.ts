@@ -44,7 +44,7 @@ export const useHoldRepeat = () => {
     if (activeKeyRef.current !== key || isOtherPointer(pointerId)) return;
     activeKeyRef.current = null;
     activePointerIdRef.current = null;
-    controller.stop({ suppressNextClick: true });
+    controller.stop({ suppressNextClick: true, pointerId });
   };
 
   // 커밋 직후 최신 action·disabled 맵을 반영해 렌더 중 ref 변이를 피하고, 끝값(disabled) 도달 시 즉시 멈춥니다.
@@ -139,22 +139,28 @@ export const useHoldRepeat = () => {
         const clickPointerId = typeof nativeEvent.pointerId === "number" && nativeEvent.pointerId >= 0
           ? nativeEvent.pointerId
           : null;
-        // 활성 포인터가 아직 손을 떼지 않은 상태에서 다른 포인터나 pointerId 없는 click(Safari MouseEvent·키보드 등)이 도착하면,
-        // 직전 hold의 억제 대상이면 활성 hold 타이머를 유지한 채 삼키고, 억제 대상이 아니면 활성 hold를 유지하며 실행합니다.
+        // 직전 hold의 지연 합성 click(Safari MouseEvent·이전 pointerId·마우스/단일터치 재사용 pointerId)이
+        // 새 포인터가 아직 손을 떼지 않은 동안 도착하면 활성 hold를 유지한 채 그 지연 click만 삼킵니다.
+        if (activePointerIdRef.current !== null && controller.consumeSuppressedClick(key, clickPointerId)) {
+          return;
+        }
+        // 활성 포인터가 아직 손을 떼지 않은 상태에서 억제 대상이 아닌 다른 포인터나 pointerId 없는 click(키보드 등)이 도착하면,
+        // 활성 hold 타이머를 유지한 채 실행합니다.
         if (activePointerIdRef.current !== null && (clickPointerId === null || isOtherPointer(clickPointerId))) {
-          controller.consumeClick(action, key, { preserveActiveHold: true });
+          controller.consumeClick(action, key, { preserveActiveHold: true, pointerId: clickPointerId });
           return;
         }
         if (activeKeyRef.current !== null && activeKeyRef.current !== key) {
-          controller.consumeClick(action, key);
+          controller.consumeClick(action, key, { pointerId: clickPointerId });
           return;
         }
         if (activeKeyRef.current === key) {
+          const releasedPointerId = activePointerIdRef.current;
           activeKeyRef.current = null;
           activePointerIdRef.current = null;
-          controller.stop({ suppressNextClick: true });
+          controller.stop({ suppressNextClick: true, pointerId: releasedPointerId });
         }
-        controller.consumeClick(action, key);
+        controller.consumeClick(action, key, { pointerId: clickPointerId });
       },
     };
   };
