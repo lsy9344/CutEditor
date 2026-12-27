@@ -828,7 +828,10 @@ function App() {
     setTexts(nextDocument.texts);
     setStickers(nextDocument.stickers);
     if (selectedTextId && !hasEditorObject(nextDocument, selectedTextId)) setSelectedTextId(null);
-    if (selectedStickerId && !hasEditorObject(nextDocument, selectedStickerId)) setSelectedStickerId(null);
+    if (selectedStickerId && !hasEditorObject(nextDocument, selectedStickerId)) {
+      selectedStickerIdRef.current = null;
+      setSelectedStickerId(null);
+    }
     setPhotoToolMode((mode) => (mode === "erase-photo" ? mode : "none"));
   };
 
@@ -901,6 +904,8 @@ function App() {
   selectedStickerIdRef.current = selectedStickerId;
   const stickerSheetSessionRef = useRef(0);
   const previousMobilePanelRef = useRef<EditorMenu | null>(mobilePanel);
+  const previousDesktopPanelRef = useRef<EditorMenu | null>(desktopPanel);
+  const previousCanvasModeRef = useRef<'gallery' | 'editor'>(canvasMode);
   const cancelPendingStickerReplace = useCallback(() => {
     stickerReplaceRequestRef.current += 1;
   }, []);
@@ -923,6 +928,22 @@ function App() {
       stickerSheetSessionRef.current += 1;
     }
   }, [mobilePanel, cancelPendingStickerReplace]);
+
+  useLayoutEffect(() => {
+    const previousDesktop = previousDesktopPanelRef.current;
+    previousDesktopPanelRef.current = desktopPanel;
+    if (previousDesktop === 'sticker' && desktopPanel !== 'sticker') {
+      cancelPendingStickerReplace();
+    }
+  }, [desktopPanel, cancelPendingStickerReplace]);
+
+  useLayoutEffect(() => {
+    const previousMode = previousCanvasModeRef.current;
+    previousCanvasModeRef.current = canvasMode;
+    if (previousMode === 'editor' && canvasMode !== 'editor') {
+      cancelPendingStickerReplace();
+    }
+  }, [canvasMode, cancelPendingStickerReplace]);
   // 손님이 메뉴 버튼으로 패널을 열 때만 셉니다(닫을 때와 캔버스에서 고른 대상으로 패널이 바뀔 때는 빼고).
   const trackMenuOpen = (panel: EditorMenu, openPanel: EditorMenu | null, menuPlace: 'rail' | 'toolbar' | 'gallery') => {
     if (openPanel !== panel) trackUsage('menu_open', { menu: panel, menu_place: menuPlace });
@@ -1245,12 +1266,15 @@ function App() {
     // 텍스트/스티커 선택 상태 업데이트
     if (selectedMenu === 'text') {
       setSelectedTextId(id);
+      selectedStickerIdRef.current = null;
       setSelectedStickerId(null);
     } else if (selectedMenu === 'sticker' || selectedMenu === 'cutout') {
+      selectedStickerIdRef.current = id;
       setSelectedStickerId(id);
       setSelectedTextId(null);
     } else {
       setSelectedTextId(null);
+      selectedStickerIdRef.current = null;
       setSelectedStickerId(null);
     }
 
@@ -1299,6 +1323,7 @@ function App() {
     }));
     // 텍스트 및 스티커는 삭제하지 않고 선택 상태만 초기화합니다.
     setSelectedTextId(null);
+    selectedStickerIdRef.current = null;
     setSelectedStickerId(null);
     setInlineStatus(null);
     setMobilePanel(null);
@@ -1755,6 +1780,7 @@ function App() {
     setTexts(prev => [...prev, newText]);
     cancelPendingStickerReplace();
     setSelectedTextId(newText.id); // 새로 삽입한 텍스트를 선택 상태로
+    selectedStickerIdRef.current = null;
     setSelectedStickerId(null);
     setEditorState(prev => ({ ...prev, selection: newText.id, selectedSlot: null }));
   }
@@ -1845,10 +1871,12 @@ function App() {
 
   const selectInsertedSticker = useCallback((stickerId: string) => {
     insertedStickerIdRef.current = stickerId;
+    cancelPendingStickerReplace();
+    selectedStickerIdRef.current = stickerId;
     setSelectedStickerId(stickerId);
     setSelectedTextId(null); // Text 선택 해제
     setEditorState(prev => ({ ...prev, selection: stickerId, selectedSlot: null }));
-  }, []);
+  }, [cancelPendingStickerReplace]);
 
   // 포인터를 누르고 있는 동안 끝난 스티커와 누끼 잠금 중 끝난 스티커는 진행 중인 끌기를 끊지 않도록 보류한다.
   const shouldHoldStickerInsert = useCallback(
@@ -2278,6 +2306,7 @@ function App() {
     setStickers(prev => prev.filter(sticker => sticker.id !== stickerId));
 
     if (selectedStickerId === stickerId) {
+      selectedStickerIdRef.current = null;
       setSelectedStickerId(null);
       setEditorState(prev => ({ ...prev, selection: null }));
     }
@@ -3119,6 +3148,7 @@ function App() {
     onUndoTextDelete: handleUndoTextDelete,
     onStickerInsert: (src: string, isKeyboardFocused: boolean) => handleStickerInsert(src, { isKeyboardFocused }),
     onStickerReplace: handleStickerReplace,
+    onStickerReplaceCancel: cancelPendingStickerReplace,
     onStickerUpdate: handleStickerUpdate,
     onStickerDelete: handleStickerDelete,
     onExport: handleSaveRequest,

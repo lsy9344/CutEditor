@@ -165,6 +165,7 @@ export type EditorPanelProps = {
   onUndoTextDelete?: () => void;
   onStickerInsert?: (src: string, isKeyboardFocused: boolean) => void;
   onStickerReplace?: (stickerId: string, src: string) => void;
+  onStickerReplaceCancel?: () => void;
   onStickerUpdate?: (stickerId: string, updates: Partial<{
     x: number;
     y: number;
@@ -213,6 +214,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   onUndoTextDelete,
   onStickerInsert,
   onStickerReplace,
+  onStickerReplaceCancel,
   onStickerDelete,
   onExport,
   cutoutSection,
@@ -583,8 +585,8 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   const isReplacingSelectedSticker = Boolean(deletableRegularSticker && isStickerReplaceMode && onStickerReplace);
 
   useEffect(() => {
-    if (!deletableRegularSticker) setIsStickerReplaceMode(false);
-  }, [deletableRegularSticker]);
+    if (!deletableRegularSticker || activeTab !== 'sticker') setIsStickerReplaceMode(false);
+  }, [deletableRegularSticker, activeTab]);
   const renderStickerDeleteButton = (targetSticker: { id: string } | undefined) => (
     <div
       className="linear-mt-4"
@@ -1185,7 +1187,14 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                     type="button"
                     className={`linear-button ${isReplacingSelectedSticker ? 'linear-button--primary' : 'linear-button--secondary'}`}
                     aria-pressed={isReplacingSelectedSticker}
-                    onClick={() => setIsStickerReplaceMode((prev) => !prev)}
+                    onClick={() => {
+                      if (isStickerReplaceMode) {
+                        onStickerReplaceCancel?.();
+                        setIsStickerReplaceMode(false);
+                        return;
+                      }
+                      setIsStickerReplaceMode(true);
+                    }}
                     style={{ width: '100%', minHeight: '44px', padding: '0 8px', fontSize: '14px', whiteSpace: 'nowrap' }}
                   >
                     {isReplacingSelectedSticker ? <span aria-hidden="true">✓ </span> : null}

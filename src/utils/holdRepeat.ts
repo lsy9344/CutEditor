@@ -74,7 +74,9 @@ export const createHoldRepeatController = ({
   return {
     start(action: () => void, key = "") {
       clearTimers();
-      clearSuppressState();
+      if (suppressedKey === key) {
+        clearSuppressState();
+      }
       currentAction = action;
       activeKey = key;
       didRepeat = false;
@@ -99,14 +101,16 @@ export const createHoldRepeatController = ({
     },
     stop({ suppressNextClick = false }: HoldRepeatStopOptions = {}) {
       clearTimers();
-      clearSuppressState();
       if (suppressNextClick && didRepeat && activeKey !== null) {
+        clearSuppressState();
         suppressedKey = activeKey;
         // pointerup 직후 합성 click이 오지 않으면(버튼 비활성화·포인터 이탈 등) 다음 클릭/키보드 입력을 먹지 않게 해제합니다.
         suppressClearTimer = setTimeoutFn(() => {
           suppressClearTimer = null;
           suppressedKey = null;
         }, clickSuppressMs);
+      } else if (activeKey !== null && suppressedKey === activeKey) {
+        clearSuppressState();
       }
       didRepeat = false;
       activeKey = null;
@@ -116,19 +120,24 @@ export const createHoldRepeatController = ({
       clearSuppressState();
     },
     consumeClick(action: () => void, key = "") {
+      const shouldSkip = suppressedKey !== null && suppressedKey === key;
+      if (shouldSkip) {
+        clearSuppressState();
+        if (activeKey === null || activeKey === key) {
+          clearTimers();
+          didRepeat = false;
+          activeKey = null;
+        }
+        return;
+      }
       // 다른 버튼이 꾹 누르기 중일 때 도착한 click은 현재 활성 hold 타이머와 억제 상태를 깨뜨리지 않고 독립 실행합니다.
       if (activeKey !== null && activeKey !== key) {
         action();
         return;
       }
       clearTimers();
-      const shouldSkip = suppressedKey !== null && suppressedKey === key;
-      if (shouldSkip) {
-        clearSuppressState();
-      }
       didRepeat = false;
       activeKey = null;
-      if (shouldSkip) return;
       action();
     },
     isHolding() {

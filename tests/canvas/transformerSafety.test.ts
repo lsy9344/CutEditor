@@ -138,3 +138,30 @@ test("cleanupTransformer는 transformer.getStage()가 이미 null이어도 fallb
   assert.equal(fallbackStage.mousetargetShape, null);
   assert.deepEqual(releasedPointerIds, [11]);
 });
+
+test("React.StrictMode 재부착(guard → cleanup → 재연결) 뒤에도 살아 있는 Stage 앵커의 호버 커서와 분리 가드가 함께 유지된다", () => {
+  const cursorStyle = { cursor: "" };
+  const fakeStage = { content: { style: cursorStyle } };
+  const transformer = new Transformer();
+  guardTransformerAnchors(transformer);
+
+  const anchor = transformer.findOne(".bottom-right");
+  assert.ok(anchor);
+  transformer.getStage = () => fakeStage as unknown as Konva.Stage;
+  anchor.getStage = () => fakeStage as unknown as Konva.Stage;
+
+  // StrictMode의 ref(node) → ref(null) → ref(node) 시뮬레이션
+  cleanupTransformer(transformer, []);
+  guardTransformerAnchors(transformer);
+
+  anchor.fire("mouseenter");
+  assert.notEqual(cursorStyle.cursor, "", "재부착 뒤에도 앵커 호버 커서가 살아 있어야 합니다");
+  anchor.fire("mouseout");
+  assert.equal(cursorStyle.cursor, "", "mouseout 시 커서가 복원되어야 합니다");
+
+  // 실제 분리 후 유령 mouseout에도 크래시하지 않아야 합니다.
+  transformer.getStage = () => null;
+  anchor.getStage = () => null;
+  assert.doesNotThrow(() => anchor.fire("mouseout"));
+  assert.doesNotThrow(() => anchor.fire("mouseenter"));
+});

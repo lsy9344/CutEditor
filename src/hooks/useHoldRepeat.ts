@@ -139,8 +139,13 @@ export const useHoldRepeat = () => {
         const clickPointerId = typeof nativeEvent.pointerId === "number" && nativeEvent.pointerId >= 0
           ? nativeEvent.pointerId
           : null;
-        // 활성 포인터가 꾹 누르기 중일 때 다른 포인터나 다른 버튼의 click은 활성 hold와 억제 상태를 건드리지 않습니다.
-        if (clickPointerId !== null && isOtherPointer(clickPointerId)) {
+        // 활성 포인터가 아직 손을 떼지 않은 상태에서 다른 포인터나 pointerId 없는 click(Safari MouseEvent·키보드 등)이 도착해도
+        // 활성 hold와 종료 뒤 억제 상태를 깨뜨리지 않고 독립 처리합니다.
+        if (activePointerIdRef.current !== null && (clickPointerId === null || isOtherPointer(clickPointerId))) {
+          if (activeKeyRef.current !== null && activeKeyRef.current !== key) {
+            controller.consumeClick(action, key);
+            return;
+          }
           action();
           return;
         }

@@ -115,9 +115,9 @@ export const cleanupTransformer = (
     }
   }
 
-  for (const anchor of anchors) {
-    anchor.off("mouseenter mouseout");
-  }
+  // React.StrictMode의 ref(node) → ref(null) → ref(node) 재부착에서도 앵커 호버 커서가 살아 남도록
+  // 리스너를 영구 제거하지 않고 Stage null 가드를 보장합니다. 실제 언마운트 시에는 react-konva가 destroy()로 정리합니다.
+  guardTransformerAnchors(transformer);
 
   if (transformer.nodes().length > 0) {
     transformer.nodes([]);

@@ -289,3 +289,122 @@ test("스티커·글씨 변환 중 리렌더가 발생해도 배율이 폭주하
   assert.ok(textRatio > 1.0 && textRatio < 1.35, `글씨 크기가 소폭 드래그에 비정상 폭주했습니다: before=${textBefore.fontSize}, after=${textAfter.fontSize}, ratio=${textRatio.toFixed(3)}`);
   assert.deepEqual(await page.evaluate(() => window.pageErrors), []);
 });
+
+test("스티커·글씨 회전 손잡이(rotater)를 돌리는 중 창 높이 변경으로 배율·rotateAnchorOffset이 바뀌어도 변환이 유지되고 크기가 폭주하지 않는다", { skip }, async () => {
+  const { port } = server.httpServer.address();
+  const page = await browser.openPage({ url: `http://127.0.0.1:${port}/`, width: 1920, height: 1080, isTouch: false });
+  for (const name of ["건너뛰기", "4컷", "4컷 세로 1"]) await page.waitFor(`[${name}]`, clickButton, name);
+  await page.evaluate(() => {
+    window.pageErrors = [];
+    window.addEventListener("error", (event) => window.pageErrors.push(event.message));
+  });
+
+  const getRotaterPoint = () => {
+    const stage = window.Konva.stages.at(-1);
+    const tr = stage?.findOne("Transformer");
+    const rotater = tr?.findOne(".rotater");
+    if (!rotater || !rotater.isVisible()) return null;
+    const stageBox = stage.container().getBoundingClientRect();
+    const box = rotater.getClientRect();
+    return { x: stageBox.left + box.x + box.width / 2, y: stageBox.top + box.y + box.height / 2 };
+  };
+
+  // 1) 스티커 회전 손잡이 + 높이 리사이즈(stageView.scale·rotateAnchorOffset 동시 변경)
+  await page.waitFor("[스티커]", () => {
+    const stickerMenu = [...document.querySelectorAll("button")].find((button) => button.textContent.trim() === "스티커");
+    stickerMenu?.click();
+    return Boolean(stickerMenu);
+  });
+  await page.waitFor("첫 스티커", clickFirstSticker);
+  const stickerRotater = await page.waitFor("스티커 회전 손잡이", getRotaterPoint);
+
+  const stickerBefore = await page.evaluate(() => {
+    const stage = window.Konva.stages.at(-1);
+    const tr = stage.findOne("Transformer");
+    const node = tr.nodes()[0];
+    window.__rotNodesSet = 0;
+    const originalNodes = tr.nodes.bind(tr);
+    tr.nodes = (...args) => {
+      if (args.length > 0) window.__rotNodesSet += 1;
+      return originalNodes(...args);
+    };
+    return { scaleX: Math.abs(node.scaleX()), stageScale: stage.scaleX() };
+  });
+
+  await page.mouse("mouseMoved", stickerRotater.x, stickerRotater.y);
+  await page.mouse("mousePressed", stickerRotater.x, stickerRotater.y, true);
+  await page.mouse("mouseMoved", stickerRotater.x + 30, stickerRotater.y + 15, true);
+  await page.resize(1920, 820);
+  await new Promise((resolve) => { setTimeout(resolve, 80); });
+  const stickerMid = await page.evaluate(() => {
+    const stage = window.Konva.stages.at(-1);
+    return { isTransforming: stage.findOne("Transformer")?.isTransforming() ?? false, stageScale: stage.scaleX() };
+  });
+  await page.mouse("mouseMoved", stickerRotater.x + 60, stickerRotater.y + 40, true);
+  await page.mouse("mouseReleased", stickerRotater.x + 60, stickerRotater.y + 40);
+  await new Promise((resolve) => { setTimeout(resolve, 80); });
+
+  const stickerAfter = await page.evaluate(() => {
+    const stage = window.Konva.stages.at(-1);
+    const node = stage.findOne("Transformer")?.nodes()[0];
+    return {
+      scaleX: node ? Math.abs(node.scaleX()) : 0,
+      rotation: node?.rotation() ?? 0,
+      nodesSetCalls: window.__rotNodesSet,
+    };
+  });
+  assert.notEqual(stickerMid.stageScale, stickerBefore.stageScale, "창 높이 변경으로 stage 배율이 실제로 바뀌어야 합니다");
+  assert.equal(stickerMid.isTransforming, true, "회전 중 리렌더가 일어나도 스티커 변환이 끊기지 않아야 합니다");
+  assert.equal(stickerAfter.nodesSetCalls, 0, "회전 중 tr.nodes가 재설정되면 안 됩니다");
+  assert.ok(Math.abs(stickerAfter.scaleX - stickerBefore.scaleX) < 1e-4, `회전만 했는데 스티커 크기가 변했습니다: before=${stickerBefore.scaleX}, after=${stickerAfter.scaleX}`);
+  assert.ok(Math.abs(stickerAfter.rotation) > 5, `스티커가 실제로 회전해야 합니다: rotation=${stickerAfter.rotation}`);
+
+  // 2) 글씨 회전 손잡이 + 높이 리사이즈
+  await page.resize(1920, 1080);
+  await page.waitFor("[글씨]", () => {
+    const textMenu = [...document.querySelectorAll("button")].find((button) => button.textContent.trim() === "글씨");
+    textMenu?.click();
+    return Boolean(textMenu);
+  });
+  await page.waitFor("추천 문구", clickButton, "평생 함께 해♥");
+  await page.waitFor("[글씨 넣기]", clickButton, "글씨 넣기");
+  const textRotater = await page.waitFor("글씨 회전 손잡이", getRotaterPoint);
+
+  const textBefore = await page.evaluate(() => {
+    const stage = window.Konva.stages.at(-1);
+    const tr = stage.findOne("Transformer");
+    const node = tr.nodes()[0];
+    window.__textRotNodesSet = 0;
+    const originalNodes = tr.nodes.bind(tr);
+    tr.nodes = (...args) => {
+      if (args.length > 0) window.__textRotNodesSet += 1;
+      return originalNodes(...args);
+    };
+    return { fontSize: node.fontSize() };
+  });
+
+  await page.mouse("mouseMoved", textRotater.x, textRotater.y);
+  await page.mouse("mousePressed", textRotater.x, textRotater.y, true);
+  await page.mouse("mouseMoved", textRotater.x + 28, textRotater.y + 16, true);
+  await page.resize(1920, 820);
+  await new Promise((resolve) => { setTimeout(resolve, 80); });
+  const textMidTransforming = await page.evaluate(() => window.Konva.stages.at(-1).findOne("Transformer")?.isTransforming() ?? false);
+  await page.mouse("mouseMoved", textRotater.x + 56, textRotater.y + 36, true);
+  await page.mouse("mouseReleased", textRotater.x + 56, textRotater.y + 36);
+  await new Promise((resolve) => { setTimeout(resolve, 80); });
+
+  const textAfter = await page.evaluate(() => {
+    const stage = window.Konva.stages.at(-1);
+    const node = stage.findOne("Transformer")?.nodes()[0];
+    return {
+      fontSize: node?.fontSize() ?? 0,
+      rotation: node?.rotation() ?? 0,
+      nodesSetCalls: window.__textRotNodesSet,
+    };
+  });
+  assert.equal(textMidTransforming, true, "회전 중 리렌더가 일어나도 글씨 변환이 끊기지 않아야 합니다");
+  assert.equal(textAfter.nodesSetCalls, 0, "글씨 회전 중 tr.nodes가 재설정되면 안 됩니다");
+  assert.equal(textAfter.fontSize, textBefore.fontSize, "회전만 했는데 글씨 크기가 변하면 안 됩니다");
+  assert.ok(Math.abs(textAfter.rotation) > 5, `글씨가 실제로 회전해야 합니다: rotation=${textAfter.rotation}`);
+  assert.deepEqual(await page.evaluate(() => window.pageErrors), []);
+});
