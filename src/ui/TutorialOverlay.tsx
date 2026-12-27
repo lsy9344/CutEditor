@@ -82,12 +82,15 @@ type Props = {
 type PlacedLayout = TutorialTooltipLayout & { placement: TutorialPlacement };
 
 export const TutorialOverlay: React.FC<Props> = ({ step, targetRefs, onNext, onSkip, screen, steps }) => {
-  const [layout, setLayout] = useState<PlacedLayout>({ top: TUTORIAL_TOOLTIP_MARGIN, left: 85, arrowOffset: 80, placement: 'center' });
+  const [layout, setLayout] = useState<PlacedLayout>({ top: TUTORIAL_TOOLTIP_MARGIN, left: TUTORIAL_TOOLTIP_MARGIN, arrowOffset: 80, placement: 'center' });
   const tooltipRef = useRef<HTMLDivElement>(null);
   // 화살표는 테두리 안쪽(padding box)에서부터 놓이므로 바깥 모서리 기준 arrowOffset에서 테두리 폭을 뺍니다.
   const arrowPosition = layout.arrowOffset - TUTORIAL_TOOLTIP_BORDER;
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(readPrefersReducedMotion);
-  const [viewportHeight, setViewportHeight] = useState(() => (typeof window === 'undefined' ? 0 : window.innerHeight));
+  const [viewport, setViewport] = useState(() => (typeof window === 'undefined'
+    ? { width: 0, height: 0 }
+    : { width: window.innerWidth, height: window.innerHeight }));
+  const viewportHeight = viewport.height;
   // 시연 단계 말풍선을 그림 없이 잰 높이(숨은 사본에서 잼). 재기 전에는 그림을 그리지 않아 들어가지 않는 창에서는 그림을 받지도 않습니다.
   const [demoTooltipHeights, setDemoTooltipHeights] = useState<number[] | null>(null);
   const demoMeasureRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -123,13 +126,21 @@ export const TutorialOverlay: React.FC<Props> = ({ step, targetRefs, onNext, onS
     };
   }, []);
 
-  // 창 높이가 바뀌면 그림을 넣을지와 말풍선 자리를 다시 정합니다.
+  // 창 폭이나 높이가 바뀌면 그림을 넣을지와 말풍선 자리를 다시 정합니다.
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
-    const updateViewportHeight = () => setViewportHeight(window.innerHeight);
-    updateViewportHeight();
-    window.addEventListener('resize', updateViewportHeight);
-    return () => window.removeEventListener('resize', updateViewportHeight);
+    const updateViewport = () => {
+      const nextWidth = window.innerWidth;
+      const nextHeight = window.innerHeight;
+      setViewport((previous) => (
+        previous.width === nextWidth && previous.height === nextHeight
+          ? previous
+          : { width: nextWidth, height: nextHeight }
+      ));
+    };
+    updateViewport();
+    window.addEventListener('resize', updateViewport);
+    return () => window.removeEventListener('resize', updateViewport);
   }, []);
 
   const currentStep = steps[step];
@@ -217,11 +228,11 @@ export const TutorialOverlay: React.FC<Props> = ({ step, targetRefs, onNext, onS
         placement,
         rect: rect && { top: rect.top, left: rect.left, width: rect.width, height: rect.height },
         tooltipHeight,
-        viewport: { width: window.innerWidth, height: viewportHeight },
+        viewport: { width: viewport.width || window.innerWidth, height: viewportHeight },
       }),
       placement,
     });
-  }, [step, currentStep.target, steps, targetRefs, screen, viewportHeight, isDemoImageShown, demoStepIndexCount]);
+  }, [step, currentStep.target, steps, targetRefs, screen, viewport.width, viewportHeight, isDemoImageShown, demoStepIndexCount]);
 
   // 단계 표시·제목·설명. 숨은 사본은 같은 글로 높이만 재므로 제목 id를 두지 않습니다.
   const renderStepText = (stepIndex: number, titleId?: string) => (

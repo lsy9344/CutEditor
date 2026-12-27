@@ -896,6 +896,33 @@ function App() {
   const [layoutMedia, setLayoutMedia] = useState<LayoutMediaMatches>(readLayoutMediaMatches);
   const [mobilePanel, setMobilePanel] = useState<EditorMenu | null>(null);
   const [desktopPanel, setDesktopPanel] = useState<EditorMenu | null>(null);
+  const stickerReplaceRequestRef = useRef(0);
+  const selectedStickerIdRef = useRef<string | null>(selectedStickerId);
+  selectedStickerIdRef.current = selectedStickerId;
+  const stickerSheetSessionRef = useRef(0);
+  const previousMobilePanelRef = useRef<EditorMenu | null>(mobilePanel);
+  const cancelPendingStickerReplace = useCallback(() => {
+    stickerReplaceRequestRef.current += 1;
+  }, []);
+  const closeMobileSheet = useCallback(() => {
+    if (mobilePanel === 'sticker') {
+      cancelPendingStickerReplace();
+      stickerSheetSessionRef.current += 1;
+    }
+    setMobilePanel(null);
+  }, [mobilePanel, cancelPendingStickerReplace]);
+
+  useLayoutEffect(() => {
+    const previous = previousMobilePanelRef.current;
+    previousMobilePanelRef.current = mobilePanel;
+    if (previous === mobilePanel) return;
+    if (previous === 'sticker') {
+      cancelPendingStickerReplace();
+    }
+    if (previous === 'sticker' || mobilePanel === 'sticker') {
+      stickerSheetSessionRef.current += 1;
+    }
+  }, [mobilePanel, cancelPendingStickerReplace]);
   // 손님이 메뉴 버튼으로 패널을 열 때만 셉니다(닫을 때와 캔버스에서 고른 대상으로 패널이 바뀔 때는 빼고).
   const trackMenuOpen = (panel: EditorMenu, openPanel: EditorMenu | null, menuPlace: 'rail' | 'toolbar' | 'gallery') => {
     if (openPanel !== panel) trackUsage('menu_open', { menu: panel, menu_place: menuPlace });
@@ -1202,6 +1229,9 @@ function App() {
   }, [boothyLaunchContext]);
 
   const handleSelect = (id: string | null) => {
+    if (id !== selectedStickerIdRef.current) {
+      cancelPendingStickerReplace();
+    }
     const selectedImage = id ? editorState.userImages.find((image) => image.id === id) : null;
     // 고른 대상의 메뉴. 열린 패널을 이 메뉴로 맞춥니다(설계 5.5). 휴대폰 시트는 모달이라 열린 동안 캔버스 선택이 없습니다.
     const selectedMenu = getSelectedMenu({ id, texts, stickers });
@@ -1723,6 +1753,7 @@ function App() {
     }));
 
     setTexts(prev => [...prev, newText]);
+    cancelPendingStickerReplace();
     setSelectedTextId(newText.id); // 새로 삽입한 텍스트를 선택 상태로
     setSelectedStickerId(null);
     setEditorState(prev => ({ ...prev, selection: newText.id, selectedSlot: null }));
@@ -1868,6 +1899,7 @@ function App() {
     src: string,
     { dropCenter = null, isKeyboardFocused = false }: { dropCenter?: CanvasPoint | null; isKeyboardFocused?: boolean } = {},
   ) => {
+    cancelPendingStickerReplace();
     setMobilePanel(null); // 모바일 시트를 닫아 붙은 결과를 바로 보여 줌
     if (!selectedLayout) {
       rememberNoticeOpener(null, 'layout-change', mobileSheetOpenerRef.current);
@@ -2164,13 +2196,9 @@ function App() {
     }
   };
 
-  const stickerReplaceRequestRef = useRef(0);
   const failedStickerIdsRef = useRef<ReadonlySet<string>>(new Set());
   const stickerReloadNonceRef = useRef(0);
   const [stickerReloadRequest, setStickerReloadRequest] = useState<{ stickerId: string; nonce: number } | null>(null);
-  const cancelPendingStickerReplace = () => {
-    stickerReplaceRequestRef.current += 1;
-  };
   const handleFailedStickerIdsChange = useCallback((ids: ReadonlySet<string>) => {
     failedStickerIdsRef.current = ids;
   }, []);
@@ -2179,19 +2207,32 @@ function App() {
   // 같은 스티커라도 불러오기에 실패한 상태라면 다시 불러오기를 허용하고, 새 스티커가 불러오기에 실패하면 기존 스티커를 유지합니다.
   const handleStickerReplace = async (stickerId: string, nextSrc: string) => {
     if (isCutoutLocked()) return;
+    if (selectedStickerIdRef.current !== stickerId) return;
     const initialTarget = currentDocumentRef.current.stickers.find((sticker) => sticker.id === stickerId && !sticker.cutout);
     const isFailedTarget = failedStickerIdsRef.current.has(stickerId);
     if (!initialTarget || (initialTarget.src === nextSrc && !isFailedTarget)) return;
+    const startedStickerSheetSession = stickerSheetSessionRef.current;
+    const wasStickerSheetOpen = isMobileEditor && mobilePanel === 'sticker';
     const requestId = ++stickerReplaceRequestRef.current;
     const dimensions = await tryLoadStickerDimensions(nextSrc);
-    if (requestId !== stickerReplaceRequestRef.current || isCutoutLocked() || !dimensions) return;
+    if (
+      requestId !== stickerReplaceRequestRef.current
+      || isCutoutLocked()
+      || !dimensions
+      || selectedStickerIdRef.current !== stickerId
+    ) {
+      return;
+    }
     const latestTarget = currentDocumentRef.current.stickers.find((sticker) => sticker.id === stickerId && !sticker.cutout);
     if (!latestTarget) return;
     const isLatestFailed = failedStickerIdsRef.current.has(stickerId);
+    const shouldCloseSameStickerSheet = wasStickerSheetOpen && stickerSheetSessionRef.current === startedStickerSheetSession;
     if (latestTarget.src === nextSrc) {
       if (!isLatestFailed) return;
       setCanvasMode('editor');
-      setMobilePanel((previous) => (previous === 'sticker' ? null : previous));
+      if (shouldCloseSameStickerSheet) {
+        setMobilePanel((previous) => (previous === 'sticker' ? null : previous));
+      }
       if (latestTarget.width !== dimensions.width || latestTarget.height !== dimensions.height) {
         setStickers((previous) => previous.map((sticker) => (
           sticker.id === stickerId && !sticker.cutout
@@ -2203,7 +2244,9 @@ function App() {
       return;
     }
     setCanvasMode('editor');
-    setMobilePanel((previous) => (previous === 'sticker' ? null : previous));
+    if (shouldCloseSameStickerSheet) {
+      setMobilePanel((previous) => (previous === 'sticker' ? null : previous));
+    }
     trackUsage('sticker_replace', getStickerAnalyticsId(nextSrc));
     flushHistory();
     setStickers((previous) => previous.map((sticker) => {
@@ -2856,7 +2899,7 @@ function App() {
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      setMobilePanel(null);
+      closeMobileSheet();
       return;
     }
     if (event.key !== 'Tab') return;
@@ -3399,7 +3442,11 @@ function App() {
                 onClick={(event) => {
                   mobileSheetOpenerRef.current = event.currentTarget;
                   trackMenuOpen('sticker', mobilePanel, 'toolbar');
-                  setMobilePanel((prev) => prev === 'sticker' ? null : 'sticker');
+                  if (mobilePanel === 'sticker') {
+                    closeMobileSheet();
+                  } else {
+                    setMobilePanel('sticker');
+                  }
                 }}
               >
                 스티커
@@ -3471,7 +3518,7 @@ function App() {
             padding: 16,
             zIndex: 9998,
           }}
-          onClick={() => setMobilePanel(null)}
+          onClick={closeMobileSheet}
         >
           <div
             ref={mobileSheetCardRef}
@@ -3495,7 +3542,7 @@ function App() {
                   type="button"
                   className="linear-button linear-button--secondary"
                   data-focus-return="sheet-close"
-                  onClick={() => setMobilePanel(null)}
+                  onClick={closeMobileSheet}
                   style={{ minHeight: '44px', minWidth: '44px', fontSize: '14px' }}
                 >
                   닫기

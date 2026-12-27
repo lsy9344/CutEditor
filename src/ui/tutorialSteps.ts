@@ -235,7 +235,9 @@ export const getTutorialTooltipTransition = ({ prefersReducedMotion, isStepChang
   : "top 0.25s cubic-bezier(0.4,0,0.2,1), left 0.25s cubic-bezier(0.4,0,0.2,1)");
 
 const ARROW_CLAMP = 20; // 화살표가 말풍선 모서리에서 최소 이만큼 안쪽
-const RAIL_TOOLTIP_LEFT = 85;
+// 화살표(left: -11px)는 테두리(3px) 바깥으로 8px 뻗고, 데스크톱 레일 강조 버튼은 레일 우측 끝에서 11px 안쪽에 있습니다.
+// 버튼 우측(rect.left + rect.width)에서 여백 24px(16 + 8)을 띄우면 화살표 끝까지 레일 바깥쪽(99px 밖)에 놓여 겹치지 않습니다.
+const TUTORIAL_RIGHT_GAP = TUTORIAL_TOOLTIP_MARGIN + 8;
 
 // 말풍선 자리(1.6 권장 3). 'above'는 대상 위(휴대폰 세로), 'left'는 대상 왼쪽(낮은 가로의 오른쪽 세로 툴바, 편집 카드),
 // 'right'는 레일 오른쪽(데스크톱), 'center'는 꼬리 없이 화면 가운데(rect 없음). arrowOffset은 'above'에서 가로 px,
@@ -265,8 +267,9 @@ export const getTutorialTooltipLayout = ({ placement, rect, tooltipHeight, viewp
   const top = Math.max(TUTORIAL_TOOLTIP_MARGIN, Math.min(centeredTop, getLowestTooltipTop(tooltipHeight, viewport.height)));
   const buttonCenterY = rect.top + rect.height / 2;
   const arrowOffset = Math.max(ARROW_CLAMP, Math.min(buttonCenterY - top, tooltipHeight - ARROW_CLAMP));
+  const maxRightLeft = Math.max(TUTORIAL_TOOLTIP_MARGIN, viewport.width - TUTORIAL_TOOLTIP_WIDTH - TUTORIAL_TOOLTIP_MARGIN);
   const left = placement === "right"
-    ? RAIL_TOOLTIP_LEFT
+    ? Math.min(rect.left + rect.width + TUTORIAL_RIGHT_GAP, maxRightLeft)
     : Math.max(TUTORIAL_TOOLTIP_MARGIN, rect.left - TUTORIAL_TOOLTIP_WIDTH - TUTORIAL_TOOLTIP_MARGIN);
   return { top, left, arrowOffset };
 };
