@@ -4,7 +4,7 @@ import { CUTOUT_COPY } from "../photo/cutoutCopy.ts";
 
 export type NoticeTone = "info" | "success" | "warning" | "error";
 export type NoticeActionId = "close" | "keep-frame" | "change-frame" | "add-photos" | "save-anyway" | "retry-save" | "pick-frame" | "pick-calendar";
-export type NoticeAction = { id: NoticeActionId; label: string; isPrimary: boolean };
+export type NoticeAction = { id: NoticeActionId; label: string; isPrimary: boolean; isDanger?: boolean };
 // 취소는 저장이 아니므로 장소에 없습니다(설계 D9).
 export type SaveLocation =
   | "picked"
@@ -31,7 +31,10 @@ export type InlineStatus =
   | { kind: "save-cancelled" }
   | { kind: "save-blocked"; message: string }
   | { kind: "import-failed"; requestedFrom: ImportRequestSource }
-  | { kind: "calendar-load-failed" };
+  | { kind: "calendar-load-failed" }
+  | { kind: "batch-upload-info"; filledCount: number; skippedCount?: number }
+  | { kind: "batch-upload-partial-invalid"; filledCount: number; skippedCount: number }
+  | { kind: "batch-upload-invalid" };
 export type NoticeView = {
   title: string;
   lines: string[];
@@ -94,8 +97,8 @@ export const getNoticeView = (notice: AppNotice, droppedPhotoCount = 0): NoticeV
         ],
         tone: "warning",
         actions: [
-          { id: "keep-frame", label: "그대로 두기", isPrimary: false },
-          { id: "change-frame", label: actionLabel, isPrimary: true },
+          { id: "change-frame", label: actionLabel, isPrimary: false, isDanger: true },
+          { id: "keep-frame", label: "그대로 두기", isPrimary: true },
         ],
         isBusy: false,
         closeActionId: "keep-frame",
@@ -107,8 +110,8 @@ export const getNoticeView = (notice: AppNotice, droppedPhotoCount = 0): NoticeV
         lines: ["빈 칸은 사진 없이 저장돼요."],
         tone: "warning",
         actions: [
-          { id: "add-photos", label: "사진 더 넣기", isPrimary: false },
-          { id: "save-anyway", label: "빈 칸 그대로 저장하기", isPrimary: true },
+          { id: "save-anyway", label: "빈 칸 그대로 저장하기", isPrimary: false },
+          { id: "add-photos", label: "사진 더 넣기", isPrimary: true },
         ],
         isBusy: false,
         closeActionId: "add-photos",
@@ -201,6 +204,20 @@ export const getInlineStatusView = (status: InlineStatus, hasPhotoAddButton = fa
     case "calendar-load-failed":
       // 지금 틀은 그대로 두므로 부드럽게 알립니다(스펙 '편집기의 고른 틀').
       return { tone: "warning", lines: ["달력을 불러오지 못했어요.", "다시 눌러 주세요.", CALL_STAFF_LINE] };
+    case "batch-upload-info":
+      return {
+        tone: "info",
+        lines: status.skippedCount && status.skippedCount > 0
+          ? [`빈 칸 ${status.filledCount}개에 사진을 먼저 넣었어요.`, `사진이 아닌 파일 ${status.skippedCount}개는 건너뛰었어요.`]
+          : [`빈 칸 ${status.filledCount}개에 사진을 먼저 넣었어요.`],
+      };
+    case "batch-upload-partial-invalid":
+      return {
+        tone: "warning",
+        lines: [`사진 ${status.filledCount}장을 넣었어요. 사진이 아닌 파일 ${status.skippedCount}개는 건너뛰었어요.`],
+      };
+    case "batch-upload-invalid":
+      return { tone: "warning", lines: ["JPG나 PNG 사진을 골라 주세요."] };
   }
 };
 

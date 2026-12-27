@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { fontLoader, orderPopularFontsFirst } from '../utils/fontLoader';
+import { fontLoader, getFontDisplayName, orderPopularFontsFirst } from '../utils/fontLoader';
 
 export interface FontInfo {
   name: string;
@@ -62,7 +62,7 @@ export const useFonts = () => {
           const fontName = fileName.replace(/\.ttf$/i, '');
           return {
             name: fontName,
-            displayName: fontName,
+            displayName: getFontDisplayName(fontName),
             fileName,
             path: `/font/${fileName}`,
           };

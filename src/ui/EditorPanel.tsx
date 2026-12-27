@@ -5,7 +5,7 @@ import { useHoldRepeat } from "../hooks/useHoldRepeat";
 import { STICKER_CATEGORIES, getStickerSlotNumber } from "./stickerCatalog";
 import { getDefaultTextPosition } from "./defaultTextPosition";
 import type { EditorLayout } from "../types/editorLayout";
-import { DEFAULT_FONT } from "../utils/fontLoader";
+import { DEFAULT_FONT, getFontDisplayName, HIDDEN_DUPLICATE_FONT_NAMES } from "../utils/fontLoader";
 import { getReadableMarkColor } from "../utils/colorContrast";
 import { CUTOUT_COPY } from "../photo/cutoutCopy";
 import { getStickerAltText } from "../state/editorLabels";
@@ -161,6 +161,7 @@ export type EditorPanelProps = {
     rotation: number;
   }>) => void;
   onTextDelete?: (textId: string) => void;
+  onTextDeselect?: () => void;
   isTextDeletedNoticeVisible?: boolean;
   onUndoTextDelete?: () => void;
   onStickerInsert?: (src: string, isKeyboardFocused: boolean) => void;
@@ -198,6 +199,9 @@ export type EditorPanelProps = {
   };
   forcedTab?: EditorPanelTab | null;
   isShortLandscape?: boolean; // 낮은 가로 화면의 시트: 세로로 쌓지 않고 나란히 놓습니다
+  isMobileSheet?: boolean; // 모바일 시트에서는 시트 헤더가 제목을 이미 표시하므로 중복 제목을 생략합니다
+  onQuickStartFourCut?: () => void; // 틀을 고르기 전에 편집 메뉴를 열었을 때 4컷 바로 시작
+  onOpenCalendar?: () => void; // 틀을 고르기 전에 편집 메뉴를 열었을 때 달력 고르기
   showActionRail?: boolean;
   showExportButton?: boolean;
   isSaving?: boolean;
@@ -210,6 +214,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   onTextInsert,
   onTextUpdate,
   onTextDelete,
+  onTextDeselect,
   isTextDeletedNoticeVisible = false,
   onUndoTextDelete,
   onStickerInsert,
@@ -220,6 +225,9 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   cutoutSection,
   forcedTab,
   isShortLandscape = false,
+  isMobileSheet = false,
+  onQuickStartFourCut,
+  onOpenCalendar,
   showActionRail = true,
   showExportButton = true,
   isSaving = false,
@@ -294,6 +302,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
 
   // 동적 폰트 로딩
   const { fonts, isLoading: fontsLoading } = useFonts();
+  const visibleFonts = fonts.filter((font) => !HIDDEN_DUPLICATE_FONT_NAMES.has(font.name.normalize('NFC')));
 
   // 폰트 목록이 로딩되면, 선택된 텍스트가 없고 지금 폰트가 목록에 없을 때 기본 폰트(없으면 첫 번째 폰트)로 바꾼다
   useEffect(() => {
@@ -448,8 +457,11 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   };
 
   const handleDescriptionSelect = (value: string) => {
+    setTextInput(value);
+    if (selectedText && onTextUpdate) {
+      onTextUpdate(selectedText.id, { text: value });
+    }
     if (textInputRef.current) {
-      setTextInput(value);
       textInputRef.current.value = value;
       textInputRef.current.focus();
     }
@@ -461,15 +473,15 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
     // 고른 틀별 위치 설정
     const { x, y } = getDefaultTextPosition(selectedLayout ?? null);
 
-    // 항상 새 텍스트 삽입
+    // 항상 새 텍스트 삽입 (지금 화면에 보이는 스타일 기준)
     onTextInsert?.({
       text: textInput,
-      fontSize: textSize,
-      fontFamily,
-      fontColor,
-      isBold,
-      isItalic,
-      isVertical,
+      fontSize: displayedTextSize,
+      fontFamily: displayedFontFamily,
+      fontColor: displayedFontColor,
+      isBold: displayedIsBold,
+      isItalic: displayedIsItalic,
+      isVertical: displayedIsVertical,
       textAlign: displayedTextAlign,
       x,
       y,
@@ -594,7 +606,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
     >
       <button
         type="button"
-        className="linear-button linear-button--secondary"
+        className="linear-button linear-button--danger"
         onClick={(event) => {
           if (targetSticker && onStickerDelete) {
             clearPendingStickerDeleteFocus();
@@ -608,14 +620,45 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
         }}
         disabled={!targetSticker}
         style={{
-          borderColor: 'var(--linear-neutral-500)',
-          color: 'var(--linear-neutral-50)',
           minHeight: '44px',
-          fontSize: '14px'
+          fontSize: '14px',
         }}
       >
         이 스티커 지우기
       </button>
+    </div>
+  );
+
+  // 틀을 고르기 전 글씨·스티커·내 사진 스티커 3개 메뉴의 공통 빈 상태 안내 카드
+  // 홈 화면의 단일 Primary CTA('이 프레임으로 바로 꾸미기')와 중복되지 않도록 Secondary 톤으로 통일합니다.
+  const renderNeedsLayoutGuide = (detailLine: string, primaryActionNode?: React.ReactNode) => (
+    <div className="atelier-empty-guard">
+      <p className="atelier-empty-guard__title">먼저 프레임이나 달력을 골라 주세요</p>
+      <p className="atelier-empty-guard__desc">{detailLine}</p>
+      <div className="atelier-empty-guard__actions">
+        {primaryActionNode !== undefined ? primaryActionNode : (
+          onQuickStartFourCut && (
+            <button
+              type="button"
+              className="linear-button linear-button--secondary"
+              onClick={onQuickStartFourCut}
+              style={{ width: '100%', minHeight: '44px', fontSize: '14px' }}
+            >
+              4컷 바로 시작
+            </button>
+          )
+        )}
+        {onOpenCalendar && (
+          <button
+            type="button"
+            className="linear-button linear-button--secondary"
+            onClick={onOpenCalendar}
+            style={{ width: '100%', minHeight: '44px', fontSize: '14px' }}
+          >
+            달력 고르기
+          </button>
+        )}
+      </div>
     </div>
   );
 
@@ -721,6 +764,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
       {activeTab && (
         <aside
           ref={panelAsideRef}
+          aria-label="편집 패널"
           className="linear-card linear-fade-in"
           data-analytics-area="편집 패널"
           style={{
@@ -737,30 +781,50 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
 
           {activeTab === 'text' && (
             <div
+              className="atelier-text-tab-body"
               style={{
                 display: 'flex',
                 flexDirection: 'column',
-                gap: 'var(--linear-space-2)',
+                gap: '8px',
                 flex: 1,
                 overflowY: 'auto',
                 overflowX: 'hidden',
                 minHeight: 0,
-                paddingBottom: '16px',
+                paddingBottom: '8px',
                 paddingRight: PANEL_RIGHT_ROOM,
               }}
             >
               {/* 텍스트 내용 작성 파트 */}
               <div>
-                <h3>사진에 글씨 쓰기</h3>
-                <div className="linear-grid linear-mt-4" style={{ gridTemplateColumns: "1fr", gap: '12px' }}>
+                {!isMobileSheet && <h2 className="atelier-panel-title">사진에 글씨 쓰기</h2>}
+                {!selectedLayout ? (
+                  <div className="linear-mt-4">
+                    {renderNeedsLayoutGuide('프레임이나 달력을 고르면 사진 위에 글씨를 바로 넣을 수 있어요.')}
+                  </div>
+                ) : (
+                <div className="linear-grid linear-mt-4" style={{ gridTemplateColumns: "1fr", gap: '8px' }}>
+                  {selectedText && (
+                    <div className="atelier-text-editing-row" role="status">
+                      <span className="atelier-chip atelier-chip--bronze">고른 글씨를 바로 고치는 중</span>
+                      {onTextDeselect && (
+                        <button
+                          type="button"
+                          className="linear-button linear-button--secondary linear-button--pill atelier-text-done-btn"
+                          onClick={onTextDeselect}
+                        >
+                          선택 끝내기
+                        </button>
+                      )}
+                    </div>
+                  )}
                   <label>
                     <p style={{ fontSize: "var(--linear-text-sm)" }}>넣을 글씨를 써 주세요</p>
                     <textarea
                       ref={textInputRef as React.RefObject<HTMLTextAreaElement>}
                       className="linear-input"
                       style={{
-                        width: '100%', borderColor: 'var(--linear-neutral-300)',
-                        minHeight: '100px', resize: 'vertical', marginTop: 'var(--linear-space-1)'
+                        width: '100%',
+                        minHeight: '62px', resize: 'vertical', marginTop: '4px'
                       }}
                       placeholder="예) 너의 100일을 축하해 :)"
                       value={textInput}
@@ -811,14 +875,15 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                     ))}
                   </div>
 
-                  <div className="linear-mt-4" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '6px' }}>
+                  <div className="linear-mt-4" style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '6px' }}>
                     <button
                       type="button"
-                      className="linear-button linear-button--primary"
+                      className="linear-button linear-button--secondary atelier-accent-action"
                       onClick={handleTextInsert}
                       disabled={!textInput.trim()}
+                      title={selectedText ? '새 글씨를 하나 더 넣어요' : undefined}
                       style={{
-                        fontSize: '14px', height: '48px', border: 'var(--border-width) solid var(--linear-neutral-500)', width: '100%',
+                        fontSize: '14px', height: '44px', width: '100%',
                         padding: '0 4px', whiteSpace: 'nowrap', minWidth: 0
                       }}
                     >
@@ -827,10 +892,10 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                     {selectedText && (
                       <button
                         type="button"
-                        className="linear-button linear-button--secondary"
+                        className="linear-button linear-button--danger"
                         onClick={handleTextDelete}
                         style={{
-                          fontSize: '14px', height: '48px', border: 'var(--border-width) solid var(--linear-neutral-500)', width: '100%',
+                          fontSize: '14px', height: '44px', width: '100%',
                           padding: '0 4px', whiteSpace: 'nowrap', minWidth: 0
                         }}
                       >
@@ -838,13 +903,18 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                       </button>
                     )}
                   </div>
+                  {selectedText && textInput.trim() && (
+                    <p style={{ margin: 0, fontSize: '12.5px', lineHeight: 1.35, color: 'var(--atelier-muted)' }}>
+                      글을 고치면 바로 바뀌고, [글씨 넣기]로 새 글씨를 더할 수 있어요.
+                    </p>
+                  )}
                   {!textInput.trim() && (
                     <p style={{ margin: 0, fontSize: '14px', color: 'var(--linear-secondary-400)' }}>넣을 글씨를 먼저 써 주세요</p>
                   )}
                   <div role="status">
                     {isTextDeletedNoticeVisible && (
                       <div
-                        className="linear-status--success linear-flex"
+                        className="atelier-inline-status atelier-inline-status--success linear-flex"
                         style={{ alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}
                       >
                         <span style={{ fontSize: '14px' }}>글씨를 지웠어요</span>
@@ -869,39 +939,45 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                     )}
                   </div>
                 </div>
+                )}
               </div>
 
-              <hr style={{ border: 'none', borderTop: 'var(--border-width) solid var(--linear-neutral-500)', margin: 'var(--linear-space-2) 0' }} />
+              {selectedLayout && (
+              <>
+              <hr style={{ border: 'none', borderTop: '1px solid var(--atelier-line)', margin: '2px 0' }} />
 
               {/* 텍스트 스타일 설정 파트 */}
-              <div style={{ display: "flex", flexDirection: "column", gap: "var(--linear-space-3)" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                 {/* 폰트 선택 (전체 너비) */}
                 <label>
-                  <p style={{ fontSize: "var(--linear-text-sm)", marginBottom: "var(--linear-space-1)" }}>글씨체</p>
+                  <p style={{ fontSize: "var(--linear-text-sm)", marginBottom: "4px" }}>글씨체</p>
                   <div className="linear-flex" style={{ alignItems: 'center' }}>
                     <button
                       ref={fontPickerOpenerRef}
                       type="button"
                       data-analytics-label="글씨체 고르기"
-                      className="linear-button linear-button--secondary"
+                      className="linear-button linear-button--secondary atelier-font-trigger"
                       onClick={() => !fontsLoading && setFontPickerOpen(true)}
                       disabled={fontsLoading}
                       title={fontsLoading ? '글씨체 불러오는 중' : '글씨체 고르기'}
                       style={{
-                        border: 'var(--border-width) solid var(--linear-neutral-500)',
-                        padding: '6px 10px', fontSize: '14px', fontFamily: displayedFontFamily || 'var(--linear-font-family)',
-                        width: '100%',
-                        whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'
+                        padding: '6px 12px', fontSize: '14px', fontFamily: displayedFontFamily || 'var(--linear-font-family)',
+                        width: '100%', justifyContent: 'space-between', gap: '8px',
                       }}
                     >
-                      {fontsLoading ? '로딩 중…' : (displayedFontFamily || '선택')}
+                      <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
+                        {fontsLoading ? '로딩 중…' : (displayedFontFamily ? getFontDisplayName(displayedFontFamily) : '선택')}
+                      </span>
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0, color: 'var(--atelier-muted)' }}>
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
                     </button>
                   </div>
                 </label>
 
                 {/* 글씨 크기: 숫자를 쳐 넣지 않아도 −/+로 바꿉니다(사진 색 '자세히'와 같은 모양). label로 감싸면 글자를 눌렀을 때 −가 눌리므로 이름은 aria-label로 줍니다. */}
                 <div>
-                  <p style={{ fontSize: "var(--linear-text-sm)", marginBottom: "var(--linear-space-1)" }}>글씨 크기</p>
+                  <p style={{ fontSize: "var(--linear-text-sm)", marginBottom: "4px" }}>글씨 크기</p>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <button
                       type="button"
@@ -944,7 +1020,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                 </div>
 
                 <div>
-                  <p style={{ fontSize: "var(--linear-text-sm)", marginBottom: "var(--linear-space-1)" }}>글씨 색</p>
+                  <p style={{ fontSize: "var(--linear-text-sm)", marginBottom: "4px" }}>글씨 색</p>
                   <div role="group" aria-label="글씨 색" className="editor-text-color-grid">
                     {TEXT_COLOR_SWATCHES.map((swatch) => {
                       const isSelectedColor = displayedFontColor.toLowerCase() === swatch.hex.toLowerCase();
@@ -961,11 +1037,13 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                             width: '100%',
                             minWidth: 0,
                             padding: 0,
+                            borderRadius: '8px',
                             backgroundColor: swatch.hex,
-                            border: 'var(--border-width) solid var(--linear-neutral-500)',
+                            border: isSelectedColor ? '2px solid var(--atelier-ink)' : '1px solid rgba(34, 29, 25, 0.2)',
+                            boxShadow: isSelectedColor ? '0 0 0 2px var(--atelier-focus-ring)' : 'none',
                             color: getReadableMarkColor(swatch.hex),
-                            fontSize: '16px',
-                            fontWeight: 900,
+                            fontSize: '14px',
+                            fontWeight: 800,
                             lineHeight: 1,
                           }}
                         >
@@ -973,43 +1051,76 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                         </button>
                       );
                     })}
-                    <input
-                      type="color"
-                      className="linear-input"
-                      aria-label="직접 글씨 색 고르기"
-                      title="직접 글씨 색 고르기"
-                      style={{ borderColor: 'var(--linear-neutral-300)', width: '100%', minWidth: 0, height: 'auto', padding: '2px' }}
-                      value={displayedFontColor}
-                      onChange={(e) => handleFontColorChange(e.target.value)}
-                    />
+                    {(() => {
+                      const isCustomFontColor = !TEXT_COLOR_SWATCHES.some(
+                        (swatch) => swatch.hex.toLowerCase() === displayedFontColor.toLowerCase(),
+                      );
+                      return (
+                        <label
+                          className={`editor-color-picker-btn${isCustomFontColor ? ' is-custom-active' : ''}`}
+                          title="직접 글씨 색 고르기"
+                          style={isCustomFontColor ? {
+                            backgroundColor: displayedFontColor,
+                            borderColor: 'var(--atelier-ink)',
+                            boxShadow: '0 0 0 2px var(--atelier-focus-ring)',
+                            color: getReadableMarkColor(displayedFontColor),
+                          } : undefined}
+                        >
+                          <input
+                            type="color"
+                            className="linear-input editor-color-picker-btn__input"
+                            aria-label="직접 글씨 색 고르기"
+                            title="직접 글씨 색 고르기"
+                            value={displayedFontColor}
+                            onChange={(e) => handleFontColorChange(e.target.value)}
+                          />
+                          <span className="editor-color-picker-btn__icon" aria-hidden="true">
+                            {isCustomFontColor ? (
+                              <span style={{ fontSize: '14px', fontWeight: 800, lineHeight: 1 }}>✓</span>
+                            ) : (
+                              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                                <circle cx="13.5" cy="6.5" r=".8" fill="currentColor" />
+                                <circle cx="17.5" cy="10.5" r=".8" fill="currentColor" />
+                                <circle cx="8.5" cy="7.5" r=".8" fill="currentColor" />
+                                <circle cx="6.5" cy="12.5" r=".8" fill="currentColor" />
+                                <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.75 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z" />
+                              </svg>
+                            )}
+                          </span>
+                        </label>
+                      );
+                    })()}
                   </div>
                 </div>
 
                 {/* 폰트 스타일 */}
                 <div>
-                  <p style={{ fontSize: "var(--linear-text-sm)", marginBottom: "var(--linear-space-1)" }}>글씨 모양</p>
+                  <p style={{ fontSize: "var(--linear-text-sm)", marginBottom: "4px" }}>글씨 모양</p>
                   <div style={{ display: 'flex', gap: '6px' }}>
                     <button
                       type="button"
-                      className={`linear-button ${displayedIsBold ? 'linear-button--primary' : 'linear-button--secondary'}`}
+                      className="linear-button linear-button--secondary atelier-style-toggle"
+                      aria-pressed={displayedIsBold}
                       onClick={handleBoldToggle}
-                      style={{ flex: 1, height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '14px', whiteSpace: 'nowrap', minWidth: 0, padding: '0 4px' }}
+                      style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '14px', whiteSpace: 'nowrap', minWidth: 0, padding: '0 4px' }}
                     >
                       굵게
                     </button>
                     <button
                       type="button"
-                      className={`linear-button ${displayedIsItalic ? 'linear-button--primary' : 'linear-button--secondary'}`}
+                      className="linear-button linear-button--secondary atelier-style-toggle"
+                      aria-pressed={displayedIsItalic}
                       onClick={handleItalicToggle}
-                      style={{ flex: 1, height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '14px', whiteSpace: 'nowrap', minWidth: 0, padding: '0 4px' }}
+                      style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '14px', whiteSpace: 'nowrap', minWidth: 0, padding: '0 4px' }}
                     >
                       기울임
                     </button>
                     <button
                       type="button"
-                      className={`linear-button ${displayedIsVertical ? 'linear-button--primary' : 'linear-button--secondary'}`}
+                      className="linear-button linear-button--secondary atelier-style-toggle"
+                      aria-pressed={displayedIsVertical}
                       onClick={handleVerticalToggle}
-                      style={{ flex: 1, height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '14px', whiteSpace: 'nowrap', minWidth: 0, padding: '0 4px' }}
+                      style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '14px', whiteSpace: 'nowrap', minWidth: 0, padding: '0 4px' }}
                     >
                       세로쓰기
                     </button>
@@ -1036,13 +1147,14 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                             <button
                               key={align}
                               type="button"
-                              className={`linear-button ${displayedTextAlign === align ? "linear-button--primary" : "linear-button--secondary"}`}
+                              className="linear-button linear-button--secondary atelier-style-toggle"
+                              aria-pressed={displayedTextAlign === align}
                               onClick={() => handleTextAlignChange(align as TextAlign)}
                               disabled={!selectedText}
                               aria-label={TEXT_ALIGN_LABELS[align as keyof typeof TEXT_ALIGN_LABELS]}
                               title={TEXT_ALIGN_LABELS[align as keyof typeof TEXT_ALIGN_LABELS]}
                               style={{
-                                flex: 1, height: "36px", border: "var(--border-width) solid var(--linear-neutral-500)",
+                                flex: 1,
                                 display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 0
                               }}
                             >
@@ -1074,7 +1186,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                         </div>
                       </div>
                       <p style={{ margin: 0, fontSize: '14px' }}>글씨 옮기기</p>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                      <div className="atelier-move-grid">
                         {TEXT_MOVE_BUTTONS.map((moveButton) => (
                           <button
                             key={moveButton.label}
@@ -1151,154 +1263,165 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                   )}
                 </div>
               </div>
+              </>
+              )}
             </div>
           )}
 
           {activeTab === 'sticker' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--linear-space-2)', flex: 1, minHeight: 0 }}>
-              {/* 낮은 가로에서는 시트 제목과 겹치는 제목을 빼서 스티커를 한 줄이라도 더 보입니다 */}
-              {!isShortLandscape && <h3>스티커 선택</h3>}
-              <p style={{ fontSize: 'var(--linear-text-sm)', color: 'var(--linear-secondary-400)' }}>
-                {isReplacingSelectedSticker ? '다른 스티커를 누르면 고른 스티커가 바로 바뀌어요' : '스티커를 누르면 사진에 붙어요'}
-              </p>
-              {/* 스티커 종류: 한 번 더 들어가지 않고 위 탭으로 바꿉니다 */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', paddingRight: PANEL_RIGHT_ROOM, flexShrink: 0 }}>
-                <div role="group" aria-label="스티커 종류" style={{ display: 'flex', gap: '6px' }}>
-                  {STICKER_CATEGORIES.map((category) => {
-                    const isCategorySelected = category.id === selectedStickerCategory;
-                    return (
-                      <button
-                        key={category.id}
-                        ref={isCategorySelected ? activeStickerCategoryButtonRef : undefined}
-                        type="button"
-                        className={`linear-button ${isCategorySelected ? 'linear-button--primary' : 'linear-button--secondary'}`}
-                        aria-pressed={isCategorySelected}
-                        aria-label={category.label}
-                        onClick={() => setSelectedStickerCategory(category.id)}
-                        style={{ flex: 1, minWidth: 0, minHeight: '44px', padding: '0 4px', fontSize: '14px', whiteSpace: 'nowrap' }}
-                      >
-                        {category.tabLabel}
-                      </button>
-                    );
-                  })}
+              {/* 낮은 가로·모바일 시트에서는 시트 제목과 겹치는 제목을 빼서 스티커를 한 줄이라도 더 보입니다 */}
+              {!isShortLandscape && !isMobileSheet && <h2 className="atelier-panel-title">스티커 선택</h2>}
+              {!selectedLayout ? (
+                <div className="atelier-empty-guard-wrap">
+                  {renderNeedsLayoutGuide('프레임이나 달력을 고른 뒤 스티커를 누르면 바로 붙어요.')}
                 </div>
-                {deletableRegularSticker && onStickerReplace && (
-                  <button
-                    type="button"
-                    className={`linear-button ${isReplacingSelectedSticker ? 'linear-button--primary' : 'linear-button--secondary'}`}
-                    aria-pressed={isReplacingSelectedSticker}
-                    onClick={() => {
-                      if (isStickerReplaceMode) {
-                        onStickerReplaceCancel?.();
-                        setIsStickerReplaceMode(false);
-                        return;
-                      }
-                      setIsStickerReplaceMode(true);
+              ) : (
+                <>
+                  <p style={{ fontSize: 'var(--linear-text-sm)', color: 'var(--linear-secondary-400)' }}>
+                    {isReplacingSelectedSticker ? '다른 스티커를 누르면 고른 스티커가 바로 바뀌어요' : '스티커를 누르면 사진에 붙어요'}
+                  </p>
+                  {/* 스티커 종류: 한 번 더 들어가지 않고 위 탭으로 바꿉니다 */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', paddingRight: PANEL_RIGHT_ROOM, flexShrink: 0 }}>
+                    <div role="group" aria-label="스티커 종류" style={{ display: 'flex', gap: '6px' }}>
+                      {STICKER_CATEGORIES.map((category) => {
+                        const isCategorySelected = category.id === selectedStickerCategory;
+                        return (
+                          <button
+                            key={category.id}
+                            ref={isCategorySelected ? activeStickerCategoryButtonRef : undefined}
+                            type="button"
+                            className="linear-button linear-button--secondary"
+                            aria-pressed={isCategorySelected}
+                            aria-label={category.label}
+                            onClick={() => setSelectedStickerCategory(category.id)}
+                            style={{ flex: 1, minWidth: 0, minHeight: '44px', padding: '0 4px', fontSize: '14px', whiteSpace: 'nowrap' }}
+                          >
+                            {category.tabLabel}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {deletableRegularSticker && onStickerReplace && (
+                      <button
+                        type="button"
+                        className="linear-button linear-button--secondary"
+                        aria-pressed={isReplacingSelectedSticker}
+                        onClick={() => {
+                          if (isStickerReplaceMode) {
+                            onStickerReplaceCancel?.();
+                            setIsStickerReplaceMode(false);
+                            return;
+                          }
+                          setIsStickerReplaceMode(true);
+                        }}
+                        style={{ width: '100%', minHeight: '44px', padding: '0 8px', fontSize: '14px', whiteSpace: 'nowrap' }}
+                      >
+                        {isReplacingSelectedSticker ? <span aria-hidden="true">✓ </span> : null}
+                        고른 스티커 바꾸기
+                      </button>
+                    )}
+                  </div>
+                  <div
+                    style={{
+                      ...stickerScrollAreaStyle,
+                      display: "grid",
+                      gridTemplateColumns: "repeat(3, 1fr)",
+                      gap: "8px",
+                      alignContent: "start",
                     }}
-                    style={{ width: '100%', minHeight: '44px', padding: '0 8px', fontSize: '14px', whiteSpace: 'nowrap' }}
                   >
-                    {isReplacingSelectedSticker ? <span aria-hidden="true">✓ </span> : null}
-                    고른 스티커 바꾸기
-                  </button>
-                )}
-              </div>
-              <div
-                style={{
-                  ...stickerScrollAreaStyle,
-                  display: "grid",
-                  gridTemplateColumns: "repeat(3, 1fr)",
-                  gap: "8px",
-                  alignContent: "start",
-                }}
-              >
-                {selectedStickerCategoryItem.stickers
-                  .filter((slot) => (stickerPreviewIndexes[slot.key] ?? 0) < slot.candidates.length)
-                  .map((slot) => {
-                  const currentIndex = stickerPreviewIndexes[slot.key] ?? 0;
-                  const previewSrc = slot.candidates[currentIndex];
-                  const isReady = currentIndex < slot.candidates.length && Boolean(previewSrc);
-                  const isInsertable = isReady && loadedStickerPreviews[slot.key] === true;
+                    {selectedStickerCategoryItem.stickers
+                      .filter((slot) => (stickerPreviewIndexes[slot.key] ?? 0) < slot.candidates.length)
+                      .map((slot) => {
+                      const currentIndex = stickerPreviewIndexes[slot.key] ?? 0;
+                      const previewSrc = slot.candidates[currentIndex];
+                      const isReady = currentIndex < slot.candidates.length && Boolean(previewSrc);
+                      const isInsertable = isReady && loadedStickerPreviews[slot.key] === true;
 
-                  return (
-                    <button
-                      key={slot.key}
-                      onClick={(event) => {
-                        if (!isInsertable || !previewSrc) return;
-                        if (isReplacingSelectedSticker && deletableRegularSticker && onStickerReplace) {
-                          onStickerReplace(deletableRegularSticker.id, previewSrc);
-                          return;
-                        }
-                        if (onStickerInsert) {
-                          onStickerInsert(previewSrc, event.currentTarget.matches(':focus-visible'));
-                        }
-                      }}
-                      draggable={isInsertable}
-                      onDragStart={(event) => event.dataTransfer.setData(STICKER_DRAG_TYPE, slot.key)}
-                      disabled={!isInsertable}
-                      style={{
-                        aspectRatio: '1',
-                        border: 'none',
-                        background: 'transparent',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        cursor: isInsertable ? 'pointer' : 'not-allowed',
-                        padding: '0',
-                        opacity: isInsertable ? 1 : 0.5,
-                      }}
-                    >
-                      {!isReady ? null : (
-                        <img
-                          src={previewSrc}
-                          alt={getStickerAltText(selectedStickerCategoryItem.label, getStickerSlotNumber(slot.key) - 1)}
-                          loading="lazy"
-                          draggable={false} // 그림 파일이 아니라 버튼이 스티커 이름을 담아 끌립니다
-                          onLoad={() => handleStickerPreviewLoad(slot.key)}
-                          onError={() => handleStickerPreviewError(slot.key, slot.candidates.length)}
-                          style={{
-                            width: '100%',
-                            height: '100%',
-                            objectFit: 'contain'
+                      return (
+                        <button
+                          key={slot.key}
+                          className="atelier-sticker-btn"
+                          onClick={(event) => {
+                            if (!isInsertable || !previewSrc) return;
+                            if (isReplacingSelectedSticker && deletableRegularSticker && onStickerReplace) {
+                              onStickerReplace(deletableRegularSticker.id, previewSrc);
+                              return;
+                            }
+                            if (onStickerInsert) {
+                              onStickerInsert(previewSrc, event.currentTarget.matches(':focus-visible'));
+                            }
                           }}
-                        />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+                          draggable={isInsertable}
+                          onDragStart={(event) => event.dataTransfer.setData(STICKER_DRAG_TYPE, slot.key)}
+                          disabled={!isInsertable}
+                          style={{
+                            cursor: isInsertable ? 'pointer' : 'not-allowed',
+                            opacity: isInsertable ? 1 : 0.5,
+                          }}
+                        >
+                          {!isReady ? null : (
+                            <img
+                              src={previewSrc}
+                              alt={getStickerAltText(selectedStickerCategoryItem.label, getStickerSlotNumber(slot.key) - 1)}
+                              loading="lazy"
+                              draggable={false} // 그림 파일이 아니라 버튼이 스티커 이름을 담아 끌립니다
+                              onLoad={() => handleStickerPreviewLoad(slot.key)}
+                              onError={() => handleStickerPreviewError(slot.key, slot.candidates.length)}
+                              style={{
+                                width: '100%',
+                                height: '100%',
+                                objectFit: 'contain'
+                              }}
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
 
-              {deletableRegularSticker && renderStickerDeleteButton(deletableRegularSticker)}
+                  {deletableRegularSticker && renderStickerDeleteButton(deletableRegularSticker)}
+                </>
+              )}
             </div>
           )}
 
           {activeTab === 'cutout' && cutoutSection && PHOTO_EDIT_FEATURES.cutout && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--linear-space-2)', flex: 1, minHeight: 0, overflowY: 'auto', paddingRight: PANEL_RIGHT_ROOM }}>
-              {/* 낮은 가로에서는 시트 제목과 겹치는 제목을 빼서 사진을 스크롤 없이 보입니다 */}
-              {!isShortLandscape && <h3>{CUTOUT_COPY.sectionTitle}</h3>}
+              {/* 낮은 가로·모바일 시트에서는 시트 제목과 겹치는 제목을 빼서 사진을 스크롤 없이 보입니다 */}
+              {!isShortLandscape && !isMobileSheet && <h2 className="atelier-panel-title">{CUTOUT_COPY.sectionTitle}</h2>}
               {cutoutSection.images.length === 0 ? (
                 <>
-                  <p style={{ fontSize: 'var(--linear-text-sm)' }}>{cutoutSection.photoAdd ? CUTOUT_COPY.noPhoto : CUTOUT_COPY.needsLayout}</p>
-                  {!cutoutSection.photoAdd && cutoutSection.onPickFrame && (
-                    <button
-                      type="button"
-                      className="linear-button linear-button--primary"
-                      onClick={cutoutSection.onPickFrame}
-                      style={{ minHeight: '44px', flexShrink: 0 }}
-                    >
-                      {CUTOUT_COPY.pickFrame}
-                    </button>
-                  )}
-                  {cutoutSection.photoAdd && (
+                  {!cutoutSection.photoAdd ? (
+                    renderNeedsLayoutGuide(
+                      '프레임이나 달력을 고르고 사진을 넣으면 사람만 오려 스티커로 붙일 수 있어요.',
+                      cutoutSection.onPickFrame ? (
+                        <>
+                          {!cutoutSection.photoAdd && cutoutSection.onPickFrame && (
+                            <button
+                              type="button"
+                              className="linear-button linear-button--secondary"
+                              onClick={cutoutSection.onPickFrame}
+                              style={{ width: '100%', minHeight: '44px', fontSize: '14px', flexShrink: 0 }}
+                            >
+                              {CUTOUT_COPY.pickFrame}
+                            </button>
+                          )}
+                        </>
+                      ) : undefined,
+                    )
+                  ) : (
                     <>
+                      <p style={{ fontSize: 'var(--linear-text-sm)' }}>{CUTOUT_COPY.noPhoto}</p>
                       {cutoutSection.photoAdd.failedLines && (
-                        <div role="alert" className="linear-status--error" style={{ padding: 'var(--linear-space-2)', flexShrink: 0 }}>
+                        <div role="alert" className="atelier-inline-status atelier-inline-status--error" style={{ flexShrink: 0 }}>
                           {cutoutSection.photoAdd.failedLines.map((line) => <p key={line} style={{ margin: 0, fontSize: '14px' }}>{line}</p>)}
                         </div>
                       )}
                       <button
                         type="button"
-                        className="linear-button linear-button--primary"
+                        className="linear-button linear-button--secondary atelier-accent-action"
                         onClick={handleCutoutPhotoRequest}
                         style={{ minHeight: '44px', flexShrink: 0 }}
                       >
@@ -1318,7 +1441,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                 <div style={{ display: 'flex', flexDirection: isShortLandscape ? 'row' : 'column', gap: isShortLandscape ? 'var(--linear-space-4)' : 'var(--linear-space-3)' }}>
                   {cutoutSection.showSubjectChoice && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--linear-space-2)', flexShrink: 0 }}>
-                      <h4>① {CUTOUT_COPY.stepSubject}</h4>
+                      <h3>① {CUTOUT_COPY.stepSubject}</h3>
                       <div role="group" aria-label={CUTOUT_COPY.subjectGroup} style={{ display: 'flex', gap: 'var(--linear-space-2)' }}>
                         {([
                           { subject: 'person', label: CUTOUT_COPY.subjectPerson },
@@ -1327,7 +1450,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                           <button
                             key={option.subject}
                             type="button"
-                            className={`linear-button ${cutoutSection.subject === option.subject ? 'linear-button--primary' : 'linear-button--secondary'}`}
+                            className="linear-button linear-button--secondary"
                             aria-pressed={cutoutSection.subject === option.subject}
                             onClick={() => cutoutSection.onSubjectChange(option.subject)}
                             style={{ flex: '1 1 auto', minHeight: '44px', fontSize: '14px', whiteSpace: 'nowrap' }}
@@ -1342,7 +1465,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                     </div>
                   )}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--linear-space-2)', flex: isShortLandscape ? 1 : undefined, minWidth: 0 }}>
-                    <h4>{cutoutSection.showSubjectChoice ? '② ' : ''}{CUTOUT_COPY.stepPhoto}</h4>
+                    <h3>{cutoutSection.showSubjectChoice ? '② ' : ''}{CUTOUT_COPY.stepPhoto}</h3>
                     {/* [오리기]가 넣은 사진을 잘라 낸다고 읽히지 않게 알립니다 */}
                     <p style={{ fontSize: 'var(--linear-text-sm)' }}>{CUTOUT_COPY.keepsPhoto}</p>
                     {cutoutSection.errorMessage && (
@@ -1353,11 +1476,11 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                         <button
                           key={image.id}
                           type="button"
-                          className="linear-button linear-button--secondary"
+                          className="linear-button linear-button--secondary atelier-cutout-photo-card"
                           aria-label={`${index + 1}번째 사진으로 내 사진 스티커 만들기`}
                           data-cutout-image-id={image.id}
                           onClick={() => cutoutSection.onCreate(image.id)}
-                          style={{ flexDirection: 'column', alignItems: 'stretch', padding: 0, minWidth: 0 }}
+                          style={{ flexDirection: 'column', alignItems: 'stretch', padding: 0, minWidth: 0, overflow: 'hidden', borderRadius: '12px', gap: 0 }}
                         >
                           <img
                             src={image.url}
@@ -1367,7 +1490,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                           />
                           <span
                             className="linear-button linear-button--primary"
-                            style={{ minHeight: '32px', border: 'none', borderTop: 'var(--border-width) solid #000', boxShadow: 'none', transform: 'none' }}
+                            style={{ minHeight: '32px', border: 'none', borderRadius: 0, boxShadow: 'none', transform: 'none' }}
                           >
                             {CUTOUT_COPY.cut}
                           </span>
@@ -1393,9 +1516,12 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                 position: 'fixed',
                 inset: 0,
                 background: 'var(--linear-backdrop)',
+                backdropFilter: 'blur(6px)',
+                WebkitBackdropFilter: 'blur(6px)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
+                padding: '16px',
                 zIndex: 9999
               }}
               onClick={() => setFontPickerOpen(false)}
@@ -1406,19 +1532,25 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                 tabIndex={-1}
                 onKeyDown={handleFontPickerKeyDown}
                 style={{
-                  width: 'min(800px, 90vw)',
-                  height: '80vh',
+                  width: 'min(760px, 92vw)',
+                  height: '78vh',
                   display: 'flex',
                   flexDirection: 'column',
                   overflow: 'hidden',
                   boxShadow: 'var(--shadow-lg)',
-                  borderRadius: '0',
-                  border: 'var(--border-width) solid var(--linear-neutral-500)'
+                  borderRadius: '20px',
+                  border: '0',
+                  padding: '20px'
                 }}
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="linear-flex" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-                  <h3 id="font-picker-title">글씨체</h3>
+                  <div>
+                    <h2 id="font-picker-title">글씨체</h2>
+                    <div style={{ marginTop: '3px', fontSize: '13px', color: 'var(--atelier-muted)' }}>
+                      글씨체를 누르면 바로 바뀌어요
+                    </div>
+                  </div>
                   <button
                     type="button"
                     className="linear-button linear-button--secondary"
@@ -1432,35 +1564,28 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                     닫기
                   </button>
                 </div>
-                <div style={{ marginTop: '12px', fontSize: '14px', color: 'var(--linear-secondary-400)' }}>
-                  글씨체를 누르면 바로 바뀌어요
-                </div>
                 <div
                   role="listbox"
                   aria-label="글씨체 목록"
                   style={{
-                    marginTop: '12px',
+                    marginTop: '14px',
                     flex: 1,
                     overflowY: 'auto',
-                    border: 'var(--border-width) solid var(--linear-neutral-500)',
-                    borderRadius: '0'
+                    border: '1px solid var(--atelier-line)',
+                    borderRadius: '12px',
+                    backgroundColor: 'var(--atelier-bg)'
                   }}
                 >
-                  {fonts.map((font) => (
+                  {visibleFonts.map((font) => {
+                    const isSelectedFont = font.name === displayedFontFamily;
+                    return (
                     <button
                       key={font.name}
+                      type="button"
                       role="option"
                       data-analytics-label={`글씨체: ${font.displayName}`}
-                      aria-selected={font.name === displayedFontFamily}
-                      className="linear-button linear-button--secondary"
-                      style={{
-                        width: '100%',
-                        justifyContent: 'flex-start',
-                        padding: '10px 12px',
-                        borderBottom: 'var(--border-width) solid var(--linear-neutral-500)',
-                        fontSize: '14px',
-                        background: font.name === displayedFontFamily ? 'var(--linear-overlay-light)' : 'transparent'
-                      }}
+                      aria-selected={isSelectedFont}
+                      className={`linear-button linear-button--secondary atelier-font-option${isSelectedFont ? ' is-selected' : ''}`}
                       onClick={() => {
                         handleFontFamilyChange(font.name);
                         setFontPickerOpen(false);
@@ -1475,24 +1600,32 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                             whiteSpace: 'nowrap',
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
-                            flex: 1
+                            flex: 1,
+                            textAlign: 'left'
                           }}
                         >
                           {fontPreviewText}
                         </span>
                         <span
                           style={{
-                            color: 'var(--linear-secondary-400)',
+                            color: isSelectedFont ? 'var(--atelier-bronze-text)' : 'var(--atelier-muted)',
                             fontSize: '12px',
+                            fontWeight: isSelectedFont ? 700 : 500,
                             fontFamily: 'var(--linear-font-family)',
-                            marginLeft: '8px'
+                            marginLeft: '8px',
+                            flexShrink: 0,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
                           }}
                         >
+                          {isSelectedFont ? <span aria-hidden="true">✓</span> : null}
                           {font.displayName}
                         </span>
                       </div>
                     </button>
-                  ))}
+                    );
+                  })}
                   {fonts.length === 0 && (
                     <div style={{ padding: '12px', color: 'var(--linear-secondary-400)', fontSize: '14px' }}>
                       글씨체를 불러오지 못했어요. 직원을 불러 주세요.

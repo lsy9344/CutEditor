@@ -22,23 +22,8 @@ export type DesktopNavigationRailProps = {
   saveButtonRef: React.Ref<HTMLButtonElement>;
 };
 
-const railButtonStyle = (isActive: boolean): React.CSSProperties => ({
-  background: isActive ? 'var(--linear-neutral-50)' : 'transparent',
-  color: isActive ? 'var(--linear-neutral-600)' : 'var(--linear-secondary-300)',
-  border: 'none',
-  boxShadow: 'none',
-  width: '100%',
-  padding: '12px 0',
-  display: 'flex',
-  flexDirection: 'column',
-  alignItems: 'center',
-  justifyContent: 'center',
-  gap: '6px',
-  cursor: 'pointer',
-  borderRadius: '8px',
-  transition: 'all 0.2s',
-  fontFamily: 'var(--linear-font-family)',
-});
+const railButtonClassName = (isActive: boolean, isHighlighted: boolean): string =>
+  ['atelier-rail-btn', isActive ? 'is-active' : '', isHighlighted ? 'tutorial-highlight' : ''].filter(Boolean).join(' ');
 
 export const DesktopNavigationRail: React.FC<DesktopNavigationRailProps> = ({
   activePanel,
@@ -57,83 +42,71 @@ export const DesktopNavigationRail: React.FC<DesktopNavigationRailProps> = ({
 }) => {
   return (
     <aside
-      className="linear-card"
+      className="atelier-rail"
+      aria-label="편집 메뉴"
       data-analytics-area="왼쪽 메뉴"
-      style={{
-        width: '75px',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: '8px',
-        padding: '16px 8px',
-        flexShrink: 0,
-      }}
     >
       <button
         ref={frameButtonRef}
         type="button"
         onClick={() => onTogglePanel('frames')}
-        style={railButtonStyle(activePanel === 'frames')}
         aria-expanded={activePanel === 'frames'}
-        className={tutorialTargets.includes('frames') ? 'tutorial-highlight' : undefined}
+        className={railButtonClassName(activePanel === 'frames', tutorialTargets.includes('frames'))}
       >
-        <svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="3" y="3" width="7" height="7" />
-          <rect x="14" y="3" width="7" height="7" />
-          <rect x="14" y="14" width="7" height="7" />
-          <rect x="3" y="14" width="7" height="7" />
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+          <rect x="14" y="3" width="7" height="7" rx="1.5" />
+          <rect x="14" y="14" width="7" height="7" rx="1.5" />
+          <rect x="3" y="14" width="7" height="7" rx="1.5" />
         </svg>
-        <span style={{ fontSize: '13px', fontWeight: 'bold', whiteSpace: 'nowrap' }}>프레임</span>
+        <span className="atelier-rail-btn__label">프레임</span>
       </button>
 
       <button
         ref={calendarButtonRef}
         type="button"
         onClick={() => onTogglePanel('calendar')}
-        style={railButtonStyle(activePanel === 'calendar')}
         aria-expanded={activePanel === 'calendar'}
-        className={tutorialTargets.includes('calendar') ? 'tutorial-highlight' : undefined}
+        className={railButtonClassName(activePanel === 'calendar', tutorialTargets.includes('calendar'))}
       >
-        <svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <rect x="3" y="4" width="18" height="18" rx="2" />
           <line x1="16" y1="2" x2="16" y2="6" />
           <line x1="8" y1="2" x2="8" y2="6" />
           <line x1="3" y1="10" x2="21" y2="10" />
         </svg>
-        <span style={{ fontSize: '13px', fontWeight: 'bold', whiteSpace: 'nowrap' }}>달력</span>
+        <span className="atelier-rail-btn__label">달력</span>
       </button>
 
       <button
         ref={textButtonRef}
         type="button"
         onClick={() => onTogglePanel('text')}
-        style={railButtonStyle(activePanel === 'text')}
         aria-expanded={activePanel === 'text'}
-        className={tutorialTargets.includes('text') ? 'tutorial-highlight' : undefined}
+        className={railButtonClassName(activePanel === 'text', tutorialTargets.includes('text'))}
       >
-        <svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <polyline points="4 7 4 4 20 4 20 7" />
           <line x1="9" y1="20" x2="15" y2="20" />
           <line x1="12" y1="4" x2="12" y2="20" />
         </svg>
-        <span style={{ fontSize: '13px', fontWeight: 'bold', whiteSpace: 'nowrap' }}>글씨</span>
+        <span className="atelier-rail-btn__label">글씨</span>
       </button>
 
       <button
         ref={stickerButtonRef}
         type="button"
         onClick={() => onTogglePanel('sticker')}
-        style={railButtonStyle(activePanel === 'sticker')}
         aria-expanded={activePanel === 'sticker'}
-        className={tutorialTargets.includes('sticker') ? 'tutorial-highlight' : undefined}
+        className={railButtonClassName(activePanel === 'sticker', tutorialTargets.includes('sticker'))}
       >
-        <svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="12" cy="12" r="10" />
-          <path d="M8 14s1.5 2 4 2 4-2 4-2" />
-          <line x1="9" y1="9" x2="9.01" y2="9" />
-          <line x1="15" y1="9" x2="15.01" y2="9" />
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M8.5 14.5s1.5 2 3.5 2 3.5-2 3.5-2" />
+          <line x1="9" y1="9.5" x2="9.01" y2="9.5" />
+          <line x1="15" y1="9.5" x2="15.01" y2="9.5" />
         </svg>
-        <span style={{ fontSize: '13px', fontWeight: 'bold', whiteSpace: 'nowrap' }}>스티커</span>
+        <span className="atelier-rail-btn__label">스티커</span>
       </button>
 
       {PHOTO_EDIT_FEATURES.cutout && (
@@ -141,30 +114,29 @@ export const DesktopNavigationRail: React.FC<DesktopNavigationRailProps> = ({
           ref={cutoutButtonRef}
           type="button"
           onClick={() => onTogglePanel('cutout')}
-          className={tutorialTargets.includes('cutout') ? 'tutorial-highlight' : undefined}
-          style={railButtonStyle(activePanel === 'cutout')}
           aria-expanded={activePanel === 'cutout'}
+          className={railButtonClassName(activePanel === 'cutout', tutorialTargets.includes('cutout'))}
         >
-          <svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <circle cx="12" cy="8" r="4" />
             <path d="M4 21v-1a8 8 0 0 1 16 0v1" />
           </svg>
-          <span style={{ fontSize: '13px', fontWeight: 'bold', whiteSpace: 'normal', wordBreak: 'keep-all', textAlign: 'center' }}>{CUTOUT_COPY.sectionTitle}</span>
+          <span className="atelier-rail-btn__label atelier-rail-btn__label--wrap">{CUTOUT_COPY.sectionTitle}</span>
         </button>
       )}
 
       <button
         type="button"
         onClick={onOpenTutorial}
-        style={railButtonStyle(false)}
+        className="atelier-rail-btn"
         title="사용법 다시 보기"
       >
-        <svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="10" />
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
           <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
           <line x1="12" y1="17" x2="12.01" y2="17" />
         </svg>
-        <span style={{ fontSize: '13px', fontWeight: 'bold', whiteSpace: 'nowrap' }}>사용법</span>
+        <span className="atelier-rail-btn__label">사용법</span>
       </button>
 
       <div style={{ flex: 1 }} />
@@ -172,20 +144,23 @@ export const DesktopNavigationRail: React.FC<DesktopNavigationRailProps> = ({
       <button
         ref={saveButtonRef}
         type="button"
-        className={`linear-button linear-button--primary${tutorialTargets.includes('save') ? ' tutorial-highlight' : ''}`}
+        className={`linear-button linear-button--secondary atelier-rail-save${tutorialTargets.includes('save') ? ' tutorial-highlight' : ''}`}
         onClick={onExport}
         disabled={isSaveDisabled}
         title={saveDisabledReason}
+        aria-describedby={isSaveDisabled && saveDisabledReason ? 'rail-save-disabled-reason' : undefined}
         data-focus-return="save"
-        style={{ width: '100%', height: '56px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px', padding: 0 }}
       >
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
           <polyline points="7 10 12 15 17 10" />
           <line x1="12" y1="15" x2="12" y2="3" />
         </svg>
-        <span style={{ fontSize: '13px', fontWeight: 'bold', whiteSpace: 'nowrap' }}>저장</span>
+        <span className="atelier-rail-btn__label">저장</span>
       </button>
+      {isSaveDisabled && saveDisabledReason && (
+        <span id="rail-save-disabled-reason" className="sr-only">{saveDisabledReason}</span>
+      )}
     </aside>
   );
 };

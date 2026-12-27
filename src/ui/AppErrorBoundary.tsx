@@ -21,16 +21,16 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
     if (!this.state.hasError) return this.props.children;
     return (
       <div className="app-container" style={{ alignItems: "center", justifyContent: "center", padding: 16 }}>
-        <div role="alert" className="linear-card linear-card--static" style={{ width: "min(480px, 100%)", display: "flex", flexDirection: "column", gap: 12 }}>
-          <h1 style={{ margin: 0, fontSize: "var(--linear-text-lg)" }}>편집기에 문제가 생겼어요</h1>
+        <div role="alert" className="linear-card linear-card--static" style={{ width: "min(480px, 100%)", borderRadius: "20px", padding: "24px", display: "flex", flexDirection: "column", gap: 14, boxShadow: "var(--shadow-lg)" }}>
+          <h1 style={{ margin: 0, fontSize: "var(--linear-text-xl)" }}>편집기에 문제가 생겼어요</h1>
           <div>
-            <p style={{ margin: 0, fontSize: "16px", lineHeight: 1.6 }}>꾸미던 작업은 지워졌을 수 있어요. 죄송해요.</p>
-            <p style={{ margin: 0, fontSize: "16px", lineHeight: 1.6 }}>다시 시작해도 계속 안 되면 직원을 불러 주세요.</p>
+            <p style={{ margin: 0, fontSize: "15px", lineHeight: 1.6 }}>꾸미던 작업은 지워졌을 수 있어요. 죄송해요.</p>
+            <p style={{ margin: 0, fontSize: "15px", lineHeight: 1.6 }}>다시 시작해도 계속 안 되면 직원을 불러 주세요.</p>
           </div>
           <button
             type="button"
             className="linear-button linear-button--primary"
-            style={{ minHeight: "44px", fontSize: "16px" }}
+            style={{ minHeight: "44px", fontSize: "15px" }}
             onClick={() => window.location.reload()}
           >
             다시 시작하기

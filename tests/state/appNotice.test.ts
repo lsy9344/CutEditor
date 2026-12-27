@@ -51,6 +51,10 @@ const RULE_STATUSES: InlineStatus[] = [
   { kind: "import-failed", requestedFrom: "slot" },
   { kind: "import-failed", requestedFrom: "photo-add" },
   { kind: "calendar-load-failed" },
+  { kind: "batch-upload-info", filledCount: 4 },
+  { kind: "batch-upload-info", filledCount: 4, skippedCount: 2 },
+  { kind: "batch-upload-partial-invalid", filledCount: 2, skippedCount: 1 },
+  { kind: "batch-upload-invalid" },
 ];
 
 const FORBIDDEN_WORDS = ["실패", "오류", "세션", "내보내기"];
@@ -76,12 +80,12 @@ test("프레임 바꾸기 확인은 빠지는 사진 수를 문장에 넣는다"
   ]);
 });
 
-test("프레임 바꾸기 확인은 버튼 둘이고 그대로 두기로 닫힌다", () => {
+test("프레임 바꾸기 확인은 버튼 둘이고 그대로 두기가 주 버튼이며 그대로 두기로 닫힌다", () => {
   const view = getNoticeView(frameChange("frame", { kind: "frame", frameType: "4v_1" }), 0);
 
   assert.deepEqual(view.actions, [
-    { id: "keep-frame", label: "그대로 두기", isPrimary: false },
-    { id: "change-frame", label: "프레임 바꾸기", isPrimary: true },
+    { id: "change-frame", label: "프레임 바꾸기", isPrimary: false, isDanger: true },
+    { id: "keep-frame", label: "그대로 두기", isPrimary: true },
   ]);
   assert.equal(view.closeActionId, "keep-frame");
   assert.equal(view.isBusy, false);
@@ -142,7 +146,7 @@ test("빠지는 사진 문구는 네 방향 모두 새 틀의 종류를 따른�
   }
 });
 
-test("틀 바꾸기 확인은 방향과 관계없이 그대로 두기와 바꾸기 두 버튼이고 그대로 두기로 닫힌다", () => {
+test("틀 바꾸기 확인은 방향과 관계없이 위험 바꾸기(danger)와 안전한 그대로 두기(primary) 두 버튼이고 그대로 두기로 닫힌다", () => {
   const expectedLabels: [LayoutKind, LayoutTarget, string][] = [
     ["frame", FRAME_TARGET, "프레임 바꾸기"],
     ["frame", CALENDAR_TARGET, "달력으로 바꾸기"],
@@ -152,21 +156,21 @@ test("틀 바꾸기 확인은 방향과 관계없이 그대로 두기와 바꾸�
   for (const [fromKind, target, label] of expectedLabels) {
     const view = getNoticeView(frameChange(fromKind, target), 0);
     assert.deepEqual(view.actions, [
-      { id: "keep-frame", label: "그대로 두기", isPrimary: false },
-      { id: "change-frame", label, isPrimary: true },
+      { id: "change-frame", label, isPrimary: false, isDanger: true },
+      { id: "keep-frame", label: "그대로 두기", isPrimary: true },
     ]);
     assert.equal(view.closeActionId, "keep-frame");
   }
 });
 
-test("빈 칸 확인은 칸 수를 제목에 넣고 사진 더 넣기로 닫힌다", () => {
+test("빈 칸 확인은 칸 수를 제목에 넣고 안전한 사진 더 넣기가 주 버튼이며 사진 더 넣기로 닫힌다", () => {
   const view = getNoticeView({ kind: "empty-slots", emptySlotCount: 3 });
 
   assert.equal(view.title, "빈 칸이 3개 있어요");
   assert.deepEqual(view.lines, ["빈 칸은 사진 없이 저장돼요."]);
   assert.deepEqual(view.actions, [
-    { id: "add-photos", label: "사진 더 넣기", isPrimary: false },
-    { id: "save-anyway", label: "빈 칸 그대로 저장하기", isPrimary: true },
+    { id: "save-anyway", label: "빈 칸 그대로 저장하기", isPrimary: false },
+    { id: "add-photos", label: "사진 더 넣기", isPrimary: true },
   ]);
   assert.equal(view.closeActionId, "add-photos");
   assert.equal(view.tone, "warning");
@@ -431,4 +435,23 @@ test("스티커 저장 실패 안내는 닫기 하나와 다시 누르기 줄을
       assert.equal([noticeView.title, ...noticeView.lines].some((text) => text.includes(word)), false, word);
     }
   }
+});
+
+test("일괄 사진 넣기 안내와 비이미지 경고는 평이한 한국어로 보인다", () => {
+  assert.deepEqual(getInlineStatusView({ kind: "batch-upload-info", filledCount: 3 }), {
+    tone: "info",
+    lines: ["빈 칸 3개에 사진을 먼저 넣었어요."],
+  });
+  assert.deepEqual(getInlineStatusView({ kind: "batch-upload-info", filledCount: 4, skippedCount: 2 }), {
+    tone: "info",
+    lines: ["빈 칸 4개에 사진을 먼저 넣었어요.", "사진이 아닌 파일 2개는 건너뛰었어요."],
+  });
+  assert.deepEqual(getInlineStatusView({ kind: "batch-upload-partial-invalid", filledCount: 2, skippedCount: 1 }), {
+    tone: "warning",
+    lines: ["사진 2장을 넣었어요. 사진이 아닌 파일 1개는 건너뛰었어요."],
+  });
+  assert.deepEqual(getInlineStatusView({ kind: "batch-upload-invalid" }), {
+    tone: "warning",
+    lines: ["JPG나 PNG 사진을 골라 주세요."],
+  });
 });

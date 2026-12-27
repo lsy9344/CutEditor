@@ -267,15 +267,18 @@ export const getTutorialCardTooltipRect = ({
 // 말풍선 자리(1.6 권장 3). 'above'는 대상 위(휴대폰 세로), 'left'는 대상 왼쪽(낮은 가로의 오른쪽 세로 툴바, 편집 카드),
 // 'right'는 레일 오른쪽(데스크톱), 'center'는 꼬리 없이 화면 가운데(rect 없음). arrowOffset은 'above'에서 가로 px,
 // 'left'·'right'는 세로 px, 'center'는 0입니다.
-export const getTutorialTooltipLayout = ({ placement, rect, tooltipHeight, viewport }: {
+export const getTutorialTooltipLayout = ({ placement, rect, tooltipHeight, viewport, topReserve = TUTORIAL_TOOLTIP_MARGIN }: {
   placement: TutorialPlacement;
   rect: TutorialRect | null;
   tooltipHeight: number;
   viewport: { width: number; height: number };
+  topReserve?: number;
 }): TutorialTooltipLayout => {
+  const lowestTop = getLowestTooltipTop(tooltipHeight, viewport.height);
+  const minTop = Math.min(Math.max(TUTORIAL_TOOLTIP_MARGIN, topReserve), Math.max(TUTORIAL_TOOLTIP_MARGIN, lowestTop));
   if (placement === "center" || rect === null) {
     return {
-      top: Math.max(TUTORIAL_TOOLTIP_MARGIN, (viewport.height - tooltipHeight) / 2),
+      top: Math.max(minTop, (viewport.height - tooltipHeight) / 2),
       left: Math.max(TUTORIAL_TOOLTIP_MARGIN, (viewport.width - TUTORIAL_TOOLTIP_WIDTH) / 2),
       arrowOffset: 0,
     };
@@ -289,7 +292,7 @@ export const getTutorialTooltipLayout = ({ placement, rect, tooltipHeight, viewp
     return { top, left, arrowOffset };
   }
   const centeredTop = rect.top + rect.height / 2 - tooltipHeight / 2;
-  const top = Math.max(TUTORIAL_TOOLTIP_MARGIN, Math.min(centeredTop, getLowestTooltipTop(tooltipHeight, viewport.height)));
+  const top = Math.max(minTop, Math.min(centeredTop, lowestTop));
   const buttonCenterY = rect.top + rect.height / 2;
   const arrowOffset = Math.max(ARROW_CLAMP, Math.min(buttonCenterY - top, tooltipHeight - ARROW_CLAMP));
   const maxRightLeft = Math.max(TUTORIAL_TOOLTIP_MARGIN, viewport.width - TUTORIAL_TOOLTIP_WIDTH - TUTORIAL_TOOLTIP_MARGIN);

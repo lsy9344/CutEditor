@@ -21,13 +21,18 @@ import type { TutorialPlacement, TutorialScreen, TutorialStep, TutorialTooltipLa
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
-// 말풍선 상자 모양. 그림 없는 높이를 재는 숨은 사본도 같은 모양이어야 높이가 맞습니다.
+const TOOLTIP_SURFACE_BORDER = 0;
+const TOOLTIP_SURFACE_PADDING = TUTORIAL_TOOLTIP_PADDING + (TUTORIAL_TOOLTIP_BORDER - TOOLTIP_SURFACE_BORDER);
+
+// 말풍선 상자 모양. 내용 폭은 224 - 0×2 - 19×2 = 186px로 시연 그림 폭과 정확히 일치합니다.
+// 경계선과 큰 그림자를 겹치지 않고 단일 플로팅 그림자로 띄웁니다.
 const TOOLTIP_BOX_STYLE: React.CSSProperties = {
   width: `${TUTORIAL_TOOLTIP_WIDTH}px`,
-  background: 'var(--linear-neutral-600)',
-  border: `${TUTORIAL_TOOLTIP_BORDER}px solid #000`,
-  boxShadow: '4px 4px 0px 0px #000',
-  padding: `${TUTORIAL_TOOLTIP_PADDING}px`,
+  background: 'var(--atelier-surface)',
+  border: 'none',
+  borderRadius: '14px',
+  boxShadow: '0 10px 24px rgba(34, 29, 25, 0.16), 0 1px 3px rgba(34, 29, 25, 0.08)',
+  padding: `${TOOLTIP_SURFACE_PADDING}px`,
   fontFamily: 'var(--linear-font-family)',
 };
 
@@ -76,17 +81,18 @@ type Props = {
   targetRefs: React.RefObject<HTMLElement | null>[][];
   onNext: () => void;
   onSkip: () => void;
+  onStepSelect?: (nextStep: number) => void;
   screen: TutorialScreen;
   steps: TutorialStep[];
 };
 
 type PlacedLayout = TutorialTooltipLayout & { placement: TutorialPlacement };
 
-export const TutorialOverlay: React.FC<Props> = ({ step, targetRefs, onNext, onSkip, screen, steps }) => {
+export const TutorialOverlay: React.FC<Props> = ({ step, targetRefs, onNext, onSkip, onStepSelect, screen, steps }) => {
   const [layout, setLayout] = useState<PlacedLayout>({ top: TUTORIAL_TOOLTIP_MARGIN, left: TUTORIAL_TOOLTIP_MARGIN, arrowOffset: 80, placement: 'center' });
   const tooltipRef = useRef<HTMLDivElement>(null);
   // 화살표는 테두리 안쪽(padding box)에서부터 놓이므로 바깥 모서리 기준 arrowOffset에서 테두리 폭을 뺍니다.
-  const arrowPosition = layout.arrowOffset - TUTORIAL_TOOLTIP_BORDER;
+  const arrowPosition = layout.arrowOffset - TOOLTIP_SURFACE_BORDER;
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(readPrefersReducedMotion);
   const [viewport, setViewport] = useState(() => (typeof window === 'undefined'
     ? { width: 0, height: 0 }
@@ -167,15 +173,17 @@ export const TutorialOverlay: React.FC<Props> = ({ step, targetRefs, onNext, onS
       return;
     }
     if (event.key !== 'Tab') return;
-    const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not([disabled])'));
+    const focusables = Array.from(
+      event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), select:not([disabled])'),
+    );
     const focusMove = getWrappedFocusIndex({
-      focusableCount: buttons.length,
-      activeIndex: buttons.findIndex((button) => button === document.activeElement),
+      focusableCount: focusables.length,
+      activeIndex: focusables.findIndex((element) => element === document.activeElement),
       isShiftKey: event.shiftKey,
     });
     if (focusMove.kind === 'native') return;
     event.preventDefault();
-    if (focusMove.kind === 'move') buttons[focusMove.index].focus();
+    if (focusMove.kind === 'move') focusables[focusMove.index].focus();
   };
 
   // 그리기 전에 재서 그림을 넣을지 정하고 자리를 잡습니다(그림이 생겼다 사라지며 깜박이지 않게).
@@ -229,27 +237,61 @@ export const TutorialOverlay: React.FC<Props> = ({ step, targetRefs, onNext, onS
           cardRect: cardElement ? cardElement.getBoundingClientRect() : null,
         })
         : getUnionRect(targetElements);
+    const topbarRect = screen === 'desktop' ? document.querySelector<HTMLElement>('.atelier-topbar')?.getBoundingClientRect() : null;
+    const homeHeadRect = screen === 'desktop' && placement === 'right'
+      ? document.querySelector<HTMLElement>('.atelier-home-card--featured .atelier-home-card__head')?.getBoundingClientRect()
+      : null;
+    let topReserve = topbarRect ? Math.max(76, Math.ceil(topbarRect.bottom + 14)) : TUTORIAL_TOOLTIP_MARGIN;
+    // 데스크톱 홈 첫 단계(프레임+달력 묶음 강조)에서 말풍선이 '4컷 세로 1' 제목을 덮지 않도록
+    // 화살표가 강조 영역 안에 머무는 범위에서 제목 아래로 내려 배치합니다.
+    if (homeHeadRect && rect && !isTutorialCardTarget(target)) {
+      const belowHomeHeadTop = Math.ceil(homeHeadRect.bottom + 12);
+      const targetBottom = rect.top + rect.height;
+      if (belowHomeHeadTop > topReserve && belowHomeHeadTop + 20 <= targetBottom - 8) {
+        topReserve = belowHomeHeadTop;
+      }
+    }
     setLayout({
       ...getTutorialTooltipLayout({
         placement,
         rect: rect && { top: rect.top, left: rect.left, width: rect.width, height: rect.height },
         tooltipHeight,
         viewport: { width: viewport.width || window.innerWidth, height: viewportHeight },
+        topReserve,
       }),
       placement,
     });
   }, [step, currentStep.target, steps, targetRefs, screen, viewport.width, viewportHeight, isDemoImageShown, demoStepIndexCount]);
 
   // 단계 표시·제목·설명. 숨은 사본은 같은 글로 높이만 재므로 제목 id를 두지 않습니다.
-  const renderStepText = (stepIndex: number, titleId?: string) => (
+  const showStepJump = steps.length > 3 && Boolean(onStepSelect);
+  const renderStepText = (stepIndex: number, titleId?: string, isMeasureCopy = false) => (
     <>
-      <div style={{ fontSize: '14px', fontWeight: 800, color: 'var(--linear-secondary-400)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>
-        {stepIndex + 1} / {steps.length}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '6px' }}>
+        <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--atelier-bronze-text)', letterSpacing: '0.02em', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
+          {stepIndex + 1} / {steps.length}
+        </div>
+        {showStepJump && (
+          <select
+            className="linear-select atelier-tutorial-jump"
+            aria-label="사용법 단계 바로가기"
+            value={stepIndex}
+            disabled={isMeasureCopy}
+            tabIndex={isMeasureCopy ? -1 : undefined}
+            onChange={isMeasureCopy ? undefined : (event) => onStepSelect?.(Number(event.target.value))}
+          >
+            {steps.map((tutorialStep, index) => (
+              <option key={tutorialStep.target} value={index}>
+                {tutorialStep.title}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
-      <div id={titleId} style={{ fontSize: '15px', fontWeight: 800, color: '#000', lineHeight: 1.3, marginBottom: '8px' }}>
+      <div id={titleId} style={{ fontSize: '15px', fontWeight: 700, color: 'var(--atelier-ink)', lineHeight: 1.35, marginBottom: '6px', letterSpacing: '-0.015em' }}>
         {steps[stepIndex].title}
       </div>
-      <p style={{ fontSize: '14px', color: '#333', lineHeight: 1.6, marginBottom: '14px', whiteSpace: 'pre-line' }}>
+      <p style={{ fontSize: '13.5px', color: 'var(--atelier-muted)', lineHeight: 1.55, marginBottom: '14px', whiteSpace: 'pre-line' }}>
         {steps[stepIndex].description}
       </p>
     </>
@@ -287,7 +329,7 @@ export const TutorialOverlay: React.FC<Props> = ({ step, targetRefs, onNext, onS
         style={{
           position: 'fixed',
           inset: 0,
-          background: 'rgba(0,0,0,0.45)',
+          background: 'rgba(34, 29, 25, 0.36)',
           zIndex: 998,
           cursor: 'default',
         }}
@@ -310,75 +352,33 @@ export const TutorialOverlay: React.FC<Props> = ({ step, targetRefs, onNext, onS
         }}
       >
         {/* 화살표 — 레일 오른쪽: 왼쪽, 대상 위: 아래쪽, 대상 왼쪽: 오른쪽, 가운데: 없음 */}
-        {layout.placement === 'center' ? null : layout.placement === 'above' ? (
-          <>
-            <div style={{
+        {layout.placement === 'center' ? null : (
+          <div
+            aria-hidden="true"
+            style={{
               position: 'absolute',
-              bottom: '-11px',
-              left: `${arrowPosition}px`,
-              transform: 'translateX(-50%)',
-              width: 0, height: 0,
-              borderLeft: '10px solid transparent',
-              borderRight: '10px solid transparent',
-              borderTop: '10px solid #000',
-            }} />
-            <div style={{
-              position: 'absolute',
-              bottom: '-7px',
-              left: `${arrowPosition}px`,
-              transform: 'translateX(-50%)',
-              width: 0, height: 0,
-              borderLeft: '8px solid transparent',
-              borderRight: '8px solid transparent',
-              borderTop: '8px solid #fff',
-            }} />
-          </>
-        ) : layout.placement === 'right' ? (
-          <>
-            <div style={{
-              position: 'absolute',
-              left: '-11px',
-              top: `${arrowPosition}px`,
-              transform: 'translateY(-50%)',
-              width: 0, height: 0,
-              borderTop: '10px solid transparent',
-              borderBottom: '10px solid transparent',
-              borderRight: '10px solid #000',
-            }} />
-            <div style={{
-              position: 'absolute',
-              left: '-7px',
-              top: `${arrowPosition}px`,
-              transform: 'translateY(-50%)',
-              width: 0, height: 0,
-              borderTop: '8px solid transparent',
-              borderBottom: '8px solid transparent',
-              borderRight: '8px solid #fff',
-            }} />
-          </>
-        ) : (
-          <>
-            <div style={{
-              position: 'absolute',
-              right: '-11px',
-              top: `${arrowPosition}px`,
-              transform: 'translateY(-50%)',
-              width: 0, height: 0,
-              borderTop: '10px solid transparent',
-              borderBottom: '10px solid transparent',
-              borderLeft: '10px solid #000',
-            }} />
-            <div style={{
-              position: 'absolute',
-              right: '-7px',
-              top: `${arrowPosition}px`,
-              transform: 'translateY(-50%)',
-              width: 0, height: 0,
-              borderTop: '8px solid transparent',
-              borderBottom: '8px solid transparent',
-              borderLeft: '8px solid #fff',
-            }} />
-          </>
+              width: '10px',
+              height: '10px',
+              background: 'var(--atelier-surface)',
+              ...(layout.placement === 'above'
+                ? {
+                    bottom: '-5px',
+                    left: `${arrowPosition}px`,
+                    transform: 'translateX(-50%) rotate(45deg)',
+                  }
+                : layout.placement === 'right'
+                  ? {
+                      left: '-5px',
+                      top: `${arrowPosition}px`,
+                      transform: 'translateY(-50%) rotate(45deg)',
+                    }
+                  : {
+                      right: '-5px',
+                      top: `${arrowPosition}px`,
+                      transform: 'translateY(-50%) rotate(45deg)',
+                    }),
+            }}
+          />
         )}
 
         {renderStepText(step, 'tutorial-title')}
@@ -390,7 +390,7 @@ export const TutorialOverlay: React.FC<Props> = ({ step, targetRefs, onNext, onS
             width={demoImage.width}
             height={demoImage.height}
             alt=""
-            style={{ display: 'block', width: `${demoImage.width}px`, height: `${demoImage.height}px`, marginBottom: `${TUTORIAL_DEMO_IMAGE_GAP}px` }}
+            style={{ display: 'block', width: `${demoImage.width}px`, height: `${demoImage.height}px`, marginBottom: `${TUTORIAL_DEMO_IMAGE_GAP}px`, borderRadius: '8px', border: '1px solid var(--atelier-line)' }}
           />
         )}
 
@@ -405,7 +405,7 @@ export const TutorialOverlay: React.FC<Props> = ({ step, targetRefs, onNext, onS
           aria-hidden="true"
           style={{ ...TOOLTIP_BOX_STYLE, position: 'fixed', left: 0, top: 0, visibility: 'hidden', pointerEvents: 'none' }}
         >
-          {renderStepText(demoStepIndex)}
+          {renderStepText(demoStepIndex, undefined, true)}
           {renderButtons(demoStepIndex, true)}
         </div>
       ))}
