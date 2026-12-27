@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getWrappedFocusIndex } from '../state/modalFocus';
 import {
   getTutorialCardScrollDelta,
+  getTutorialCardTooltipRect,
   getTutorialDemoImage,
   getTutorialPlacement,
   getTutorialTooltipLayout,
@@ -218,10 +219,15 @@ export const TutorialOverlay: React.FC<Props> = ({ step, targetRefs, onNext, onS
     stepRef.current = step;
     setIsPlacementChanged(placementRef.current !== placement);
     placementRef.current = placement;
+    const cardElement = isTutorialCardTarget(target) ? targetElements[targetElements.length - 1] ?? null : null;
     const rect = placement === 'center'
       ? null
       : isTutorialCardTarget(target)
-        ? element?.getBoundingClientRect() ?? null
+        ? getTutorialCardTooltipRect({
+          placement,
+          sectionRect: element ? element.getBoundingClientRect() : null,
+          cardRect: cardElement ? cardElement.getBoundingClientRect() : null,
+        })
         : getUnionRect(targetElements);
     setLayout({
       ...getTutorialTooltipLayout({

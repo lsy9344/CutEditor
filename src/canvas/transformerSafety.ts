@@ -4,7 +4,7 @@ import { KONVA_MOUSE_POINTER_ID } from "./pointerCapture.ts";
 // Konva 9.3.22의 Transformer 앵커는 mouseenter·mouseout에서 `anchor.getStage().content`를
 // null 확인 없이 읽습니다(운영 오류 TypeError: Cannot read properties of null).
 // 앵커가 Stage에서 떨어진 뒤에도 이벤트가 도착할 수 있어, Stage가 없을 때는 조용히 빠져나오게 감싸고
-// Transformer가 내려갈 때 포인터 묶임·호버 대상·리스너를 함께 정리합니다.
+// Transformer가 내려갈 때 포인터 묶임·호버 대상·연결 노드를 정리하고 앵커 Stage null 가드를 보장합니다.
 
 type EventListenerEntry = { name: string; handler: (evt: unknown) => void };
 type ListenerMap = Record<string, EventListenerEntry[] | undefined>;

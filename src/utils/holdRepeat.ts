@@ -13,6 +13,7 @@ export type HoldRepeatScheduler = {
   delayMs?: number;
   intervalMs?: number;
   clickSuppressMs?: number;
+  nowFn?: () => number;
   setTimeoutFn?: (callback: () => void, ms: number) => TimerId;
   clearTimeoutFn?: (id: TimerId) => void;
   setIntervalFn?: (callback: () => void, ms: number) => IntervalId;
@@ -23,13 +24,17 @@ export type HoldRepeatStopOptions = {
   suppressNextClick?: boolean;
 };
 
+export type HoldRepeatConsumeClickOptions = {
+  preserveActiveHold?: boolean;
+};
+
 export type HoldRepeatController = {
   start: (action: () => void, key?: string) => void;
   updateAction: (action: () => void) => void;
   pause: () => void;
   stop: (options?: HoldRepeatStopOptions) => void;
   clearSuppression: (key?: string) => void;
-  consumeClick: (action: () => void, key?: string) => void;
+  consumeClick: (action: () => void, key?: string, options?: HoldRepeatConsumeClickOptions) => void;
   isHolding: () => boolean;
 };
 
@@ -37,6 +42,7 @@ export const createHoldRepeatController = ({
   delayMs = HOLD_REPEAT_DELAY_MS,
   intervalMs = HOLD_REPEAT_INTERVAL_MS,
   clickSuppressMs = HOLD_REPEAT_CLICK_SUPPRESS_MS,
+  nowFn = () => (typeof performance !== "undefined" ? performance.now() : Date.now()),
   setTimeoutFn = (callback, ms) => setTimeout(callback, ms),
   clearTimeoutFn = (id) => clearTimeout(id),
   setIntervalFn = (callback, ms) => setInterval(callback, ms),
@@ -48,6 +54,7 @@ export const createHoldRepeatController = ({
   let currentAction: (() => void) | null = null;
   let activeKey: string | null = null;
   let suppressedKey: string | null = null;
+  let suppressedExpiresAt: number | null = null;
   let didRepeat = false;
   let holding = false;
 
@@ -57,6 +64,19 @@ export const createHoldRepeatController = ({
       suppressClearTimer = null;
     }
     suppressedKey = null;
+    suppressedExpiresAt = null;
+  };
+
+  const scheduleSuppressState = (key: string, durationMs: number) => {
+    clearSuppressState();
+    suppressedKey = key;
+    suppressedExpiresAt = nowFn() + durationMs;
+    // pointerup 직후 합성 click이 오지 않으면(버튼 비활성화·포인터 이탈 등) 다음 클릭/키보드 입력을 먹지 않게 해제합니다.
+    suppressClearTimer = setTimeoutFn(() => {
+      suppressClearTimer = null;
+      suppressedKey = null;
+      suppressedExpiresAt = null;
+    }, durationMs);
   };
 
   const clearTimers = () => {
@@ -74,7 +94,16 @@ export const createHoldRepeatController = ({
   return {
     start(action: () => void, key = "") {
       clearTimers();
-      if (suppressedKey === key) {
+      // 직전 hold의 지연 합성 click 억제 타이머는 새 포인터가 눌려 있는 동안 남은 시간만큼 유지합니다.
+      // 억제 창을 연장하지 않으면서 delayTimer 뒤에 다시 등록해 새 hold 타이머가 정상 순서대로 동작하게 합니다.
+      let pendingSuppression: { key: string; remainingMs: number } | null = null;
+      if (suppressedKey !== null && suppressClearTimer !== null) {
+        const remainingMs = suppressedExpiresAt === null
+          ? clickSuppressMs
+          : Math.max(0, suppressedExpiresAt - nowFn());
+        if (remainingMs > 0) {
+          pendingSuppression = { key: suppressedKey, remainingMs };
+        }
         clearSuppressState();
       }
       currentAction = action;
@@ -91,6 +120,9 @@ export const createHoldRepeatController = ({
           currentAction?.();
         }, intervalMs);
       }, delayMs);
+      if (pendingSuppression !== null) {
+        scheduleSuppressState(pendingSuppression.key, pendingSuppression.remainingMs);
+      }
     },
     updateAction(action: () => void) {
       currentAction = action;
@@ -102,13 +134,7 @@ export const createHoldRepeatController = ({
     stop({ suppressNextClick = false }: HoldRepeatStopOptions = {}) {
       clearTimers();
       if (suppressNextClick && didRepeat && activeKey !== null) {
-        clearSuppressState();
-        suppressedKey = activeKey;
-        // pointerup 직후 합성 click이 오지 않으면(버튼 비활성화·포인터 이탈 등) 다음 클릭/키보드 입력을 먹지 않게 해제합니다.
-        suppressClearTimer = setTimeoutFn(() => {
-          suppressClearTimer = null;
-          suppressedKey = null;
-        }, clickSuppressMs);
+        scheduleSuppressState(activeKey, clickSuppressMs);
       } else if (activeKey !== null && suppressedKey === activeKey) {
         clearSuppressState();
       }
@@ -119,19 +145,17 @@ export const createHoldRepeatController = ({
       if (key !== undefined && suppressedKey !== key) return;
       clearSuppressState();
     },
-    consumeClick(action: () => void, key = "") {
+    consumeClick(action: () => void, key = "", { preserveActiveHold = false }: HoldRepeatConsumeClickOptions = {}) {
       const shouldSkip = suppressedKey !== null && suppressedKey === key;
       if (shouldSkip) {
         clearSuppressState();
-        if (activeKey === null || activeKey === key) {
-          clearTimers();
-          didRepeat = false;
-          activeKey = null;
-        }
+        // suppressedKey는 이미 종료된 직전 hold의 지연 합성 click용이므로,
+        // 억제 소비 시 다른 버튼 또는 동일 버튼 빠른 재터치로 이미 시작된 새 활성 hold 타이머는 끊지 않습니다.
         return;
       }
-      // 다른 버튼이 꾹 누르기 중일 때 도착한 click은 현재 활성 hold 타이머와 억제 상태를 깨뜨리지 않고 독립 실행합니다.
-      if (activeKey !== null && activeKey !== key) {
+      // 다른 버튼이 꾹 누르기 중이거나, 같은 버튼의 활성 hold를 유지하도록 지정된 독립 click(다른 포인터·키보드 등)은
+      // 현재 활성 hold 타이머와 억제 상태를 깨뜨리지 않고 실행합니다.
+      if (preserveActiveHold || (activeKey !== null && activeKey !== key)) {
         action();
         return;
       }

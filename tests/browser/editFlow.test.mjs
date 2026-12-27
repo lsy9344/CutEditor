@@ -1849,3 +1849,275 @@ for (const viewport of [
     }
   });
 }
+
+test("스티커 비동기 교체 중 확인창(empty-slots)·튜토리얼·사진 업로드·저장 진행(showSaveFilePicker)·데스크톱→모바일 전환 시 지연 교체가 스티커를 덮어쓰지 않는다", { skip }, async () => {
+  const page = await openEditor(SCREENS[0], "1컷 프레임");
+  await pressButton(page, "스티커");
+
+  const [firstSrc, secondSrc] = await page.waitFor("1컷 스티커 2종 준비", () => {
+    const buttons = [...document.querySelectorAll('img[alt^="기본 스티커 스티커"]')]
+      .map((img) => ({ img, button: img.closest("button") }))
+      .filter(({ button }) => button && !button.disabled);
+    if (buttons.length < 2) return null;
+    buttons[0].button.click();
+    return [buttons[0].img.getAttribute("src"), buttons[1].img.getAttribute("src")];
+  });
+  await page.waitFor("첫 스티커 반영", (expectedSrc) => (
+    (window.Konva.stages.at(-1)?.find("Image").filter((node) => node.image()?.src?.includes(expectedSrc)) ?? []).length === 1
+  ), firstSrc);
+
+  await page.evaluate((blockedSrc) => {
+    const NativeImage = window.Image;
+    const blockedBase = blockedSrc.replace(/\.[a-z]+$/i, "");
+    window.__low1Deferred = [];
+    window.Image = function Low1DeferredImage(...args) {
+      const img = new NativeImage(...args);
+      const srcDesc = Object.getOwnPropertyDescriptor(window.HTMLImageElement.prototype, "src");
+      Object.defineProperty(img, "src", {
+        configurable: true,
+        get() { return srcDesc.get.call(this); },
+        set(value) {
+          if (String(value).includes(blockedBase) && window.__low1Deferred) {
+            window.__low1Deferred.push(() => srcDesc.set.call(img, value));
+            return;
+          }
+          srcDesc.set.call(this, value);
+        },
+      });
+      return img;
+    };
+  }, secondSrc);
+
+  const ensureReplaceModeAndTrigger = async () => {
+    const isPressed = await page.evaluate(() => (
+      [...document.querySelectorAll("button")].some((b) => b.textContent.trim().includes("고른 스티커 바꾸기") && b.getAttribute("aria-pressed") === "true")
+    ));
+    if (!isPressed) {
+      await pressButton(page, "고른 스티커 바꾸기");
+      await page.waitFor("교체 모드 활성화", () => (
+        [...document.querySelectorAll("button")].some((b) => b.textContent.trim().includes("고른 스티커 바꾸기") && b.getAttribute("aria-pressed") === "true")
+      ));
+    }
+    await page.evaluate((targetSrc) => {
+      const target = [...document.querySelectorAll('img[alt^="기본 스티커 스티커"]')]
+        .map((img) => ({ img, button: img.closest("button") }))
+        .find(({ img, button }) => button && !button.disabled && img.getAttribute("src") === targetSrc);
+      target?.button.click();
+    }, secondSrc);
+    await page.waitFor("지연 교체 요청 대기", () => window.__low1Deferred.length > 0);
+  };
+
+  const flushAndAssertFirstOnly = async (reason) => {
+    await page.evaluate(() => { window.__low1Deferred.splice(0).forEach((fn) => fn()); });
+    await new Promise((resolve) => { setTimeout(resolve, 150); });
+    const state = await page.evaluate((expectedFirst, unexpectedSecond) => {
+      const srcs = window.Konva.stages.at(-1)?.find("Image").map((n) => n.image()?.src ?? "") ?? [];
+      return {
+        hasFirst: srcs.some((s) => s.includes(expectedFirst)),
+        hasSecond: srcs.some((s) => s.includes(unexpectedSecond)),
+      };
+    }, firstSrc, secondSrc);
+    assert.deepEqual(state, { hasFirst: true, hasSecond: false }, reason);
+  };
+
+  // 1) 빈 칸 확인창(empty-slots) 열림 중 지연 교체 무효화
+  await ensureReplaceModeAndTrigger();
+  await pressButton(page, "저장");
+  await page.waitFor("빈 칸 확인창 열림", () => document.body.textContent.includes("빈 칸 그대로 저장하기"));
+  await flushAndAssertFirstOnly("empty-slots 확인창이 열렸을 때 지연 교체가 스티커를 덮어쓰면 안 됩니다");
+  await pressButton(page, "사진 더 넣기");
+  await page.waitFor("확인창 닫힘", () => !document.body.textContent.includes("빈 칸 그대로 저장하기"));
+
+  // 2) 튜토리얼 열림 중 지연 교체 무효화
+  await ensureReplaceModeAndTrigger();
+  await page.waitFor("[사용법] 열기", clickButton, "사용법");
+  await page.waitFor("튜토리얼 열림", () => document.body.textContent.includes("1 / 9"));
+  await flushAndAssertFirstOnly("튜토리얼이 열렸을 때 지연 교체가 스티커를 덮어쓰면 안 됩니다");
+  await pressButton(page, "건너뛰기");
+  await page.waitFor("튜토리얼 닫힘", () => !document.querySelector('[role="dialog"]'));
+
+  // 3) 사진 업로드(handleImageUpload, !keepsSelection) 중 지연 교체 무효화 및 선택 ref 동기 해제
+  await ensureReplaceModeAndTrigger();
+  await addPhoto(page, 1);
+  await flushAndAssertFirstOnly("사진 업로드로 스티커 선택이 풀린 뒤 지연 교체가 덮어쓰면 안 됩니다");
+
+  // 4) 저장 진행 중(exportInFlightRef / showSaveFilePicker 대기 중) 지연 교체 무효화
+  await page.waitFor("첫 스티커 재선택", () => {
+    const imgNode = window.Konva.stages.at(-1)?.find("Image").find((node) => node.image()?.src?.includes("/stickers/"));
+    if (!imgNode) return false;
+    imgNode.fire("click");
+    return true;
+  });
+  await page.waitFor("[스티커] 패널 확인", () => [...document.querySelectorAll("button")].some((b) => b.textContent.trim().includes("고른 스티커 바꾸기")));
+  await page.evaluate(() => {
+    window.__savePickerOpened = false;
+    window.__finishSavePicker = null;
+    window.showSaveFilePicker = () => new Promise((_, reject) => {
+      window.__savePickerOpened = true;
+      window.__finishSavePicker = () => reject(new DOMException("취소", "AbortError"));
+    });
+  });
+  await ensureReplaceModeAndTrigger();
+  await pressButton(page, "저장");
+  await page.waitFor("showSaveFilePicker 진입 대기", () => window.__savePickerOpened === true);
+  await flushAndAssertFirstOnly("저장 진행 중(showSaveFilePicker) 지연 교체가 스티커를 덮어쓰면 안 됩니다");
+  await page.evaluate(() => { window.__finishSavePicker?.(); });
+  await page.waitFor("저장 취소 반영", () => document.body.textContent.includes("저장을 취소했어요"));
+
+  // 5) 데스크톱 → 모바일 축소 전환(isMobileEditor 전환) 중 지연 교체 무효화
+  await ensureReplaceModeAndTrigger();
+  await page.resize(390, 844);
+  await page.waitFor("모바일 배치 전환", () => Boolean(document.querySelector(".app-mobile-toolbar")));
+  await page.evaluate(() => {
+    const pending = window.__low1Deferred.splice(0);
+    window.__low1Deferred = null;
+    pending.forEach((fn) => fn());
+  });
+  await new Promise((resolve) => { setTimeout(resolve, 180); });
+  const afterMobileShrink = await page.evaluate((expectedFirst, unexpectedSecond) => {
+    const srcs = window.Konva.stages.at(-1)?.find("Image").map((n) => n.image()?.src ?? "") ?? [];
+    return {
+      hasFirst: srcs.some((s) => s.includes(expectedFirst)),
+      hasSecond: srcs.some((s) => s.includes(unexpectedSecond)),
+    };
+  }, firstSrc, secondSrc);
+  assert.deepEqual(afterMobileShrink, { hasFirst: true, hasSecond: false }, "데스크톱→모바일 축소 전환 중 지연 교체가 스티커를 덮어쓰면 안 됩니다");
+});
+
+test("useHoldRepeat: 동일 버튼 빠른 재터치 중 직전 hold의 Safari MouseEvent·이전 pointerId 지연 click을 억제하고, 지연 click 없는 50ms 뒤 정상 빠른 단일 탭은 실행한다", { skip }, async () => {
+  const page = await openEditor(SCREENS[0]);
+  await pressButton(page, "글씨");
+  const result = await page.evaluate(async () => {
+    const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+    const plusBtn = document.querySelector('button[aria-label="글씨 크기 늘리기"]');
+    const sizeInput = document.querySelector('input[aria-label="글씨 크기"]');
+    const readSize = () => Number(sizeInput.value);
+
+    // 1-a) 340ms hold → 15ms 빠른 재터치 중 직전 hold의 Safari MouseEvent(pointerId 없음) 지연 click 억제 + 새 hold 유지
+    plusBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 30, pointerType: "touch", button: 0, buttons: 1 }));
+    await wait(340);
+    plusBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 30, pointerType: "touch", button: 0, buttons: 0 }));
+    const afterHold1 = readSize();
+
+    await wait(15);
+    plusBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 31, pointerType: "touch", button: 0, buttons: 1 }));
+    await wait(10);
+    plusBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    await wait(30);
+    const afterDelayedSafariClick = readSize();
+
+    await wait(320);
+    const afterRetouchHoldTick = readSize();
+    plusBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 31, pointerType: "touch", button: 0, buttons: 0 }));
+    const atHold2Release = readSize();
+    plusBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    await wait(30);
+    const afterHold2TrailingClick = readSize();
+
+    // 1-b) 340ms hold → 15ms 빠른 재터치 중 이전 pointerId(40) 지연 PointerEvent click 억제 + 새 포인터(41) 짧은 탭은 실행
+    plusBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 40, pointerType: "touch", button: 0, buttons: 1 }));
+    await wait(340);
+    plusBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 40, pointerType: "touch", button: 0, buttons: 0 }));
+    const afterHold3 = readSize();
+
+    await wait(15);
+    plusBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 41, pointerType: "touch", button: 0, buttons: 1 }));
+    await wait(10);
+    plusBtn.dispatchEvent(new PointerEvent("click", { bubbles: true, cancelable: true, pointerId: 40, pointerType: "touch" }));
+    await wait(30);
+    const afterDelayedPrevPointerClick = readSize();
+
+    plusBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 41, pointerType: "touch", button: 0, buttons: 0 }));
+    plusBtn.dispatchEvent(new PointerEvent("click", { bubbles: true, cancelable: true, pointerId: 41, pointerType: "touch" }));
+    await wait(30);
+    const afterShortRetouchTap = readSize();
+
+    // 2) 340ms hold 해제 후 지연 click 없이 50ms 뒤 정상 빠른 단일 탭 실행(먹히지 않음)
+    plusBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 50, pointerType: "touch", button: 0, buttons: 1 }));
+    await wait(340);
+    plusBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 50, pointerType: "touch", button: 0, buttons: 0 }));
+    const afterHold4 = readSize();
+
+    await wait(50);
+    plusBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 51, pointerType: "touch", button: 0, buttons: 1 }));
+    await wait(20);
+    plusBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 51, pointerType: "touch", button: 0, buttons: 0 }));
+    plusBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    await wait(30);
+    const afterNormalQuickTap = readSize();
+
+    return {
+      afterHold1,
+      afterDelayedSafariClick,
+      afterRetouchHoldTick,
+      atHold2Release,
+      afterHold2TrailingClick,
+      afterHold3,
+      afterDelayedPrevPointerClick,
+      afterShortRetouchTap,
+      afterHold4,
+      afterNormalQuickTap,
+    };
+  });
+
+  assert.equal(result.afterDelayedSafariClick, result.afterHold1, `Safari 지연 MouseEvent click으로 중복 +4가 발생하면 안 됩니다: ${JSON.stringify(result)}`);
+  assert.ok(result.afterRetouchHoldTick > result.afterHold1, `지연 click 억제 뒤 새 hold가 정상 진행되어야 합니다: ${JSON.stringify(result)}`);
+  assert.equal(result.afterHold2TrailingClick, result.atHold2Release, `새 hold 종료 뒤 trailing click은 억제되어야 합니다: ${JSON.stringify(result)}`);
+  assert.equal(result.afterDelayedPrevPointerClick, result.afterHold3, `이전 pointerId 지연 click으로 중복 +4가 발생하면 안 됩니다: ${JSON.stringify(result)}`);
+  assert.equal(result.afterShortRetouchTap, result.afterHold3 + 4, `지연 click 소비 뒤 새 포인터의 정상 짧은 탭은 1회 실행되어야 합니다: ${JSON.stringify(result)}`);
+  assert.equal(result.afterNormalQuickTap, result.afterHold4 + 4, `hold 해제 후 지연 click 없이 50ms 뒤 정상 빠른 단일 탭은 먹히지 않고 실행되어야 합니다: ${JSON.stringify(result)}`);
+});
+
+for (const scenario of [
+  { name: "1920×1080(사이드 패널 닫힘)", width: 1920, height: 1080, openSidePanel: false },
+  { name: "1920×1080(사이드 패널 열림)", width: 1920, height: 1080, openSidePanel: true },
+  { name: "1280×720(사이드 패널 닫힘)", width: 1280, height: 720, openSidePanel: false },
+  { name: "1280×720(사이드 패널 열림)", width: 1280, height: 720, openSidePanel: true },
+  { name: "1025×720(사이드 패널 닫힘)", width: 1025, height: 720, openSidePanel: false },
+  { name: "1025×720(사이드 패널 열림)", width: 1025, height: 720, openSidePanel: true },
+]) {
+  test(`데스크톱 ${scenario.name}: full 튜토리얼 6~8단계(카드 내부 구획) 말풍선이 .canvas-control-panel 외곽과 겹치지 않고 버튼이 화면 안에 있다`, { skip }, async () => {
+    const page = await openEditor({ width: scenario.width, height: scenario.height, isTouch: false });
+    // 사진을 넣어 6단계(erase)·7단계(color)·8단계(frameColor) 내부 구획이 모두 렌더되게 합니다.
+    await addPhoto(page, 1);
+    if (scenario.openSidePanel) {
+      await pressButton(page, "글씨");
+      await page.waitFor("사이드 패널 열림", () => Boolean(document.querySelector("textarea")));
+    }
+
+    await page.waitFor("[사용법] 열기", clickButton, "사용법");
+    await page.waitFor("full 1 / 9", () => document.body.textContent.includes("1 / 9"));
+    for (let stepIndex = 0; stepIndex < 5; stepIndex += 1) {
+      await pressButton(page, "다음 →");
+    }
+    await page.waitFor("full 6 / 9", () => document.body.textContent.includes("6 / 9"));
+
+    for (let stepIndex = 5; stepIndex <= 7; stepIndex += 1) {
+      await new Promise((resolve) => { setTimeout(resolve, 320); });
+      const metrics = await page.evaluate(() => {
+        const dialog = document.querySelector('[role="dialog"]');
+        const panel = document.querySelector(".canvas-control-panel");
+        const dr = dialog.getBoundingClientRect();
+        const pr = panel.getBoundingClientRect();
+        const buttons = [...dialog.querySelectorAll("button")];
+        const btnsInView = buttons.length === 2 && buttons.every((btn) => {
+          const br = btn.getBoundingClientRect();
+          return br.top >= 0 && br.left >= 0 && br.bottom <= window.innerHeight && br.right <= window.innerWidth;
+        });
+        return {
+          title: document.getElementById("tutorial-title")?.textContent ?? "",
+          dRight: Math.round(dr.right),
+          arrowRight: Math.round(dr.right + 8),
+          panelLeft: Math.round(pr.left),
+          oob: dr.top < 0 || dr.left < 0 || dr.bottom > window.innerHeight || dr.right > window.innerWidth,
+          btnsInView,
+        };
+      });
+      assert.ok(metrics.dRight <= metrics.panelLeft, `${scenario.name} ${stepIndex + 1}/9 dRight(${metrics.dRight}) <= panelLeft(${metrics.panelLeft}): ${JSON.stringify(metrics)}`);
+      assert.ok(metrics.arrowRight <= metrics.panelLeft, `${scenario.name} ${stepIndex + 1}/9 화살표 끝(${metrics.arrowRight}) <= panelLeft(${metrics.panelLeft}): ${JSON.stringify(metrics)}`);
+      assert.equal(metrics.oob, false, `${scenario.name} ${stepIndex + 1}/9 화면 이탈: ${JSON.stringify(metrics)}`);
+      assert.equal(metrics.btnsInView, true, `${scenario.name} ${stepIndex + 1}/9 버튼 화면 이탈: ${JSON.stringify(metrics)}`);
+      await pressButton(page, "다음 →");
+    }
+  });
+}
