@@ -253,6 +253,20 @@ test("활성 hold 중에 다른 버튼의 consumeClick이 도착해도 활성 �
   controller.clearSuppression("plus");
   controller.consumeClick(incPlus, "plus");
   assert.equal(plusCount, 5, "같은 버튼 키의 clearSuppression 뒤에는 즉시 실행되어야 합니다");
+
+  // 5) minus 종료 직후(억제 창 안) 다른 버튼(plus)의 start·짧은 stop이 먼저 와도 minus의 지연 click 억제가 유지되어야 함
+  controller.start(incMinus, "minus");
+  fake.fireTimeout();
+  assert.equal(minusCount, 4);
+  controller.stop({ suppressNextClick: true });
+
+  controller.start(incPlus, "plus");
+  controller.consumeClick(incMinus, "minus");
+  assert.equal(minusCount, 4, "다른 버튼이 hold를 시작했더라도 이전 버튼의 지연 합성 click은 억제되어야 합니다");
+  assert.equal(controller.isHolding(), true, "지연 click 억제가 새로 시작한 plus hold를 끊으면 안 됩니다");
+  assert.equal(fake.fireTimeout(), true);
+  assert.equal(plusCount, 6);
+  controller.stop({ suppressNextClick: false });
 });
 
 test("useHoldRepeat는 렌더마다 컨트롤러를 재생성하지 않고 lazy useState로 1회만 생성하며 멀티포인터를 일관되게 격리한다", () => {

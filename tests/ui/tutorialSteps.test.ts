@@ -123,6 +123,15 @@ test("낮은 가로 말풍선은 툴바 버튼 왼쪽, 데스크톱은 레일 �
     viewport: { width: 360, height: 800 },
   });
   assert.equal(clampedRight.left, 360 - 224 - 16);
+
+  // 대상이 화면 왼쪽 바깥이어도 왼쪽 여백(16px) 안쪽으로 유지된다
+  const clampedLeft = getTutorialTooltipLayout({
+    placement: "right",
+    rect: { top: 301, left: -80, width: 40, height: 97 },
+    tooltipHeight: 200,
+    viewport: { width: 1280, height: 800 },
+  });
+  assert.equal(clampedLeft.left, 16);
 });
 
 test("말풍선 꼬리가 없는 가운데 자리는 화면 가운데이고 작은 창에서도 위·왼쪽 16px 여백을 지킨다", () => {

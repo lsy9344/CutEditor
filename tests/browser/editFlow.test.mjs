@@ -1,4 +1,4 @@
-/* global document, window, getComputedStyle, KeyboardEvent, PointerEvent, HTMLAnchorElement, HTMLCanvasElement -- 아래 화면 함수들은 브라우저 안에서 돕니다 */
+/* global document, window, getComputedStyle, KeyboardEvent, MouseEvent, PointerEvent, HTMLAnchorElement, HTMLCanvasElement -- 아래 화면 함수들은 브라우저 안에서 돕니다 */
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -1630,3 +1630,222 @@ test("데스크톱(1920×1080): 글씨 [자세히] 구획 버튼은 기존 32px 
   assert.equal(desktopHeights.collapse, 32);
   assert.equal(desktopHeights.move, 32);
 });
+
+test("useHoldRepeat: pointerId 없는 합성 click(Safari MouseEvent)이 같은 버튼 hold 중에 도착해도 반복·억제가 깨지지 않고, 다른 버튼 시작 뒤에도 직전 버튼 지연 click이 억제된다", { skip }, async () => {
+  const page = await openEditor(SCREENS[0]);
+  await pressButton(page, "글씨");
+  const result = await page.evaluate(async () => {
+    const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+    const plusBtn = document.querySelector('button[aria-label="글씨 크기 늘리기"]');
+    const minusBtn = document.querySelector('button[aria-label="글씨 크기 줄이기"]');
+    const sizeInput = document.querySelector('input[aria-label="글씨 크기"]');
+    const readSize = () => Number(sizeInput.value);
+
+    plusBtn.click();
+    plusBtn.click();
+    plusBtn.click();
+    await wait(50);
+    const startSize = readSize();
+
+    // 1) 포인터 10이 + hold 중 같은 + 버튼에 pointerId 없는 MouseEvent click(Safari·키보드)이 도착해도 hold와 종료 억제가 유지되어야 함
+    plusBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 10, pointerType: "touch", button: 0, buttons: 1 }));
+    await wait(340);
+    const afterFirstTick = readSize();
+
+    plusBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    await wait(30);
+    const rightAfterSameButtonMouseClick = readSize();
+
+    await wait(300);
+    const afterContinuedHold = readSize();
+
+    plusBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 10, pointerType: "touch", button: 0, buttons: 0 }));
+    await wait(30);
+    const atRelease = readSize();
+    plusBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    await wait(30);
+    const afterTrailingClick = readSize();
+
+    // 2) − hold 종료 직후 + hold를 바로 시작해도 −의 지연 합성 click은 여전히 억제되어야 함
+    minusBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 20, pointerType: "touch", button: 0, buttons: 1 }));
+    await wait(340);
+    minusBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 20, pointerType: "touch", button: 0, buttons: 0 }));
+    await wait(30);
+    const afterMinusRelease = readSize();
+
+    plusBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 21, pointerType: "touch", button: 0, buttons: 1 }));
+    await wait(20);
+    minusBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    await wait(30);
+    const afterDelayedMinusClick = readSize();
+    plusBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 21, pointerType: "touch", button: 0, buttons: 0 }));
+
+    return {
+      startSize,
+      afterFirstTick,
+      rightAfterSameButtonMouseClick,
+      afterContinuedHold,
+      atRelease,
+      afterTrailingClick,
+      afterMinusRelease,
+      afterDelayedMinusClick,
+    };
+  });
+
+  assert.ok(result.afterFirstTick > result.startSize, `첫 틱이 동작해야 합니다: ${JSON.stringify(result)}`);
+  assert.ok(
+    result.afterContinuedHold > result.rightAfterSameButtonMouseClick,
+    `pointerId 없는 같은 버튼 click 뒤에도 활성 hold가 끊기지 않고 계속 돌아야 합니다: ${JSON.stringify(result)}`,
+  );
+  assert.equal(
+    result.afterTrailingClick,
+    result.atRelease,
+    `같은 버튼 MouseEvent 뒤 종료 시에도 중복 합성 click이 억제되어야 합니다: ${JSON.stringify(result)}`,
+  );
+  assert.equal(
+    result.afterDelayedMinusClick,
+    result.afterMinusRelease,
+    `다른 버튼(+) hold를 바로 시작해도 직전 버튼(−)의 지연 합성 click이 억제되어야 합니다: ${JSON.stringify(result)}`,
+  );
+});
+
+test("데스크톱 스티커 비동기 교체 중 [고른 스티커 바꾸기] 끄기·갤러리 이동·패널 전환 시 옛 교체가 취소되어 덮어쓰거나 화면을 빼앗지 않는다", { skip }, async () => {
+  const page = await openEditor(SCREENS[0]);
+  await pressButton(page, "스티커");
+  const [firstSrc, secondSrc] = await page.waitFor("스티커 2종 준비", () => {
+    const buttons = [...document.querySelectorAll('img[alt^="기본 스티커 스티커"]')]
+      .map((img) => ({ img, button: img.closest("button") }))
+      .filter(({ button }) => button && !button.disabled);
+    if (buttons.length < 2) return null;
+    buttons[0].button.click();
+    return [buttons[0].img.getAttribute("src"), buttons[1].img.getAttribute("src")];
+  });
+  await page.waitFor("첫 스티커 반영", (expectedSrc) => (
+    (window.Konva.stages.at(-1)?.find("Image").filter((node) => node.image()?.src?.includes(expectedSrc)) ?? []).length === 1
+  ), firstSrc);
+
+  await page.evaluate((blockedSrc) => {
+    const NativeImage = window.Image;
+    const blockedBase = blockedSrc.replace(/\.[a-z]+$/i, "");
+    window.__desktopRaceDeferred = [];
+    window.Image = function DesktopRaceDeferredImage(...args) {
+      const img = new NativeImage(...args);
+      const srcDesc = Object.getOwnPropertyDescriptor(window.HTMLImageElement.prototype, "src");
+      Object.defineProperty(img, "src", {
+        configurable: true,
+        get() { return srcDesc.get.call(this); },
+        set(value) {
+          if (String(value).includes(blockedBase) && window.__desktopRaceDeferred) {
+            window.__desktopRaceDeferred.push(() => srcDesc.set.call(img, value));
+            return;
+          }
+          srcDesc.set.call(this, value);
+        },
+      });
+      return img;
+    };
+  }, secondSrc);
+
+  const triggerSecondSticker = async () => {
+    await page.evaluate((targetSrc) => {
+      const target = [...document.querySelectorAll('img[alt^="기본 스티커 스티커"]')]
+        .map((img) => ({ img, button: img.closest("button") }))
+        .find(({ img, button }) => button && !button.disabled && img.getAttribute("src") === targetSrc);
+      target?.button.click();
+    }, secondSrc);
+    await page.waitFor("지연 교체 요청 대기", () => window.__desktopRaceDeferred.length > 0);
+  };
+
+  // 1) [고른 스티커 바꾸기] 토글 OFF만 눌러도 진행 중이던 교체가 취소되어야 함
+  await pressButton(page, "고른 스티커 바꾸기");
+  await triggerSecondSticker();
+  await pressButton(page, "✓ 고른 스티커 바꾸기");
+  await page.evaluate(() => { window.__desktopRaceDeferred.splice(0).forEach((fn) => fn()); });
+  await new Promise((resolve) => { setTimeout(resolve, 150); });
+  const afterToggleOff = await page.evaluate((expectedFirst, unexpectedSecond) => {
+    const srcs = window.Konva.stages.at(-1)?.find("Image").map((n) => n.image()?.src ?? "") ?? [];
+    return { hasFirst: srcs.some((s) => s.includes(expectedFirst)), hasSecond: srcs.some((s) => s.includes(unexpectedSecond)) };
+  }, firstSrc, secondSrc);
+  assert.deepEqual(afterToggleOff, { hasFirst: true, hasSecond: false }, "바꾸기 토글을 끄면 대기 중인 교체가 취소되어야 합니다");
+
+  // 2) 데스크톱 [스티커] 패널을 닫거나 다른 패널로 전환해도 대기 중인 교체가 취소되어야 함
+  await pressButton(page, "고른 스티커 바꾸기");
+  await triggerSecondSticker();
+  await page.waitFor("데스크톱 [글씨] 패널로 전환", () => {
+    const textBtn = [...document.querySelectorAll("button")].find((button) => button.textContent.trim() === "글씨");
+    textBtn?.click();
+    return Boolean(textBtn);
+  });
+  await page.evaluate(() => { window.__desktopRaceDeferred.splice(0).forEach((fn) => fn()); });
+  await new Promise((resolve) => { setTimeout(resolve, 150); });
+  const afterPanelSwitch = await page.evaluate((expectedFirst, unexpectedSecond) => {
+    const srcs = window.Konva.stages.at(-1)?.find("Image").map((n) => n.image()?.src ?? "") ?? [];
+    return { hasFirst: srcs.some((s) => s.includes(expectedFirst)), hasSecond: srcs.some((s) => s.includes(unexpectedSecond)) };
+  }, firstSrc, secondSrc);
+  assert.deepEqual(afterPanelSwitch, { hasFirst: true, hasSecond: false }, "데스크톱 스티커 패널을 떠나면 대기 중인 교체가 취소되어야 합니다");
+
+  // 3) ← 프레임 다시 고르기(갤러리)로 이동하면 대기 중인 교체가 취소되어 갤러리 화면을 빼앗지 않아야 함
+  await page.waitFor("데스크톱 [스티커] 패널 복귀", () => {
+    const stickerBtn = [...document.querySelectorAll("button")].find((button) => button.textContent.trim() === "스티커");
+    stickerBtn?.click();
+    return Boolean(stickerBtn);
+  });
+  await pressButton(page, "고른 스티커 바꾸기");
+  await triggerSecondSticker();
+  await pressButton(page, "← 프레임 다시 고르기");
+  await page.waitFor("갤러리 전환 확인", () => !document.body.textContent.includes("프레임 다시 고르기"));
+  await page.evaluate(() => {
+    const pending = window.__desktopRaceDeferred.splice(0);
+    window.__desktopRaceDeferred = null;
+    pending.forEach((fn) => fn());
+  });
+  await new Promise((resolve) => { setTimeout(resolve, 150); });
+  const stayedInGallery = await page.evaluate(() => !document.body.textContent.includes("프레임 다시 고르기"));
+  assert.equal(stayedInGallery, true, "갤러리로 이동한 뒤 옛 교체가 완료돼도 편집 화면으로 강제 복귀하면 안 됩니다");
+});
+
+for (const viewport of [
+  { name: "데스크톱 편집 화면 FHD(1920×1080)", width: 1920, height: 1080 },
+  { name: "데스크톱 편집 화면 HD(1280×720)", width: 1280, height: 720 },
+]) {
+  test(`${viewport.name}: 오른쪽 편집 카드가 열린 상태에서 full 튜토리얼 6~8단계(카드 왼쪽 배치)가 가로 전용 리사이즈를 즉시 추적한다`, { skip }, async () => {
+    const page = await openEditor({ ...viewport, isTouch: false });
+    await page.waitFor("[사용법] 열기", clickButton, "사용법");
+    await page.waitFor("full 1 / 9", () => document.body.textContent.includes("1 / 9"));
+
+    for (let stepIndex = 0; stepIndex < 5; stepIndex += 1) {
+      await pressButton(page, "다음 →");
+    }
+    await page.waitFor("full 6 / 9", () => document.body.textContent.includes("6 / 9"));
+
+    for (let stepIndex = 5; stepIndex <= 7; stepIndex += 1) {
+      await new Promise((resolve) => { setTimeout(resolve, 280); });
+      const before = await page.evaluate(() => {
+        const dialog = document.querySelector('[role="dialog"]');
+        const dr = dialog.getBoundingClientRect();
+        return {
+          left: Math.round(dr.left),
+          right: Math.round(dr.right),
+          outOfBounds: dr.top < 0 || dr.left < 0 || dr.bottom > window.innerHeight || dr.right > window.innerWidth,
+        };
+      });
+      assert.equal(before.outOfBounds, false, `${viewport.name} ${stepIndex + 1}/9 화면 이탈`);
+
+      if (stepIndex === 5) {
+        const narrowedWidth = viewport.width - 180;
+        await page.resize(narrowedWidth, viewport.height);
+        const movedLeft = await page.waitFor("편집 카드 왼쪽 말풍선 가로 리사이즈 추적", (prevLeft) => {
+          const left = Math.round(document.querySelector('[role="dialog"]').getBoundingClientRect().left);
+          return left !== prevLeft ? left : null;
+        }, before.left);
+        assert.ok(movedLeft < before.left, `가로 전용 리사이즈로 편집 카드가 왼쪽으로 이동하면 말풍선도 왼쪽으로 따라와야 합니다: before=${before.left}, after=${movedLeft}`);
+        await page.resize(viewport.width, viewport.height);
+        await page.waitFor("편집 카드 말풍선 원래 위치 복귀", (expectedLeft) => (
+          Math.round(document.querySelector('[role="dialog"]').getBoundingClientRect().left) === expectedLeft
+        ), before.left);
+      }
+
+      await pressButton(page, "다음 →");
+    }
+  });
+}

@@ -269,7 +269,7 @@ export const getTutorialTooltipLayout = ({ placement, rect, tooltipHeight, viewp
   const arrowOffset = Math.max(ARROW_CLAMP, Math.min(buttonCenterY - top, tooltipHeight - ARROW_CLAMP));
   const maxRightLeft = Math.max(TUTORIAL_TOOLTIP_MARGIN, viewport.width - TUTORIAL_TOOLTIP_WIDTH - TUTORIAL_TOOLTIP_MARGIN);
   const left = placement === "right"
-    ? Math.min(rect.left + rect.width + TUTORIAL_RIGHT_GAP, maxRightLeft)
+    ? Math.max(TUTORIAL_TOOLTIP_MARGIN, Math.min(rect.left + rect.width + TUTORIAL_RIGHT_GAP, maxRightLeft))
     : Math.max(TUTORIAL_TOOLTIP_MARGIN, rect.left - TUTORIAL_TOOLTIP_WIDTH - TUTORIAL_TOOLTIP_MARGIN);
   return { top, left, arrowOffset };
 };
