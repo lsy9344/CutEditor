@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import { getReplacedStickerPlacement, getStickerBox, tryLoadStickerDimensions } from "../../src/utils/stickerSizing.ts";
 
@@ -58,4 +59,33 @@ test("tryLoadStickerDimensions는 모든 후보가 실패하면 폴백 크기 �
     imageLoader: async () => ({ width: 320, height: 480 }),
   });
   assert.deepEqual(succeeded, { width: 320, height: 480 });
+});
+
+test("App의 handleStickerReplace는 저장 중·확인창·튜토리얼·레이아웃 전환·사진 업로드 경합을 모두 방어한다", () => {
+  const appSource = readFileSync("src/App.tsx", "utf8");
+  const replaceStart = appSource.indexOf("const handleStickerReplace = async");
+  const replaceEnd = appSource.indexOf("const handleStickerUpdate =", replaceStart);
+  assert.ok(replaceStart >= 0 && replaceEnd > replaceStart);
+  const replaceBody = appSource.slice(replaceStart, replaceEnd);
+  const awaitIdx = replaceBody.indexOf("await tryLoadStickerDimensions(nextSrc)");
+  assert.ok(awaitIdx > 0);
+  const beforeAwait = replaceBody.slice(0, awaitIdx);
+  const afterAwait = replaceBody.slice(awaitIdx);
+
+  for (const guard of ["exportInFlightRef.current", "isNoticeOpenRef.current", "isTutorialOpenRef.current"]) {
+    assert.ok(beforeAwait.includes(guard), `await 전 ${guard} 가드가 없습니다`);
+    assert.ok(afterAwait.includes(guard), `await 후 ${guard} 가드가 없습니다`);
+  }
+
+  // 취소 경로 완결 확인: handleExport, handleTutorialOpen, isNoticeOpen, isMobileEditor, handleImageUpload
+  assert.match(appSource, /const handleTutorialOpen = \(\) => \{\s*cancelPendingStickerReplace\(\);/);
+  assert.match(appSource, /if \(isNoticeOpen\) \{\s*cancelPendingStickerReplace\(\);/);
+  assert.match(appSource, /if \(wasMobileEditor !== isMobileEditor\) \{\s*cancelPendingStickerReplace\(\);/);
+  assert.match(
+    appSource,
+    /if \(keepsSelection\) return;\s*setSelectedTextId\(null\);\s*setSelectedStickerId\(null\);\s*selectedStickerIdRef\.current = null;\s*cancelPendingStickerReplace\(\);/,
+  );
+  const exportStart = appSource.indexOf("const handleExport = async");
+  const exportTry = appSource.indexOf("try {", exportStart);
+  assert.match(appSource.slice(exportTry, exportTry + 120), /cancelPendingStickerReplace\(\);/);
 });

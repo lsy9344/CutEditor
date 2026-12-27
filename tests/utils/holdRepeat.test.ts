@@ -269,6 +269,84 @@ test("활성 hold 중에 다른 버튼의 consumeClick이 도착해도 활성 �
   controller.stop({ suppressNextClick: false });
 });
 
+test("동일 버튼 hold 해제 직후 빠른 재터치 중 도착한 지연 click은 새 hold를 끊지 않고 억제하며, 지연 click 없는 정상 빠른 단일 탭은 실행된다", () => {
+  const fake = createFakeScheduler();
+  const controller = createHoldRepeatController(fake.scheduler);
+  let plusCount = 0;
+  const incPlus = () => { plusCount += 1; };
+
+  const fireFirstTimeoutWithMs = (targetMs: number) => {
+    for (const [id, entry] of fake.timeouts.entries()) {
+      if (entry.ms === targetMs) {
+        fake.timeouts.delete(id);
+        entry.callback();
+        return true;
+      }
+    }
+    return false;
+  };
+
+  // 1) hold → 해제(suppressNextClick: true) → 동일 버튼 빠른 재터치(start) 중 지연 합성 click 도착
+  controller.start(incPlus, "plus");
+  assert.equal(fireFirstTimeoutWithMs(HOLD_REPEAT_DELAY_MS), true);
+  assert.equal(plusCount, 1);
+  controller.stop({ suppressNextClick: true });
+
+  // 새 포인터가 곧바로 동일 버튼을 누름: 직전 hold의 400ms 억제 타이머가 지워지지 않고 살아 있어야 함
+  controller.start(incPlus, "plus");
+  assert.equal(fake.timeouts.size, 2, "억제 해제 타이머(400ms)와 새 hold 지연 타이머(300ms)가 모두 유지되어야 합니다");
+
+  // 새 포인터가 손을 떼기 전에 직전 hold의 지연 click(Safari MouseEvent / 이전 pointerId)이 도착 → 억제 소비하되 새 hold는 유지
+  controller.consumeClick(incPlus, "plus", { preserveActiveHold: true });
+  assert.equal(plusCount, 1, "직전 hold의 지연 click이 중복 실행되면 안 됩니다");
+  assert.equal(controller.isHolding(), true, "지연 click 억제가 새 활성 hold를 끊으면 안 됩니다");
+
+  // 억제가 이미 소비된 뒤 별도 키보드/다른 손가락 탭(preserveActiveHold: true)은 활성 hold를 유지하면서 실행됨
+  controller.consumeClick(incPlus, "plus", { preserveActiveHold: true });
+  assert.equal(plusCount, 2, "억제 대상이 아닌 독립 click은 활성 hold 중에도 실행되어야 합니다");
+  assert.equal(controller.isHolding(), true, "독립 click이 활성 hold를 끊으면 안 됩니다");
+
+  // 새 hold의 300ms 지연 타이머가 정상 발동하고, 해제 뒤 trailing click은 다시 억제됨
+  assert.equal(fireFirstTimeoutWithMs(HOLD_REPEAT_DELAY_MS), true);
+  assert.equal(plusCount, 3);
+  controller.stop({ suppressNextClick: true });
+  controller.consumeClick(incPlus, "plus");
+  assert.equal(plusCount, 3, "새 hold 해제 뒤의 trailing click은 억제되어야 합니다");
+
+  // 2) hold → 해제 후 지연 click 없이 곧바로 정상 빠른 단일 탭(start → 300ms 전 stop → click)은 먹히지 않고 실행됨
+  controller.start(incPlus, "plus");
+  assert.equal(fireFirstTimeoutWithMs(HOLD_REPEAT_DELAY_MS), true);
+  assert.equal(plusCount, 4);
+  controller.stop({ suppressNextClick: true });
+
+  controller.start(incPlus, "plus");
+  controller.stop({ suppressNextClick: true });
+  controller.consumeClick(incPlus, "plus");
+  assert.equal(plusCount, 5, "지연 click 없이 이어진 정상 빠른 단일 탭은 반드시 실행되어야 합니다");
+
+  // 3) 빠른 재터치 시 직전 hold의 억제 창이 연장되지 않고 남은 시간만 유지됨을 검증
+  let now = 1000;
+  const timedFake = createFakeScheduler();
+  const timedController = createHoldRepeatController({ ...timedFake.scheduler, nowFn: () => now });
+  let timedCount = 0;
+  const incTimed = () => { timedCount += 1; };
+
+  timedController.start(incTimed, "plus");
+  timedFake.fireTimeout();
+  timedController.stop({ suppressNextClick: true });
+  assert.equal(timedCount, 1);
+
+  now += 350; // 400ms 억제 창 중 350ms 경과 → 남은 시간 50ms만 유지되어야 함
+  timedController.start(incTimed, "plus");
+  const scheduledMs = [...timedFake.timeouts.values()].map((entry) => entry.ms);
+  assert.deepEqual(scheduledMs, [HOLD_REPEAT_DELAY_MS, 50], "재터치 시 억제 창은 연장되지 않고 남은 시간만 보존되어야 합니다");
+
+  now += 60; // 이미 400ms 만료 후 재터치하면 억제가 즉시 정리됨
+  timedController.start(incTimed, "plus");
+  assert.deepEqual([...timedFake.timeouts.values()].map((entry) => entry.ms), [HOLD_REPEAT_DELAY_MS]);
+  timedController.stop();
+});
+
 test("useHoldRepeat는 렌더마다 컨트롤러를 재생성하지 않고 lazy useState로 1회만 생성하며 멀티포인터를 일관되게 격리한다", () => {
   const hookSource = readFileSync("src/hooks/useHoldRepeat.ts", "utf8");
   assert.match(hookSource, /useState\(createHoldRepeatController\)/);
@@ -278,4 +356,5 @@ test("useHoldRepeat는 렌더마다 컨트롤러를 재생성하지 않고 lazy 
   assert.match(hookSource, /onPointerCancel:\s*\(event\)\s*=>\s*\{[\s\S]*isOtherPointer\(event\.pointerId\)/);
   assert.match(hookSource, /onBlur:\s*\(\)\s*=>\s*\{\s*if \(activeKeyRef\.current === key\) cancelActive\(\);\s*\}/);
   assert.match(hookSource, /if \(activeKeyRef\.current !== null && activeKeyRef\.current !== key\)/);
+  assert.match(hookSource, /controller\.consumeClick\(action, key, \{ preserveActiveHold: true \}\)/);
 });

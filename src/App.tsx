@@ -1105,6 +1105,33 @@ function App() {
 
   // 저장하는 동안에는 화면 폭이 바뀌어도 고정한 배치를 씁니다. 그래야 캔버스가 다시 마운트되지 않습니다(UX4-1).
   const isMobileEditor = resolveMobileEditor({ lockedMobileLayout, isResponsiveMobile });
+  const isNoticeOpenRef = useRef(isNoticeOpen);
+  isNoticeOpenRef.current = isNoticeOpen;
+  const isTutorialOpenRef = useRef(isTutorialOpen);
+  isTutorialOpenRef.current = isTutorialOpen;
+  const exportOverlayOpenRef = useRef(exportOverlayOpen);
+  exportOverlayOpenRef.current = exportOverlayOpen;
+  const previousIsMobileForStickerReplaceRef = useRef(isMobileEditor);
+
+  useLayoutEffect(() => {
+    if (isNoticeOpen) {
+      cancelPendingStickerReplace();
+    }
+  }, [isNoticeOpen, cancelPendingStickerReplace]);
+
+  useLayoutEffect(() => {
+    if (isTutorialOpen) {
+      cancelPendingStickerReplace();
+    }
+  }, [isTutorialOpen, cancelPendingStickerReplace]);
+
+  useLayoutEffect(() => {
+    const wasMobileEditor = previousIsMobileForStickerReplaceRef.current;
+    previousIsMobileForStickerReplaceRef.current = isMobileEditor;
+    if (wasMobileEditor !== isMobileEditor) {
+      cancelPendingStickerReplace();
+    }
+  }, [isMobileEditor, cancelPendingStickerReplace]);
 
   // 배치가 데스크톱으로 바뀌면 열려 있던 휴대폰 시트 상태를 닫습니다(UX8-1). 다시 좁혀도 시트가 저절로 열려 누끼 작업 중 포커스를 뺏지 않게 합니다.
   // 시트가 사라지며 포커스가 body로 갔으면 기존 복귀 후보(캔버스·저장 버튼)로 돌려줍니다. 누끼 '취소'처럼 다른 곳에 있는 포커스는 건드리지 않습니다.
@@ -1446,7 +1473,9 @@ function App() {
     if (keepsSelection) return;
     setSelectedTextId(null);
     setSelectedStickerId(null);
-  }, []);
+    selectedStickerIdRef.current = null;
+    cancelPendingStickerReplace();
+  }, [cancelPendingStickerReplace]);
 
   const handleBoothyImportRequest = useCallback((slotId: string, requestedFrom: ImportRequestSource = 'slot') => {
     if (!isBoothyImportBridgeAvailable) {
@@ -2234,7 +2263,15 @@ function App() {
   // 고른 일반 스티커를 삭제 없이 다른 스티커로 바로 바꿉니다(중심·긴 변 크기·회전·뒤집기·틴트 유지, 되돌리기 한 단계).
   // 같은 스티커라도 불러오기에 실패한 상태라면 다시 불러오기를 허용하고, 새 스티커가 불러오기에 실패하면 기존 스티커를 유지합니다.
   const handleStickerReplace = async (stickerId: string, nextSrc: string) => {
-    if (isCutoutLocked()) return;
+    if (
+      isCutoutLocked()
+      || exportInFlightRef.current
+      || isNoticeOpenRef.current
+      || isTutorialOpenRef.current
+      || exportOverlayOpenRef.current
+    ) {
+      return;
+    }
     if (selectedStickerIdRef.current !== stickerId) return;
     const initialTarget = currentDocumentRef.current.stickers.find((sticker) => sticker.id === stickerId && !sticker.cutout);
     const isFailedTarget = failedStickerIdsRef.current.has(stickerId);
@@ -2246,6 +2283,10 @@ function App() {
     if (
       requestId !== stickerReplaceRequestRef.current
       || isCutoutLocked()
+      || exportInFlightRef.current
+      || isNoticeOpenRef.current
+      || isTutorialOpenRef.current
+      || exportOverlayOpenRef.current
       || !dimensions
       || selectedStickerIdRef.current !== stickerId
     ) {
@@ -2516,6 +2557,7 @@ function App() {
     exportInFlightRef.current = true;
 
     try {
+      cancelPendingStickerReplace();
       const saveStartedAt = performance.now();
       setIsExportInFlight(true);
       setLockedMobileLayout(isMobileLayoutAtSave); // 위치 창을 열기 전에 고정합니다. 풀기는 아래 finally 한 곳입니다
@@ -2806,6 +2848,7 @@ function App() {
     const stickerFlip = { flipX: sticker.flipX, flipY: sticker.flipY };
     exportInFlightRef.current = true;
     try {
+      cancelPendingStickerReplace();
       setIsExportInFlight(true);
       setInlineStatus(null);
       const stickerRoute = getSaveRoute({
@@ -2989,6 +3032,7 @@ function App() {
       return;
     }
     if (saveRequestStep.kind === 'confirm-empty-slots') {
+      cancelPendingStickerReplace();
       setNotice({ kind: 'empty-slots', emptySlotCount: saveRequestStep.emptySlotCount });
       return;
     }
@@ -3108,6 +3152,7 @@ function App() {
   };
 
   const handleTutorialOpen = () => {
+    cancelPendingStickerReplace();
     const activeElement = document.activeElement;
     tutorialOpenerRef.current = activeElement instanceof HTMLElement && activeElement !== document.body ? activeElement : null;
     trackUsage('tutorial_open', { tutorial_mode: 'full' });

@@ -5,16 +5,18 @@ import { readFileSync } from "node:fs";
 import {
   getNextTutorialStep,
   getQuickTutorialSteps,
-  getTutorialHighlightTargets,
   getTutorialCardScrollDelta,
-  getTutorialPlacement,
+  getTutorialCardTooltipRect,
   getTutorialDemoImage,
+  getTutorialHighlightTargets,
+  getTutorialPlacement,
   getTutorialSteps,
   getTutorialTooltipLayout,
   getTutorialTooltipTransition,
   isTutorialCardTargetShown,
   isTutorialDemoTarget,
   shouldOpenTutorialOnLoad,
+  TUTORIAL_TOOLTIP_WIDTH,
 } from "../../src/ui/tutorialSteps.ts";
 import { CUTOUT_COPY } from "../../src/photo/cutoutCopy.ts";
 
@@ -471,4 +473,43 @@ test("매장 PC 자동 노출 튜토리얼은 3단계 핵심 안내로 압축하
   assert.match(appSource, /trackUsage\('tutorial_open', \{ tutorial_mode: 'full' \}\);/);
   assert.match(appSource, /setTutorialMode\('full'\);\s*setTutorialStep\(0\);/);
   assert.match(appSource, /const activeTutorialSteps = tutorialMode === 'quick' \? QUICK_TUTORIAL_STEPS : fullTutorialSteps;/);
+});
+
+test("데스크톱 편집 카드 내부 구획(placement=left)은 카드 외곽 left를 수평 기준으로 삼아 테두리와 3px 겹치지 않는다", () => {
+  // .canvas-control-panel은 border 3px + padding 16px = 19px만큼 내부 구획(erase·color·frameColor)이 안쪽에 있습니다.
+  const cases = [
+    { name: "1920×1080", viewport: { width: 1920, height: 1080 }, panelLeft: 1540 },
+    { name: "1280×720", viewport: { width: 1280, height: 720 }, panelLeft: 900 },
+    { name: "1025×720(사이드 패널 닫힘)", viewport: { width: 1025, height: 720 }, panelLeft: 660 },
+    { name: "1025×720(사이드 패널 열림)", viewport: { width: 1025, height: 720 }, panelLeft: 680 },
+  ];
+
+  for (const { name, viewport, panelLeft } of cases) {
+    const cardRect = { top: 48, left: panelLeft, width: 320, height: 600 };
+    const sectionRect = { top: 280, left: panelLeft + 19, width: 282, height: 84 };
+    const alignedRect = getTutorialCardTooltipRect({ placement: "left", sectionRect, cardRect });
+    assert.ok(alignedRect, name);
+    assert.equal(alignedRect.left, panelLeft, `${name}: 가로 기준은 카드 외곽 left여야 합니다`);
+    assert.equal(alignedRect.top, sectionRect.top, `${name}: 세로 위치는 구획 top을 유지해야 합니다`);
+    assert.equal(alignedRect.height, sectionRect.height, `${name}: 세로 높이는 구획 height를 유지해야 합니다`);
+
+    const tooltipHeight = 440;
+    const layout = getTutorialTooltipLayout({ placement: "left", rect: alignedRect, tooltipHeight, viewport });
+    const dRight = layout.left + TUTORIAL_TOOLTIP_WIDTH;
+    assert.ok(dRight <= panelLeft, `${name}: dRight(${dRight}) <= panelLeft(${panelLeft})`);
+    assert.ok(dRight + 8 <= panelLeft, `${name}: 오른쪽 화살표(+8px)까지 카드 외곽 바깥에 있어야 합니다`);
+    assert.ok(layout.left >= 16 && layout.top >= 16 && layout.top + tooltipHeight <= viewport.height - 16, `${name}: 화면 안 여백 유지`);
+  }
+
+  // 휴대폰 세로(placement=above)에서는 내부 구획 rect를 그대로 씁니다.
+  const mobileSection = { top: 431, left: 66, width: 258, height: 120 };
+  const mobileCard = { top: 380, left: 47, width: 296, height: 300 };
+  assert.deepEqual(
+    getTutorialCardTooltipRect({ placement: "above", sectionRect: mobileSection, cardRect: mobileCard }),
+    mobileSection,
+  );
+  assert.equal(getTutorialCardTooltipRect({ placement: "left", sectionRect: null, cardRect: mobileCard }), null);
+
+  const overlaySource = readFileSync("src/ui/TutorialOverlay.tsx", "utf8");
+  assert.match(overlaySource, /getTutorialCardTooltipRect\(\{/);
 });

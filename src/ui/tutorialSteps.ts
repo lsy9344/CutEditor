@@ -117,6 +117,7 @@ export const getNextTutorialStep = ({ step, stepCount }: { step: number; stepCou
 export type TutorialPlacement = "above" | "left" | "right" | "center";
 // 화면 배치: 데스크톱(왼쪽 레일), 휴대폰 세로(아래 툴바), 낮은 가로(오른쪽 세로 툴바)
 export type TutorialScreen = "desktop" | "phonePortrait" | "shortLandscape";
+export type TutorialRect = { top: number; left: number; width: number; height: number };
 export type TutorialTooltipLayout = { top: number; left: number; arrowOffset: number };
 
 export const TUTORIAL_TOOLTIP_WIDTH = 224;
@@ -239,12 +240,36 @@ const ARROW_CLAMP = 20; // 화살표가 말풍선 모서리에서 최소 이만�
 // 버튼 우측(rect.left + rect.width)에서 여백 24px(16 + 8)을 띄우면 화살표 끝까지 레일 바깥쪽(99px 밖)에 놓여 겹치지 않습니다.
 const TUTORIAL_RIGHT_GAP = TUTORIAL_TOOLTIP_MARGIN + 8;
 
+// 편집 카드 내부 구획(바닥 얼룩 지우기·사진 색·프레임 색)을 옆(left)에서 가리킬 때,
+// 세로 위치(top·height)는 구획을 그대로 따르되 수평 기준(left)은 카드 외곽(.canvas-control-panel)에 맞춥니다.
+// 카드 안쪽 패딩(16px)+테두리(3px)만큼 안쪽인 구획 left를 그대로 쓰면 말풍선이 카드 외곽 테두리와 3px 겹칩니다.
+export const getTutorialCardTooltipRect = ({
+  placement,
+  sectionRect,
+  cardRect,
+}: {
+  placement: TutorialPlacement;
+  sectionRect: TutorialRect | null;
+  cardRect?: TutorialRect | null;
+}): TutorialRect | null => {
+  if (sectionRect === null) return null;
+  if (placement !== "left" || !cardRect) return sectionRect;
+  const left = Math.min(sectionRect.left, cardRect.left);
+  const right = Math.max(sectionRect.left + sectionRect.width, cardRect.left + cardRect.width);
+  return {
+    top: sectionRect.top,
+    left,
+    width: right - left,
+    height: sectionRect.height,
+  };
+};
+
 // 말풍선 자리(1.6 권장 3). 'above'는 대상 위(휴대폰 세로), 'left'는 대상 왼쪽(낮은 가로의 오른쪽 세로 툴바, 편집 카드),
 // 'right'는 레일 오른쪽(데스크톱), 'center'는 꼬리 없이 화면 가운데(rect 없음). arrowOffset은 'above'에서 가로 px,
 // 'left'·'right'는 세로 px, 'center'는 0입니다.
 export const getTutorialTooltipLayout = ({ placement, rect, tooltipHeight, viewport }: {
   placement: TutorialPlacement;
-  rect: { top: number; left: number; width: number; height: number } | null;
+  rect: TutorialRect | null;
   tooltipHeight: number;
   viewport: { width: number; height: number };
 }): TutorialTooltipLayout => {

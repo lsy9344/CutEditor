@@ -59,7 +59,7 @@ test("guardTransformerAnchors는 Stage가 살아 있을 때 기존 커서 변경
   assert.equal((transformer as unknown as { _cursorChange?: boolean })._cursorChange, false);
 });
 
-test("cleanupTransformer는 커서·포인터 묶임·호버 대상·앵커 리스너·연결 노드를 한꺼번에 정리한다", () => {
+test("cleanupTransformer는 커서·포인터 묶임·호버 대상·연결 노드를 정리하고 앵커 Stage null 가드를 보장한다", () => {
   const cursorStyle = { cursor: "nwse-resize" };
   const transformer = new Transformer();
   const targetRect = new Rect({ width: 100, height: 100 });
@@ -93,7 +93,7 @@ test("cleanupTransformer는 커서·포인터 묶임·호버 대상·앵커 리�
   assert.deepEqual(releasedPointerIds.sort((a, b) => a - b), [7, KONVA_MOUSE_POINTER_ID]);
   assert.deepEqual(transformer.nodes(), []);
 
-  // 앵커 리스너가 제거되어 분리된 뒤 mouseout을 직접 호출해도 안전해야 합니다.
+  // guardTransformerAnchors로 Stage null 가드가 보장되어 분리된 뒤 mouseout/mouseenter를 직접 호출해도 안전해야 합니다.
   transformer.getStage = () => null;
   anchor.getStage = () => null;
   assert.doesNotThrow(() => anchor.fire("mouseout"));
