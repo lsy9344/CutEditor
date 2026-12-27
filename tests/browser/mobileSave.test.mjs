@@ -107,6 +107,7 @@ for (const viewport of [
   { name: "Android Chrome 좁은 높이(390×664)", width: 390, height: 664 },
   { name: "작은 휴대폰(360×640)", width: 360, height: 640 },
   { name: "휴대폰 가로(844×390)", width: 844, height: 390 },
+  { name: "극단 낮은 가로(844×340)", width: 844, height: 340 },
 ]) {
   test(`${viewport.name}: 저장 화면을 열자마자 스크롤 없이 [사진에 저장] 버튼이 화면 안에 보이고 미리보기는 높이가 제한된다`, { skip }, async () => {
     const { port } = server.httpServer.address();
@@ -172,4 +173,62 @@ test("모바일 저장 화면: 길게 누르기 중 미세한 손가락 흔들�
   await new Promise((resolve) => { setTimeout(resolve, 560); });
   const countAfterJitter = await page.evaluate(() => (window.dataLayer ?? []).filter((item) => item[0] === "event" && item[1] === "save_long_press").length);
   assert.equal(countAfterJitter, 1, "3px 미세 흔들림이 있는 500ms 길게 누르기는 1회 기록되어야 합니다");
+});
+
+test("극단 낮은 가로(844×340): 다운로드 안내 노출 후에도 미리보기와 [사진에 저장]이 충분히 보이고, 350ms touchcancel도 save_long_press로 기록한다", { skip }, async () => {
+  const { port } = server.httpServer.address();
+  const page = await browser.openPage({ url: `http://127.0.0.1:${port}/?ga_debug=1`, width: 844, height: 340, isTouch: true, userAgent: ANDROID_CHROME });
+  for (const name of ["4컷", "4컷 세로 1", "저장", "빈 칸 그대로 저장하기"]) await page.waitFor(`[${name}]`, clickButton, name);
+  await page.waitFor("저장 화면의 안내", openSaveGuide);
+  await page.evaluate(recordSaveCalls);
+  await page.waitFor("[사진에 저장]", clickButton, "사진에 저장");
+  await page.waitFor("다운로드 안내 표시", () => (
+    document.querySelector('[aria-labelledby="export-overlay-title"] p[role="status"]')?.textContent?.includes("다운로드 앨범") ?? false
+  ));
+
+  const metrics = await page.evaluate(() => {
+    const overlay = document.querySelector('[aria-labelledby="export-overlay-title"]');
+    const img = overlay?.querySelector('img[alt="저장할 사진 미리보기"]');
+    const saveButton = [...(overlay?.querySelectorAll("button") ?? [])].find((item) => item.textContent.trim() === "사진에 저장");
+    const imgRect = img.getBoundingClientRect();
+    const btnRect = saveButton.getBoundingClientRect();
+    const visibleImgHeight = Math.max(0, Math.min(imgRect.bottom, window.innerHeight) - Math.max(imgRect.top, 0));
+    return {
+      visibleImgHeight,
+      imgHeight: imgRect.height,
+      buttonTop: btnRect.top,
+      buttonBottom: btnRect.bottom,
+      viewportHeight: window.innerHeight,
+    };
+  });
+  assert.ok(metrics.visibleImgHeight >= 140, `극단 낮은 가로(844×340)에서 미리보기 가시 높이가 너무 작습니다: ${JSON.stringify(metrics)}`);
+  assert.ok(metrics.buttonTop >= 0 && metrics.buttonBottom <= metrics.viewportHeight, `[사진에 저장] 버튼이 잘렸습니다: ${JSON.stringify(metrics)}`);
+
+  // 1) 짧은 100ms touchcancel은 길게 누르기로 세지 않는다
+  await page.evaluate(() => {
+    const img = document.querySelector('[aria-labelledby="export-overlay-title"] img[alt="저장할 사진 미리보기"]');
+    const rect = img.getBoundingClientRect();
+    const t = new Touch({ identifier: 10, target: img, clientX: rect.left + 20, clientY: rect.top + 20 });
+    img.dispatchEvent(new TouchEvent("touchstart", { touches: [t], targetTouches: [t], changedTouches: [t], bubbles: true }));
+    setTimeout(() => {
+      img.dispatchEvent(new TouchEvent("touchcancel", { touches: [], targetTouches: [], changedTouches: [t], bubbles: true }));
+    }, 100);
+  });
+  await new Promise((resolve) => { setTimeout(resolve, 180); });
+  const countAfterShortCancel = await page.evaluate(() => (window.dataLayer ?? []).filter((item) => item[0] === "event" && item[1] === "save_long_press").length);
+  assert.equal(countAfterShortCancel, 0, "100ms touchcancel은 save_long_press로 기록하면 안 됩니다");
+
+  // 2) 350ms 시점의 정지 상태 touchcancel(iOS/WebView 네이티브 시트 진입)은 save_long_press 1회로 기록한다
+  await page.evaluate(() => {
+    const img = document.querySelector('[aria-labelledby="export-overlay-title"] img[alt="저장할 사진 미리보기"]');
+    const rect = img.getBoundingClientRect();
+    const t = new Touch({ identifier: 11, target: img, clientX: rect.left + 20, clientY: rect.top + 20 });
+    img.dispatchEvent(new TouchEvent("touchstart", { touches: [t], targetTouches: [t], changedTouches: [t], bubbles: true }));
+    setTimeout(() => {
+      img.dispatchEvent(new TouchEvent("touchcancel", { touches: [], targetTouches: [], changedTouches: [t], bubbles: true }));
+    }, 350);
+  });
+  await new Promise((resolve) => { setTimeout(resolve, 430); });
+  const countAfterLongCancel = await page.evaluate(() => (window.dataLayer ?? []).filter((item) => item[0] === "event" && item[1] === "save_long_press").length);
+  assert.equal(countAfterLongCancel, 1, "350ms 정지 touchcancel은 save_long_press 1회로 기록되어야 합니다");
 });

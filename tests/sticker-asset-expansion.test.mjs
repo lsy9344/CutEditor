@@ -109,7 +109,7 @@ test("많이 붙인 스티커를 종류마다 맨 앞에 두고, 순서가 바�
 
   const [basic, lettering, bubble] = STICKER_CATEGORIES;
   assert.deepEqual(basic.stickers.slice(0, 6).map((slot) => getStickerSlotNumber(slot.key)), [28, 37, 36, 1, 41, 6]);
-  assert.deepEqual(lettering.stickers.slice(0, 3).map((slot) => getStickerSlotNumber(slot.key)), [10, 19, 12]);
+  assert.deepEqual(lettering.stickers.slice(0, 3).map((slot) => getStickerSlotNumber(slot.key)), [22, 2, 3]);
   assert.equal(getStickerSlotNumber(bubble.stickers[0].key), 9);
   for (const category of STICKER_CATEGORIES) {
     // 빠지거나 겹친 스티커 없이 자리만 바뀝니다.

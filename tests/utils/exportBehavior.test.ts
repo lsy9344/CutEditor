@@ -6,7 +6,9 @@ import {
   isShareAbortError,
   getExportRenderPlan,
   isAndroidInAppBrowser,
+  SAVE_LONG_PRESS_CANCEL_MIN_MS,
   shouldDownloadBeforeShare,
+  shouldRecordLongPressOnTouchCancel,
   shouldShowManualSaveHintImmediately,
 } from "../../src/utils/exportBehavior.ts";
 
@@ -256,4 +258,25 @@ assertEqual(
   horizontalPlan.targetHeightPx,
   4725,
   "가로 틀은 폭 15cm에 3:2 비율 높이를 사용해야 한다",
+);
+
+assertEqual(
+  shouldRecordLongPressOnTouchCancel({ hasTouchStart: true, elapsedMs: SAVE_LONG_PRESS_CANCEL_MIN_MS }),
+  true,
+  "흔들림 없이 기준 시간 이상 누른 뒤 온 touchcancel은 길게 누르기로 인정해야 한다",
+);
+assertEqual(
+  shouldRecordLongPressOnTouchCancel({ hasTouchStart: true, elapsedMs: 350 }),
+  true,
+  "iOS Safari·WebView의 350ms 시점 네이티브 시트 touchcancel도 길게 누르기로 인정해야 한다",
+);
+assertEqual(
+  shouldRecordLongPressOnTouchCancel({ hasTouchStart: true, elapsedMs: SAVE_LONG_PRESS_CANCEL_MIN_MS - 1 }),
+  false,
+  "짧은 터치 직후 touchcancel은 길게 누르기로 세면 안 된다",
+);
+assertEqual(
+  shouldRecordLongPressOnTouchCancel({ hasTouchStart: false, elapsedMs: 600 }),
+  false,
+  "스와이프로 취소된 뒤(hasTouchStart=false) 온 touchcancel은 길게 누르기로 세면 안 된다",
 );

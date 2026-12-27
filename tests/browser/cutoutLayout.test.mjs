@@ -137,3 +137,30 @@ for (const screen of SCREENS.slice(0, 3)) {
     }
   });
 }
+
+test("휴대폰 세로(390×844): 내 사진 스티커 모달 시트에서 키보드로 [이 스티커 지우기]를 누르면 초점이 모달 안에 머문다", { skip }, async () => {
+  const page = await openAutoCenterResult(SCREENS[1]);
+  await page.waitFor("내 사진 시트 다시 열기", clickButton, "사진 스티커");
+  await page.waitFor("모달 시트 안 [이 스티커 지우기] 초점", () => {
+    const dialog = document.querySelector('[role="dialog"]');
+    const delBtn = [...(dialog?.querySelectorAll("button") ?? [])].find((button) => button.textContent.trim() === "이 스티커 지우기");
+    if (!delBtn) return false;
+    delBtn.focus();
+    return document.activeElement === delBtn;
+  });
+  await page.key("Enter");
+  await page.waitFor("[이 스티커 지우기] 사라짐", () => {
+    const dialog = document.querySelector('[role="dialog"]');
+    return dialog && ![...dialog.querySelectorAll("button")].some((button) => button.textContent.trim() === "이 스티커 지우기");
+  });
+  const focusState = await page.evaluate(() => {
+    const dialog = document.querySelector('[role="dialog"]');
+    const active = document.activeElement;
+    return {
+      isInsideDialog: Boolean(dialog && active && dialog.contains(active)),
+      activeTag: active?.tagName ?? "",
+    };
+  });
+  assert.equal(focusState.isInsideDialog, true, `초점이 모달 바깥으로 이탈했습니다: ${JSON.stringify(focusState)}`);
+  assert.notEqual(focusState.activeTag, "BODY");
+});

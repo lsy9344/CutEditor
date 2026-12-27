@@ -240,11 +240,26 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   const [isFontPickerOpen, setFontPickerOpen] = useState(false);
   const [fontColor, setFontColor] = useState("#000000");
   const [textAlign, setTextAlign] = useState<TextAlign>("center");
+  const panelAsideRef = useRef<HTMLElement>(null);
   const textInputRef = useRef<HTMLTextAreaElement>(null);
   const undoTextDeleteButtonRef = useRef<HTMLButtonElement>(null); // 글씨 지우기 안내의 '되돌리기'(키보드로 지운 뒤 포커스를 받음)
   const isTextDeleteFocusRequestedRef = useRef(false); // 키보드로 '글씨 지우기'를 눌렀다는 포커스 요청. 삭제가 반영된 뒤 한 번 쓰고 비웁니다.
   const activeStickerCategoryButtonRef = useRef<HTMLButtonElement>(null); // 키보드로 [이 스티커 지우기]를 눌러 버튼이 사라질 때 초점을 돌려받을 자리
-  const isStickerDeleteFocusRequestedRef = useRef(false);
+  const pendingStickerDeleteFocusIdRef = useRef<string | null>(null);
+  const stickerDeleteFocusClearTimerRef = useRef<number | null>(null);
+
+  const isKeyboardActivationClick = (event: React.MouseEvent<HTMLButtonElement>) =>
+    event.detail === 0 || event.currentTarget.matches(':focus-visible');
+
+  const clearPendingStickerDeleteFocus = () => {
+    pendingStickerDeleteFocusIdRef.current = null;
+    if (stickerDeleteFocusClearTimerRef.current !== null) {
+      window.clearTimeout(stickerDeleteFocusClearTimerRef.current);
+      stickerDeleteFocusClearTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => () => clearPendingStickerDeleteFocus(), []);
 
   // 삭제가 반영된 직후(그려진 뒤, 화면에 나타나기 전)에 요청을 한 번 씁니다. 되돌리기 버튼은 이 그리기에서 새로 생깁니다(UX6-3).
   useLayoutEffect(() => {
@@ -254,12 +269,22 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
       if (focusTarget === 'undo') undoTextDeleteButtonRef.current?.focus();
       if (focusTarget === 'text-input') textInputRef.current?.focus();
     }
-    if (isStickerDeleteFocusRequestedRef.current) {
-      isStickerDeleteFocusRequestedRef.current = false;
+    const deletedStickerId = pendingStickerDeleteFocusIdRef.current;
+    if (deletedStickerId !== null && selectedSticker?.id !== deletedStickerId) {
+      clearPendingStickerDeleteFocus();
       if (activeStickerCategoryButtonRef.current) {
         activeStickerCategoryButtonRef.current.focus();
       } else {
-        document.querySelector<HTMLElement>('[data-focus-return="canvas"]')?.focus();
+        const panelFocusable = panelAsideRef.current?.querySelector<HTMLElement>('button:not([disabled]), [tabindex]:not([tabindex="-1"])');
+        const enclosingDialog = panelAsideRef.current?.closest<HTMLElement>('[role="dialog"]');
+        if (panelFocusable) {
+          panelFocusable.focus();
+        } else if (enclosingDialog) {
+          const sheetCloseButton = enclosingDialog.querySelector<HTMLElement>('[data-focus-return="sheet-close"]');
+          (sheetCloseButton ?? enclosingDialog).focus();
+        } else {
+          document.querySelector<HTMLElement>('[data-focus-return="canvas"]')?.focus();
+        }
       }
     }
   });
@@ -497,9 +522,9 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
 
   const handleTextDelete = (event: React.MouseEvent<HTMLButtonElement>) => {
     if (!selectedText || !onTextDelete) return;
-    // 지운 글씨는 선택에서 빠져 이 버튼이 잠기고 포커스가 body로 사라집니다. 키보드로 눌렀을 때만 포커스를 옮깁니다(UX5-7과 같은 규칙).
+    // 지운 글씨는 선택에서 빠져 이 버튼이 사라지고 포커스가 body로 사라집니다. 키보드로 눌렀을 때만 포커스를 옮깁니다(UX5-7과 같은 규칙).
     // 마우스·터치는 요청을 남기지 않습니다(휴대폰 키보드가 올라오지 않게). 키보드면 요청을 남기고 위 효과가 삭제 반영 뒤에 포커스를 줍니다.
-    isTextDeleteFocusRequestedRef.current = event.currentTarget.matches(':focus-visible');
+    isTextDeleteFocusRequestedRef.current = isKeyboardActivationClick(event);
     onTextDelete(selectedText.id); // 안내는 App이 문서를 보고 띄웁니다
   };
 
@@ -569,7 +594,12 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
         className="linear-button linear-button--secondary"
         onClick={(event) => {
           if (targetSticker && onStickerDelete) {
-            isStickerDeleteFocusRequestedRef.current = event.detail === 0 || event.currentTarget.matches(':focus-visible');
+            clearPendingStickerDeleteFocus();
+            if (isKeyboardActivationClick(event)) {
+              pendingStickerDeleteFocusIdRef.current = targetSticker.id;
+              // 삭제가 차단돼 상태가 바뀌지 않으면 다음 무관한 렌더에서 초점을 뺏지 않도록 즉시 비웁니다.
+              stickerDeleteFocusClearTimerRef.current = window.setTimeout(clearPendingStickerDeleteFocus, 0);
+            }
             onStickerDelete(targetSticker.id);
           }
         }}
@@ -687,6 +717,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
       {/* 펼쳐지는 편집 패널 */}
       {activeTab && (
         <aside
+          ref={panelAsideRef}
           className="linear-card linear-fade-in"
           data-analytics-area="편집 패널"
           style={{
@@ -777,32 +808,32 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                     ))}
                   </div>
 
-                  <div className="linear-flex linear-mt-4" style={{ gap: '6px' }}>
-                    {selectedText && (
-                      <button
-                        type="button"
-                        className="linear-button linear-button--secondary"
-                        onClick={handleTextDelete}
-                        style={{
-                          fontSize: '14px', height: '48px', border: 'var(--border-width) solid var(--linear-neutral-500)', flex: 1,
-                          padding: '0 4px', whiteSpace: 'nowrap', minWidth: 0
-                        }}
-                      >
-                        글씨 지우기
-                      </button>
-                    )}
+                  <div className="linear-mt-4" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '6px' }}>
                     <button
                       type="button"
                       className="linear-button linear-button--primary"
                       onClick={handleTextInsert}
                       disabled={!textInput.trim()}
                       style={{
-                        fontSize: '14px', height: '48px', border: 'var(--border-width) solid var(--linear-neutral-500)', flex: 1,
+                        fontSize: '14px', height: '48px', border: 'var(--border-width) solid var(--linear-neutral-500)', width: '100%',
                         padding: '0 4px', whiteSpace: 'nowrap', minWidth: 0
                       }}
                     >
                       글씨 넣기
                     </button>
+                    {selectedText && (
+                      <button
+                        type="button"
+                        className="linear-button linear-button--secondary"
+                        onClick={handleTextDelete}
+                        style={{
+                          fontSize: '14px', height: '48px', border: 'var(--border-width) solid var(--linear-neutral-500)', width: '100%',
+                          padding: '0 4px', whiteSpace: 'nowrap', minWidth: 0
+                        }}
+                      >
+                        글씨 지우기
+                      </button>
+                    )}
                   </div>
                   {!textInput.trim() && (
                     <p style={{ margin: 0, fontSize: '14px', color: 'var(--linear-secondary-400)' }}>넣을 글씨를 먼저 써 주세요</p>
@@ -822,7 +853,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                             onClick={(event) => {
                               // 키보드로 포커스한 '되돌리기'는 안내와 함께 사라지므로, 되살아난 글씨를 이어 고칠 수 있게 글씨 입력 칸으로 포커스를 옮깁니다(UX5-7).
                               // 마우스·터치로 누른 경우는 옮기지 않습니다(휴대폰에서 키보드가 올라오지 않게).
-                              const isKeyboardFocused = event.currentTarget.matches(':focus-visible');
+                              const isKeyboardFocused = isKeyboardActivationClick(event);
                               onUndoTextDelete();
                               if (isKeyboardFocused) textInputRef.current?.focus();
                             }}
@@ -911,7 +942,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
 
                 <div>
                   <p style={{ fontSize: "var(--linear-text-sm)", marginBottom: "var(--linear-space-1)" }}>글씨 색</p>
-                  <div role="group" aria-label="글씨 색" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: '4px', alignItems: 'stretch' }}>
+                  <div role="group" aria-label="글씨 색" className="editor-text-color-grid">
                     {TEXT_COLOR_SWATCHES.map((swatch) => {
                       const isSelectedColor = displayedFontColor.toLowerCase() === swatch.hex.toLowerCase();
                       return (
@@ -926,8 +957,6 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                           style={{
                             width: '100%',
                             minWidth: 0,
-                            height: '36px',
-                            minHeight: '36px',
                             padding: 0,
                             backgroundColor: swatch.hex,
                             border: 'var(--border-width) solid var(--linear-neutral-500)',
@@ -946,7 +975,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                       className="linear-input"
                       aria-label="직접 글씨 색 고르기"
                       title="직접 글씨 색 고르기"
-                      style={{ borderColor: 'var(--linear-neutral-300)', width: '100%', minWidth: 0, height: 'auto', minHeight: '36px', padding: '2px' }}
+                      style={{ borderColor: 'var(--linear-neutral-300)', width: '100%', minWidth: 0, height: 'auto', padding: '2px' }}
                       value={displayedFontColor}
                       onChange={(e) => handleFontColorChange(e.target.value)}
                     />
@@ -1156,7 +1185,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                     className={`linear-button ${isReplacingSelectedSticker ? 'linear-button--primary' : 'linear-button--secondary'}`}
                     aria-pressed={isReplacingSelectedSticker}
                     onClick={() => setIsStickerReplaceMode((prev) => !prev)}
-                    style={{ width: '100%', minHeight: '40px', padding: '0 8px', fontSize: '14px', whiteSpace: 'nowrap' }}
+                    style={{ width: '100%', minHeight: '44px', padding: '0 8px', fontSize: '14px', whiteSpace: 'nowrap' }}
                   >
                     {isReplacingSelectedSticker ? <span aria-hidden="true">✓ </span> : null}
                     고른 스티커 바꾸기

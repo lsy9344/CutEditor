@@ -45,6 +45,7 @@ import {
   getReplacedStickerPlacement,
   getStickerPlacement,
   loadStickerDimensions,
+  tryLoadStickerDimensions,
 } from './utils/stickerSizing'
 import type { CanvasPoint } from './utils/stickerDrag'
 import {
@@ -66,7 +67,10 @@ import {
   getMobileSaveFallback,
   isAndroidInAppBrowser,
   isShareAbortError,
+  SAVE_LONG_PRESS_DURATION_MS,
+  SAVE_LONG_PRESS_MOVE_TOLERANCE_PX,
   shouldDownloadBeforeShare,
+  shouldRecordLongPressOnTouchCancel,
   shouldShowManualSaveHintImmediately,
 } from './utils/exportBehavior'
 import { exportStageToBlob } from './utils/stageExport'
@@ -101,7 +105,7 @@ import { findParentHost, getLocalSaveUrl, isMessageFromHost, isPhotoDataUrl } fr
 import { getAnalyticsScreen, getSafeImageFileType, getStickerAnalyticsId, trackUsage, trackUsageThrottled } from './utils/usageTracking'
 import { getCurrentScreenId, setAnalyticsUserProperties, trackScreen, type AnalyticsParams } from './utils/googleAnalytics'
 import type { TutorialCardTarget, TutorialMenuTarget, TutorialMode, TutorialScreen, TutorialTarget } from './ui/tutorialSteps'
-import { getNextTutorialStep, getQuickTutorialSteps, getTutorialSteps, isTutorialCardTarget, shouldOpenTutorialOnLoad } from './ui/tutorialSteps'
+import { getNextTutorialStep, getQuickTutorialSteps, getTutorialHighlightTargets, getTutorialSteps, isTutorialCardTarget, shouldOpenTutorialOnLoad } from './ui/tutorialSteps'
 import { getInlineStatusView, getNoticeView, splitPhotosByLayout, STORE_SAVE_MISSED_LINES } from './state/appNotice'
 import type { AppNotice, ImportRequestSource, InlineStatus, NoticeActionId, NoticeTone } from './state/appNotice'
 import type { FocusReturnOrigin, PickFocusTarget } from './state/modalFocus'
@@ -228,7 +232,7 @@ type PendingBoothyImportState = {
 type HeldSticker = { sticker: CanvasSticker; dropCenter: CanvasPoint | null }; // 붙이기를 미룬 스티커와 끌어 놓은 점
 const BOOTHY_HOST_SAVE_TIMEOUT_MS = 30_000;
 const TUTORIAL_STEP_OPTIONS = { hasCutoutMenu: PHOTO_EDIT_FEATURES.cutout, photoEditSections: getPhotoEditSections(PHOTO_EDIT_FEATURES) }
-const QUICK_TUTORIAL_STEPS = getQuickTutorialSteps()
+const QUICK_TUTORIAL_STEPS = getQuickTutorialSteps(TUTORIAL_STEP_OPTIONS)
 const TUTORIAL_STEPS = getTutorialSteps(TUTORIAL_STEP_OPTIONS)
 // 프레임 색을 바꿀 수 없는 틀(1컷 '사진에 글씨새기기', 달력 장)은 ⑧ 글만 다릅니다(단계 수·순서는 같음)
 const TUTORIAL_STEPS_FRAME_COLOR_LOCKED = getTutorialSteps({ ...TUTORIAL_STEP_OPTIONS, frameColorLock: 'frame' })
@@ -812,6 +816,7 @@ function App() {
   }, [isNoticeOpen, isExportInFlight, cutoutBusyId, inlineStatus]);
 
   const applyEditorDocument = (nextDocument: EditorDocument) => {
+    cancelPendingStickerReplace();
     setEditorState((previous) => ({
       ...previous,
       userImages: nextDocument.userImages,
@@ -2159,22 +2164,44 @@ function App() {
   };
 
   const stickerReplaceRequestRef = useRef(0);
+  const failedStickerIdsRef = useRef<ReadonlySet<string>>(new Set());
+  const stickerReloadNonceRef = useRef(0);
+  const [stickerReloadRequest, setStickerReloadRequest] = useState<{ stickerId: string; nonce: number } | null>(null);
+  const cancelPendingStickerReplace = () => {
+    stickerReplaceRequestRef.current += 1;
+  };
+  const handleFailedStickerIdsChange = useCallback((ids: ReadonlySet<string>) => {
+    failedStickerIdsRef.current = ids;
+  }, []);
 
   // 고른 일반 스티커를 삭제 없이 다른 스티커로 바로 바꿉니다(중심·긴 변 크기·회전·뒤집기·틴트 유지, 되돌리기 한 단계).
+  // 같은 스티커라도 불러오기에 실패한 상태라면 다시 불러오기를 허용하고, 새 스티커가 불러오기에 실패하면 기존 스티커를 유지합니다.
   const handleStickerReplace = async (stickerId: string, nextSrc: string) => {
-    setMobilePanel(null);
     if (isCutoutLocked()) return;
     const initialTarget = currentDocumentRef.current.stickers.find((sticker) => sticker.id === stickerId && !sticker.cutout);
-    if (!initialTarget || initialTarget.src === nextSrc) return;
+    const isFailedTarget = failedStickerIdsRef.current.has(stickerId);
+    if (!initialTarget || (initialTarget.src === nextSrc && !isFailedTarget)) return;
     setCanvasMode('editor');
     const requestId = ++stickerReplaceRequestRef.current;
-    const dimensions = await loadStickerDimensions(nextSrc, {
-      fallbackWidth: DEFAULT_STICKER_WIDTH,
-      fallbackHeight: DEFAULT_STICKER_HEIGHT,
-    });
-    if (requestId !== stickerReplaceRequestRef.current || isCutoutLocked()) return;
+    const dimensions = await tryLoadStickerDimensions(nextSrc);
+    if (requestId !== stickerReplaceRequestRef.current || isCutoutLocked() || !dimensions) return;
     const latestTarget = currentDocumentRef.current.stickers.find((sticker) => sticker.id === stickerId && !sticker.cutout);
-    if (!latestTarget || latestTarget.src === nextSrc) return;
+    if (!latestTarget) return;
+    const isLatestFailed = failedStickerIdsRef.current.has(stickerId);
+    if (latestTarget.src === nextSrc) {
+      if (!isLatestFailed) return;
+      setMobilePanel(null);
+      if (latestTarget.width !== dimensions.width || latestTarget.height !== dimensions.height) {
+        setStickers((previous) => previous.map((sticker) => (
+          sticker.id === stickerId && !sticker.cutout
+            ? { ...sticker, ...getReplacedStickerPlacement(sticker, dimensions) }
+            : sticker
+        )));
+      }
+      setStickerReloadRequest({ stickerId, nonce: ++stickerReloadNonceRef.current });
+      return;
+    }
+    setMobilePanel(null);
     trackUsage('sticker_replace', getStickerAnalyticsId(nextSrc));
     flushHistory();
     setStickers((previous) => previous.map((sticker) => {
@@ -2201,6 +2228,7 @@ function App() {
   }
 
   const handleStickerDelete = (stickerId: string) => {
+    cancelPendingStickerReplace();
     trackUsage('sticker_delete', { is_cutout: Boolean(stickers.find((sticker) => sticker.id === stickerId)?.cutout) });
     setStickers(prev => prev.filter(sticker => sticker.id !== stickerId));
 
@@ -2561,10 +2589,9 @@ function App() {
     warn: (message, error) => console.warn(message, error),
   });
 
-  const SAVE_LONG_PRESS_MOVE_TOLERANCE_PX = 12;
   const hasSaveLongPressRef = useRef(false);
   const saveLongPressTimerRef = useRef<number | null>(null);
-  const saveLongPressTouchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const saveLongPressTouchStartRef = useRef<{ x: number; y: number; startedAt: number } | null>(null);
   const clearSaveLongPressTimer = useCallback(() => {
     if (saveLongPressTimerRef.current !== null) {
       window.clearTimeout(saveLongPressTimerRef.current);
@@ -3009,7 +3036,7 @@ function App() {
   const handleTutorialOpen = () => {
     const activeElement = document.activeElement;
     tutorialOpenerRef.current = activeElement instanceof HTMLElement && activeElement !== document.body ? activeElement : null;
-    trackUsage('tutorial_open');
+    trackUsage('tutorial_open', { tutorial_mode: 'full' });
     setMobilePanel(null);
     setTutorialMode('full');
     setTutorialStep(0);
@@ -3155,6 +3182,8 @@ function App() {
       onTextDelete={handleTextDelete}
       onStickerDelete={handleStickerDelete}
       onStickerDrop={(src, dropCenter) => handleStickerInsert(src, { dropCenter })}
+      stickerReloadRequest={stickerReloadRequest}
+      onFailedStickerIdsChange={handleFailedStickerIdsChange}
       onStickerUpdate={handleStickerUpdate}
       tutorialAnchorRefs={tutorialAnchorRefs}
     />
@@ -3174,7 +3203,7 @@ function App() {
     : { padding: '0 4px' };
 
   // 튜토리얼 강조는 단계 숫자가 아니라 대상으로 정합니다(설계 8장). 배치에 따라 레일 또는 툴바 버튼을 가리킵니다.
-  const tutorialTarget: TutorialTarget | null = tutorialStep === null ? null : activeTutorialSteps[tutorialStep]?.target ?? null
+  const tutorialTargets: readonly TutorialTarget[] = tutorialStep === null ? [] : getTutorialHighlightTargets(activeTutorialSteps[tutorialStep])
   const railTutorialRefs: Record<TutorialMenuTarget, React.RefObject<HTMLButtonElement>> = {
     frames: railFrameButtonRef, calendar: railCalendarButtonRef, text: railTextButtonRef, sticker: railStickerButtonRef, cutout: railCutoutButtonRef, save: railSaveButtonRef,
   }
@@ -3185,9 +3214,13 @@ function App() {
   const cardTutorialRefs: Record<TutorialCardTarget, React.RefObject<HTMLElement>[]> = {
     erase: [tutorialEraseRef, tutorialCardRef], color: [tutorialColorRef, tutorialCardRef], frameColor: [tutorialFrameColorRef, tutorialCardRef],
   }
-  const tutorialTargetRefs = activeTutorialSteps.map((tutorialItem) => (isTutorialCardTarget(tutorialItem.target)
-    ? cardTutorialRefs[tutorialItem.target]
-    : [(isMobileEditor ? toolbarTutorialRefs : railTutorialRefs)[tutorialItem.target]]))
+  const tutorialTargetRefs = activeTutorialSteps.map((tutorialItem) => {
+    if (isTutorialCardTarget(tutorialItem.target)) return cardTutorialRefs[tutorialItem.target];
+    const menuRefs = isMobileEditor ? toolbarTutorialRefs : railTutorialRefs;
+    return getTutorialHighlightTargets(tutorialItem)
+      .filter((highlight): highlight is TutorialMenuTarget => !isTutorialCardTarget(highlight))
+      .map((highlight) => menuRefs[highlight]);
+  })
   const tutorialScreen: TutorialScreen = !isMobileEditor ? 'desktop' : layoutMedia.isShortLandscape ? 'shortLandscape' : 'phonePortrait'
 
   const mobileSheetTitle = mobilePanel === 'frames'
@@ -3257,7 +3290,7 @@ function App() {
             onOpenTutorial={handleTutorialOpen}
             isSaveDisabled={!selectedLayout || isExportInFlight}
             saveDisabledReason={selectedLayout ? undefined : SAVE_NEEDS_LAYOUT_MESSAGE}
-            tutorialTarget={tutorialTarget}
+            tutorialTargets={tutorialTargets}
             frameButtonRef={railFrameButtonRef}
             calendarButtonRef={railCalendarButtonRef}
             textButtonRef={railTextButtonRef}
@@ -3320,7 +3353,7 @@ function App() {
               <button
                 ref={toolbarFrameButtonRef}
                 type="button"
-                className={`linear-button ${mobilePanel === 'frames' ? 'linear-button--primary' : 'linear-button--secondary'}${tutorialTarget === 'frames' ? ' tutorial-highlight' : ''}`}
+                className={`linear-button ${mobilePanel === 'frames' ? 'linear-button--primary' : 'linear-button--secondary'}${tutorialTargets.includes('frames') ? ' tutorial-highlight' : ''}`}
                 style={mobileMenuButtonStyle}
                 onClick={(event) => {
                   mobileSheetOpenerRef.current = event.currentTarget;
@@ -3333,7 +3366,7 @@ function App() {
               <button
                 ref={toolbarCalendarButtonRef}
                 type="button"
-                className={`linear-button ${mobilePanel === 'calendar' ? 'linear-button--primary' : 'linear-button--secondary'}${tutorialTarget === 'calendar' ? ' tutorial-highlight' : ''}`}
+                className={`linear-button ${mobilePanel === 'calendar' ? 'linear-button--primary' : 'linear-button--secondary'}${tutorialTargets.includes('calendar') ? ' tutorial-highlight' : ''}`}
                 style={mobileMenuButtonStyle}
                 onClick={(event) => {
                   mobileSheetOpenerRef.current = event.currentTarget;
@@ -3346,7 +3379,7 @@ function App() {
               <button
                 ref={toolbarTextButtonRef}
                 type="button"
-                className={`linear-button ${mobilePanel === 'text' ? 'linear-button--primary' : 'linear-button--secondary'}${tutorialTarget === 'text' ? ' tutorial-highlight' : ''}`}
+                className={`linear-button ${mobilePanel === 'text' ? 'linear-button--primary' : 'linear-button--secondary'}${tutorialTargets.includes('text') ? ' tutorial-highlight' : ''}`}
                 style={mobileMenuButtonStyle}
                 onClick={(event) => {
                   mobileSheetOpenerRef.current = event.currentTarget;
@@ -3359,7 +3392,7 @@ function App() {
               <button
                 ref={toolbarStickerButtonRef}
                 type="button"
-                className={`linear-button ${mobilePanel === 'sticker' ? 'linear-button--primary' : 'linear-button--secondary'}${tutorialTarget === 'sticker' ? ' tutorial-highlight' : ''}`}
+                className={`linear-button ${mobilePanel === 'sticker' ? 'linear-button--primary' : 'linear-button--secondary'}${tutorialTargets.includes('sticker') ? ' tutorial-highlight' : ''}`}
                 style={mobileMenuButtonStyle}
                 onClick={(event) => {
                   mobileSheetOpenerRef.current = event.currentTarget;
@@ -3373,7 +3406,7 @@ function App() {
                 <button
                   ref={toolbarCutoutButtonRef}
                   type="button"
-                  className={`linear-button ${mobilePanel === 'cutout' ? 'linear-button--primary' : 'linear-button--secondary'}${tutorialTarget === 'cutout' ? ' tutorial-highlight' : ''}`}
+                  className={`linear-button ${mobilePanel === 'cutout' ? 'linear-button--primary' : 'linear-button--secondary'}${tutorialTargets.includes('cutout') ? ' tutorial-highlight' : ''}`}
                   style={mobileMenuButtonStyle}
                   aria-label={CUTOUT_COPY.sectionTitle}
                   onClick={(event) => {
@@ -3388,7 +3421,7 @@ function App() {
               <button
                 ref={toolbarSaveButtonRef}
                 type="button"
-                className={`linear-button linear-button--primary${tutorialTarget === 'save' ? ' tutorial-highlight' : ''}`}
+                className={`linear-button linear-button--primary${tutorialTargets.includes('save') ? ' tutorial-highlight' : ''}`}
                 onClick={handleSaveRequest}
                 disabled={!selectedLayout || isExportInFlight}
                 title={selectedLayout ? undefined : SAVE_NEEDS_LAYOUT_MESSAGE}
@@ -3599,119 +3632,169 @@ function App() {
       )}
 
       {/* 모바일: 내보내기 오버레이 (사진에 저장) */}
-      {exportOverlayOpen && (
-        <div
-          ref={exportOverlayRef}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="export-overlay-title"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'var(--linear-backdrop)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 16,
-            zIndex: 9999,
-          }}
-          className="linear-fade-in"
-        >
+      {exportOverlayOpen && (() => {
+        const isShortLandscapeOverlay = layoutMedia.isShortLandscape;
+        const exportGuideContent = (
+          <>
+            <p role="status" style={{ marginBottom: isShortLandscapeOverlay ? 8 : 12 }}>
+              {getExportSaveGuide({ hasDownloadStarted: hasExportDownloadStarted, isManualSaveRequired: exportManualSaveRequired })}
+            </p>
+            {exportMissingStickerCount > 0 && (
+              <p className="linear-status--warning" style={{ marginBottom: isShortLandscapeOverlay ? 8 : 12 }}>{CUTOUT_COPY.missingStickers(exportMissingStickerCount)}</p>
+            )}
+            {isStoreSaveMissed && !isStickerExportPreview && ( // 스티커는 원래 이 기기에만 저장합니다
+              <p className="linear-status--warning" style={{ marginBottom: isShortLandscapeOverlay ? 8 : 12 }}>{STORE_SAVE_MISSED_LINES.join(' ')}</p>
+            )}
+          </>
+        );
+        const exportPreviewImage = exportObjectUrl ? (
+          <img
+            src={exportObjectUrl}
+            alt="저장할 사진 미리보기"
+            draggable={false}
+            onContextMenu={recordSaveLongPress}
+            onTouchStart={(event) => {
+              clearSaveLongPressTimer();
+              if (event.touches.length !== 1) return;
+              const touch = event.touches[0];
+              saveLongPressTouchStartRef.current = { x: touch.clientX, y: touch.clientY, startedAt: Date.now() };
+              saveLongPressTimerRef.current = window.setTimeout(recordSaveLongPress, SAVE_LONG_PRESS_DURATION_MS);
+            }}
+            onTouchEnd={clearSaveLongPressTimer}
+            onTouchMove={(event) => {
+              if (event.touches.length !== 1) {
+                clearSaveLongPressTimer();
+                return;
+              }
+              const start = saveLongPressTouchStartRef.current;
+              if (!start) return;
+              const touch = event.touches[0];
+              if (Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > SAVE_LONG_PRESS_MOVE_TOLERANCE_PX) {
+                clearSaveLongPressTimer();
+              }
+            }}
+            onTouchCancel={() => {
+              const start = saveLongPressTouchStartRef.current;
+              const elapsedMs = start ? Date.now() - start.startedAt : 0;
+              if (shouldRecordLongPressOnTouchCancel({ hasTouchStart: start !== null, elapsedMs })) {
+                recordSaveLongPress();
+              } else {
+                clearSaveLongPressTimer();
+              }
+            }}
+            style={isShortLandscapeOverlay
+              ? { width: 'auto', maxWidth: '100%', height: 'auto', maxHeight: isStickerExportPreview ? '40dvh' : '48dvh', objectFit: 'contain', display: 'block', borderRadius: 8 }
+              : { width: '100%', height: 'auto', maxHeight: isStickerExportPreview ? '40dvh' : '48dvh', objectFit: 'contain', display: 'block', borderRadius: 8, marginBottom: 12 }}
+          />
+        ) : null;
+        const exportActionButtons = (
+          <div className="linear-flex" style={{ justifyContent: 'flex-end', flexShrink: 0, paddingTop: isShortLandscapeOverlay ? 4 : 12 }}>
+            <button
+              type="button"
+              className="linear-button linear-button--secondary"
+              style={{ minHeight: '44px' }}
+              onClick={() => {
+                const mobileSaveFallback = getMobileSaveFallback({
+                  userAgent: getCurrentUserAgent(),
+                  isStandalone: isStandaloneDisplayMode(),
+                });
+
+                if (mobileSaveFallback === 'manual-preview') {
+                  setExportManualSaveRequired(true);
+                  return;
+                }
+
+                // 이미지 열기(폴백): 새 탭 미리보기로 현재 편집 화면을 유지
+                if (exportObjectUrl) {
+                  openExportPreview(exportObjectUrl);
+                }
+              }}
+            >
+              사진 크게 보기
+            </button>
+            <button
+              type="button"
+              className="linear-button linear-button--primary"
+              style={{ minHeight: '44px' }}
+              onClick={handleMobileSaveToPhotos}
+            >
+              사진에 저장
+            </button>
+          </div>
+        );
+
+        return (
           <div
-            ref={exportOverlayCardRef}
-            tabIndex={-1}
-            onKeyDown={handleExportOverlayKeyDown}
-            className="linear-card"
-            style={{ maxWidth: 520, width: '100%', maxHeight: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: 'var(--shadow-lg)' }}
+            ref={exportOverlayRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="export-overlay-title"
+            style={{
+              position: 'fixed',
+              inset: 0,
+              backgroundColor: 'var(--linear-backdrop)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: isShortLandscapeOverlay ? 8 : 16,
+              zIndex: 9999,
+            }}
+            className="linear-fade-in"
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexShrink: 0 }}>
-              <h3 id="export-overlay-title">사진이 준비됐어요</h3>
-              <button
-                type="button"
-                className="linear-button linear-button--secondary"
-                onClick={handleCloseExportOverlay}
-                style={{ minHeight: '44px', minWidth: '44px', fontSize: '14px' }}
-              >
-                닫기
-              </button>
-            </div>
-            <div style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto' }}>
-              <p role="status" style={{ marginBottom: 12 }}>
-                {getExportSaveGuide({ hasDownloadStarted: hasExportDownloadStarted, isManualSaveRequired: exportManualSaveRequired })}
-              </p>
-              {exportMissingStickerCount > 0 && (
-                <p className="linear-status--warning" style={{ marginBottom: 12 }}>{CUTOUT_COPY.missingStickers(exportMissingStickerCount)}</p>
+            <div
+              ref={exportOverlayCardRef}
+              tabIndex={-1}
+              onKeyDown={handleExportOverlayKeyDown}
+              className="linear-card"
+              style={{
+                maxWidth: isShortLandscapeOverlay ? 720 : 520,
+                width: '100%',
+                maxHeight: '100%',
+                display: 'flex',
+                flexDirection: 'column',
+                overflow: 'hidden',
+                boxShadow: 'var(--shadow-lg)',
+                ...(isShortLandscapeOverlay ? { padding: '12px 16px' } : {}),
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isShortLandscapeOverlay ? 8 : 12, flexShrink: 0 }}>
+                <h3 id="export-overlay-title">사진이 준비됐어요</h3>
+                <button
+                  type="button"
+                  className="linear-button linear-button--secondary"
+                  onClick={handleCloseExportOverlay}
+                  style={{ minHeight: '44px', minWidth: '44px', fontSize: '14px' }}
+                >
+                  닫기
+                </button>
+              </div>
+              {isShortLandscapeOverlay ? (
+                <div style={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'row', gap: 16, alignItems: 'stretch', overflow: 'hidden' }}>
+                  {exportPreviewImage && (
+                    <div style={{ flex: '0 0 auto', maxWidth: '45%', display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 0 }}>
+                      {exportPreviewImage}
+                    </div>
+                  )}
+                  <div style={{ flex: '1 1 0%', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 8 }}>
+                    <div style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto' }}>
+                      {exportGuideContent}
+                    </div>
+                    {exportActionButtons}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto' }}>
+                    {exportGuideContent}
+                    {exportPreviewImage}
+                  </div>
+                  {exportActionButtons}
+                </>
               )}
-              {isStoreSaveMissed && !isStickerExportPreview && ( // 스티커는 원래 이 기기에만 저장합니다
-                <p className="linear-status--warning" style={{ marginBottom: 12 }}>{STORE_SAVE_MISSED_LINES.join(' ')}</p>
-              )}
-              {exportObjectUrl && (
-                <img
-                  src={exportObjectUrl}
-                  alt="저장할 사진 미리보기"
-                  draggable={false}
-                  onContextMenu={recordSaveLongPress}
-                  onTouchStart={(event) => {
-                    clearSaveLongPressTimer();
-                    if (event.touches.length !== 1) return;
-                    const touch = event.touches[0];
-                    saveLongPressTouchStartRef.current = { x: touch.clientX, y: touch.clientY };
-                    saveLongPressTimerRef.current = window.setTimeout(recordSaveLongPress, 500);
-                  }}
-                  onTouchEnd={clearSaveLongPressTimer}
-                  onTouchMove={(event) => {
-                    if (event.touches.length !== 1) {
-                      clearSaveLongPressTimer();
-                      return;
-                    }
-                    const start = saveLongPressTouchStartRef.current;
-                    if (!start) return;
-                    const touch = event.touches[0];
-                    if (Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > SAVE_LONG_PRESS_MOVE_TOLERANCE_PX) {
-                      clearSaveLongPressTimer();
-                    }
-                  }}
-                  onTouchCancel={clearSaveLongPressTimer}
-                  style={{ width: '100%', height: 'auto', maxHeight: isStickerExportPreview ? '40dvh' : '48dvh', objectFit: 'contain', display: 'block', borderRadius: 8, marginBottom: 12 }}
-                />
-              )}
-            </div>
-            <div className="linear-flex" style={{ justifyContent: 'flex-end', flexShrink: 0, paddingTop: 12 }}>
-              <button
-                type="button"
-                className="linear-button linear-button--secondary"
-                style={{ minHeight: '44px' }}
-                onClick={() => {
-                  const mobileSaveFallback = getMobileSaveFallback({
-                    userAgent: getCurrentUserAgent(),
-                    isStandalone: isStandaloneDisplayMode(),
-                  });
-
-                  if (mobileSaveFallback === 'manual-preview') {
-                    setExportManualSaveRequired(true);
-                    return;
-                  }
-
-                  // 이미지 열기(폴백): 새 탭 미리보기로 현재 편집 화면을 유지
-                  if (exportObjectUrl) {
-                    openExportPreview(exportObjectUrl);
-                  }
-                }}
-              >
-                사진 크게 보기
-              </button>
-              <button
-                type="button"
-                className="linear-button linear-button--primary"
-                style={{ minHeight: '44px' }}
-                onClick={handleMobileSaveToPhotos}
-              >
-                사진에 저장
-              </button>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   )
 }

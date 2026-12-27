@@ -181,3 +181,21 @@ export function getMobileExportLimits({
 export function isShareAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
 }
+
+// 휴대폰 저장 미리보기 이미지 길게 누르기 판정 기준:
+// - 12px 이내 미세 흔들림은 길게 누르기로 허용(스와이프·스크롤은 취소)
+// - iOS Safari·일부 Android WebView는 ~350ms 시점에 네이티브 저장 시트를 띄우며 touchcancel을 먼저 보내므로,
+//   흔들림 없이 300ms 이상 누른 뒤 온 touchcancel도 길게 누르기로 인정합니다.
+export const SAVE_LONG_PRESS_DURATION_MS = 500;
+export const SAVE_LONG_PRESS_CANCEL_MIN_MS = 300;
+export const SAVE_LONG_PRESS_MOVE_TOLERANCE_PX = 12;
+
+export function shouldRecordLongPressOnTouchCancel({
+  hasTouchStart,
+  elapsedMs,
+}: {
+  hasTouchStart: boolean;
+  elapsedMs: number;
+}): boolean {
+  return hasTouchStart && Number.isFinite(elapsedMs) && elapsedMs >= SAVE_LONG_PRESS_CANCEL_MIN_MS;
+}

@@ -1,7 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { createHoldRepeatController, HOLD_REPEAT_DELAY_MS, HOLD_REPEAT_INTERVAL_MS } from "../../src/utils/holdRepeat.ts";
+import { readFileSync } from "node:fs";
+import {
+  createHoldRepeatController,
+  HOLD_REPEAT_CLICK_SUPPRESS_MS,
+  HOLD_REPEAT_DELAY_MS,
+  HOLD_REPEAT_INTERVAL_MS,
+} from "../../src/utils/holdRepeat.ts";
 
 const createFakeScheduler = () => {
   let nextId = 1;
@@ -158,4 +164,50 @@ test("키보드 활성화(start 없이 consumeClick)와 연속 start 호출도 �
   assert.equal(count, 101);
   assert.equal(fake.timeouts.size, 0);
   assert.equal(fake.intervals.size, 0);
+});
+
+test("꾹 누르다 버튼 밖으로 나갔다 다시 들어와 뗄 때(pause → stop suppress)도 중복 click을 막고, 밖에서 떼면 막지 않는다", () => {
+  const fake = createFakeScheduler();
+  const controller = createHoldRepeatController(fake.scheduler);
+  let count = 0;
+  const increment = () => { count += 1; };
+
+  // 1) 반복 시작 → 버튼 밖 이탈(pause) → 재진입 후 버튼 위에서 뗌(suppressNextClick: true) → 직후 click 무시
+  controller.start(increment, "plus");
+  fake.fireTimeout();
+  assert.equal(count, 1);
+
+  controller.pause();
+  assert.equal(controller.isHolding(), false);
+  assert.equal(fake.intervals.size, 0, "버튼 밖으로 나가면 연속 반복 타이머는 즉시 멈춰야 합니다");
+
+  controller.stop({ suppressNextClick: true });
+  const suppressTimer = [...fake.timeouts.values()][0];
+  assert.equal(suppressTimer?.ms, HOLD_REPEAT_CLICK_SUPPRESS_MS, "모바일 지연 click 경합을 막기 위해 400ms 억제 창을 둡니다");
+  controller.consumeClick(increment, "plus");
+  assert.equal(count, 1, "이탈 후 재진입해 뗄 때 브라우저가 보내는 click은 중복 실행하면 안 됩니다");
+
+  // 2) 반복 시작 → 버튼 밖 이탈(pause) → 버튼 밖에서 뗌(suppressNextClick: false) → 다음 입력은 즉시 실행
+  controller.start(increment, "plus");
+  fake.fireTimeout();
+  assert.equal(count, 2);
+
+  controller.pause();
+  controller.stop({ suppressNextClick: false });
+  controller.consumeClick(increment, "plus");
+  assert.equal(count, 3, "버튼 밖에서 뗀 뒤의 다음 클릭은 정상 실행되어야 합니다");
+
+  // 3) 억제 창 안에서도 clearSuppression(키보드 Enter/Space) 뒤에는 즉시 실행된다
+  controller.start(increment, "plus");
+  fake.fireTimeout();
+  controller.stop({ suppressNextClick: true });
+  controller.clearSuppression();
+  controller.consumeClick(increment, "plus");
+  assert.equal(count, 5, "키보드 활성화 직전 억제가 해제되어 클릭이 삼켜지지 않아야 합니다");
+});
+
+test("useHoldRepeat는 렌더마다 컨트롤러를 재생성하지 않고 lazy useState로 1회만 생성한다", () => {
+  const hookSource = readFileSync("src/hooks/useHoldRepeat.ts", "utf8");
+  assert.match(hookSource, /useState\(createHoldRepeatController\)/);
+  assert.doesNotMatch(hookSource, /useRef\(createHoldRepeatController\(\)\)/);
 });
