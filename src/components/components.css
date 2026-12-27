@@ -720,11 +720,31 @@ p {
   transform: none;
 }
 
+/* 글씨 색 원클릭 스와치 + 직접 색 고르기. 데스크톱은 7열 1행(36px), 모바일 시트는 아래 44px 규칙과 4열 배치를 따릅니다. */
+.editor-text-color-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  align-items: stretch;
+}
+
+.editor-text-color-grid > .linear-button,
+.editor-text-color-grid > .linear-input {
+  min-height: 36px;
+}
+
 /* 시트 안에서 누르는 것은 손가락 크기(44px)보다 작아지지 않습니다. */
 .app-mobile-sheet .linear-button,
 .app-mobile-sheet .linear-input,
 .app-mobile-sheet .linear-select {
   min-height: 44px;
+}
+
+@media (max-width: 520px) {
+  .app-mobile-sheet .editor-text-color-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
 }
 
 /* Canvas Stage Responsive Adjustments */

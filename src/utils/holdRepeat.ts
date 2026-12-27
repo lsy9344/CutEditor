@@ -3,6 +3,8 @@
 
 export const HOLD_REPEAT_DELAY_MS = 300;
 export const HOLD_REPEAT_INTERVAL_MS = 85;
+// 모바일 브라우저에서 pointerup 직후 합성 click이 지연 도착할 수 있어, 같은 버튼의 직후 click 억제 유지 시간을 둡니다.
+export const HOLD_REPEAT_CLICK_SUPPRESS_MS = 400;
 
 type TimerId = ReturnType<typeof setTimeout>;
 type IntervalId = ReturnType<typeof setInterval>;
@@ -10,6 +12,7 @@ type IntervalId = ReturnType<typeof setInterval>;
 export type HoldRepeatScheduler = {
   delayMs?: number;
   intervalMs?: number;
+  clickSuppressMs?: number;
   setTimeoutFn?: (callback: () => void, ms: number) => TimerId;
   clearTimeoutFn?: (id: TimerId) => void;
   setIntervalFn?: (callback: () => void, ms: number) => IntervalId;
@@ -23,7 +26,9 @@ export type HoldRepeatStopOptions = {
 export type HoldRepeatController = {
   start: (action: () => void, key?: string) => void;
   updateAction: (action: () => void) => void;
+  pause: () => void;
   stop: (options?: HoldRepeatStopOptions) => void;
+  clearSuppression: () => void;
   consumeClick: (action: () => void, key?: string) => void;
   isHolding: () => boolean;
 };
@@ -31,6 +36,7 @@ export type HoldRepeatController = {
 export const createHoldRepeatController = ({
   delayMs = HOLD_REPEAT_DELAY_MS,
   intervalMs = HOLD_REPEAT_INTERVAL_MS,
+  clickSuppressMs = HOLD_REPEAT_CLICK_SUPPRESS_MS,
   setTimeoutFn = (callback, ms) => setTimeout(callback, ms),
   clearTimeoutFn = (id) => clearTimeout(id),
   setIntervalFn = (callback, ms) => setInterval(callback, ms),
@@ -87,19 +93,26 @@ export const createHoldRepeatController = ({
     updateAction(action: () => void) {
       currentAction = action;
     },
+    pause() {
+      // 포인터가 버튼 밖으로 나가면 반복만 멈추고, 버튼으로 다시 돌아와 뗄 때의 중복 click 억제를 위해 activeKey·didRepeat는 유지합니다.
+      clearTimers();
+    },
     stop({ suppressNextClick = false }: HoldRepeatStopOptions = {}) {
       clearTimers();
       clearSuppressState();
       if (suppressNextClick && didRepeat && activeKey !== null) {
         suppressedKey = activeKey;
-        // pointerup 직후 같은 이벤트 턴에 click이 오지 않으면(버튼 비활성화·포인터 이탈 등) 다음 클릭/키보드 입력을 먹지 않게 해제합니다.
+        // pointerup 직후 합성 click이 오지 않으면(버튼 비활성화·포인터 이탈 등) 다음 클릭/키보드 입력을 먹지 않게 해제합니다.
         suppressClearTimer = setTimeoutFn(() => {
           suppressClearTimer = null;
           suppressedKey = null;
-        }, 0);
+        }, clickSuppressMs);
       }
       didRepeat = false;
       activeKey = null;
+    },
+    clearSuppression() {
+      clearSuppressState();
     },
     consumeClick(action: () => void, key = "") {
       clearTimers();

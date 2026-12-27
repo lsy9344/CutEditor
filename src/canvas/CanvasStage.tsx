@@ -38,7 +38,7 @@ import {
   getStickerTintMode,
 } from "./stickerTint";
 import { getAutoFitZoomChange, getEraseZoomView, getPickZoomView, getZoomToFit, PICK_GUIDE_SIDE_SPACE } from "./zoomSizing";
-import { getFreedPointerIds } from "./pointerCapture";
+import { getFreedPointerIds, KONVA_MOUSE_POINTER_ID } from "./pointerCapture";
 import { cleanupTransformer, guardTransformerAnchors } from "./transformerSafety";
 import { useHoldRepeat } from "../hooks/useHoldRepeat";
 import { getReadableMarkColor } from "../utils/colorContrast";
@@ -229,6 +229,8 @@ export type CanvasStageProps = {
   onTextDelete?: (textId: string) => void;
   onStickerDelete?: (stickerId: string) => void;
   onStickerDrop?: (src: string, dropCenter: CanvasPoint) => void; // 목록의 스티커를 캔버스에 끌어 놓음
+  stickerReloadRequest?: { stickerId: string; nonce: number } | null;
+  onFailedStickerIdsChange?: (ids: ReadonlySet<string>) => void;
   onStickerUpdate?: (stickerId: string, updates: Partial<{
     x: number;
     y: number;
@@ -330,6 +332,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   onTextDelete,
   onStickerDelete,
   onStickerDrop,
+  stickerReloadRequest = null,
+  onFailedStickerIdsChange,
   onStickerUpdate: onStickerUpdateProp
 }) => {
   // 모든 hook들을 먼저 호출 (조건부 렌더링 전에)
@@ -380,6 +384,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const [isSlotListFocused, setIsSlotListFocused] = useState(false); // 칸 버튼 목록은 포커스가 안에 있을 때만 보입니다
   const currentSlotIdRef = useRef<string | null>(null);
   const stickerLoadSourcesRef = useRef<Map<string, string>>(new Map());
+  const stickerLoadTokensRef = useRef<Map<string, number>>(new Map());
+  const nextStickerLoadTokenRef = useRef(0);
+  const handledStickerReloadNonceRef = useRef<number | null>(null);
   const stickerImageRefs = useRef<Record<string, Konva.Image | null>>({});
   const textNodeRefs = useRef<Record<string, Konva.Text>>({});
   // 빠른 선택 스와치 색상 (외부 설정으로 오버라이드 가능)
@@ -918,9 +925,45 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   // 캔버스 밖에서 손을 떼면 Konva에 남는 포인터 묶임을 풉니다. 남겨 두면 사라진 손잡이로 이벤트가 가서 오류가 납니다.
   // 떼는 이벤트는 Konva가 먼저 처리한 뒤에, 이동 이벤트는 Konva보다 먼저(capture) 봅니다.
   const activePointerIdsRef = useRef(new Set<number>());
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
   const transformerRefs = useRef(new Map<string, Konva.Transformer>());
   const transformerRefCallbacks = useRef(new Map<string, (node: Konva.Transformer | null) => void>());
   const { bindHoldRepeat } = useHoldRepeat();
+
+  // react-konva의 Stage 내부 reconciler는 상위 컴포넌트 useEffect보다 늦게 노드를 붙일 수 있어,
+  // ref 콜백과 useEffect 양쪽에서 같은 동기화 함수를 불러 Transformer가 첫 프레임부터 정확히 붙도록 보장합니다.
+  const syncStickerTransformer = useCallback((stickerId: string) => {
+    const tr = (transformerRefs.current.get(`sticker:${stickerId}`)
+      ?? stageRef.current?.findOne(`#transformer-${stickerId}`)) as Konva.Transformer | null | undefined;
+    if (!tr) return;
+
+    const node = stickerImageRefs.current[stickerId];
+    if (selectionRef.current === stickerId && node && node.getStage()) {
+      if (tr.nodes()[0] !== node || tr.nodes().length !== 1) {
+        tr.nodes([node]);
+      }
+    } else if (tr.nodes().length > 0) {
+      tr.nodes([]);
+    }
+    tr.getLayer()?.batchDraw();
+  }, []);
+
+  const syncTextTransformer = useCallback((textId: string) => {
+    const tr = (transformerRefs.current.get(`text:${textId}`)
+      ?? stageRef.current?.findOne(`#transformer-text-${textId}`)) as Konva.Transformer | null | undefined;
+    if (!tr) return;
+
+    const node = textNodeRefs.current[textId];
+    if (selectionRef.current === textId && node && node.getStage()) {
+      if (tr.nodes()[0] !== node || tr.nodes().length !== 1) {
+        tr.nodes([node]);
+      }
+    } else if (tr.nodes().length > 0) {
+      tr.nodes([]);
+    }
+    tr.getLayer()?.batchDraw();
+  }, []);
 
   const getTransformerRef = useCallback((key: string) => {
     let callback = transformerRefCallbacks.current.get(key);
@@ -929,6 +972,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         if (node) {
           guardTransformerAnchors(node);
           transformerRefs.current.set(key, node);
+          if (key.startsWith("sticker:")) {
+            syncStickerTransformer(key.slice("sticker:".length));
+          } else if (key.startsWith("text:")) {
+            syncTextTransformer(key.slice("text:".length));
+          }
           return;
         }
         const previous = transformerRefs.current.get(key);
@@ -941,7 +989,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       transformerRefCallbacks.current.set(key, callback);
     }
     return callback;
-  }, []);
+  }, [syncStickerTransformer, syncTextTransformer]);
 
   useEffect(() => {
     const transformers = transformerRefs.current;
@@ -969,16 +1017,27 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         stage?.releaseCapture(pointerId);
       });
     };
+    const releaseAllActivePointers = () => {
+      const stage = stageRef.current;
+      const pointerIds = new Set<number>([KONVA_MOUSE_POINTER_ID, ...activePointerIdsRef.current]);
+      activePointerIdsRef.current.clear();
+      pointerIds.forEach((pointerId) => {
+        stage?.releaseCapture(pointerId);
+      });
+    };
     const downEvents = ["pointerdown", "touchstart"] as const;
     const releaseEvents = ["pointerup", "pointercancel", "mouseup", "touchend", "touchcancel"] as const;
     const moveEvents = ["pointermove", "mousemove"] as const;
+    const resetEvents = ["blur", "contextmenu"] as const;
     downEvents.forEach((eventType) => window.addEventListener(eventType, trackDownPointers, true));
     releaseEvents.forEach((eventType) => window.addEventListener(eventType, releaseFreedCaptures));
     moveEvents.forEach((eventType) => window.addEventListener(eventType, releaseFreedCaptures, true));
+    resetEvents.forEach((eventType) => window.addEventListener(eventType, releaseAllActivePointers));
     return () => {
       downEvents.forEach((eventType) => window.removeEventListener(eventType, trackDownPointers, true));
       releaseEvents.forEach((eventType) => window.removeEventListener(eventType, releaseFreedCaptures));
       moveEvents.forEach((eventType) => window.removeEventListener(eventType, releaseFreedCaptures, true));
+      resetEvents.forEach((eventType) => window.removeEventListener(eventType, releaseAllActivePointers));
     };
   }, []);
 
@@ -1340,15 +1399,23 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     Array.from(stickerLoadSourcesRef.current.keys()).forEach((stickerId) => {
       if (!activeStickerIds.has(stickerId)) {
         stickerLoadSourcesRef.current.delete(stickerId);
+        stickerLoadTokensRef.current.delete(stickerId);
       }
     });
+
+    if (stickerReloadRequest && handledStickerReloadNonceRef.current !== stickerReloadRequest.nonce) {
+      handledStickerReloadNonceRef.current = stickerReloadRequest.nonce;
+      stickerLoadSourcesRef.current.delete(stickerReloadRequest.stickerId);
+    }
 
     stickers.forEach((sticker) => {
       if (stickerLoadSourcesRef.current.get(sticker.id) === sticker.src) {
         return;
       }
 
+      const loadToken = ++nextStickerLoadTokenRef.current;
       stickerLoadSourcesRef.current.set(sticker.id, sticker.src);
+      stickerLoadTokensRef.current.set(sticker.id, loadToken);
       setFailedStickerSources((prev) => {
         if (!prev.has(sticker.id)) return prev;
         const next = new Map(prev);
@@ -1361,7 +1428,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       const tryLoadStickerImage = () => {
         const candidateSrc = candidates[candidateIndex];
         if (!candidateSrc) {
-          if (stickerLoadSourcesRef.current.get(sticker.id) !== sticker.src) return;
+          if (stickerLoadTokensRef.current.get(sticker.id) !== loadToken) return;
           setLoadedStickerImages((prev) => new Map(prev).set(sticker.id, { src: sticker.src, image: null }));
           setFailedStickerSources((prev) => new Map(prev).set(sticker.id, sticker.src));
           return;
@@ -1370,10 +1437,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         const image = new window.Image();
         image.crossOrigin = "anonymous";
         image.onload = () => {
-          if (stickerLoadSourcesRef.current.get(sticker.id) !== sticker.src) return;
+          if (stickerLoadTokensRef.current.get(sticker.id) !== loadToken) return;
           setLoadedStickerImages((prev) => new Map(prev).set(sticker.id, { src: sticker.src, image }));
         };
         image.onerror = () => {
+          if (stickerLoadTokensRef.current.get(sticker.id) !== loadToken) return;
           candidateIndex += 1;
           tryLoadStickerImage();
         };
@@ -1382,7 +1450,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
       tryLoadStickerImage();
     });
-  }, [stickers]);
+  }, [stickers, stickerReloadRequest]);
+
+  useEffect(() => {
+    onFailedStickerIdsChange?.(new Set(failedStickerSources.keys()));
+  }, [failedStickerSources, onFailedStickerIdsChange]);
 
   const cutoutImagesState = getCutoutImagesState(stickers
     .filter((sticker) => sticker.cutout)
@@ -1443,20 +1515,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
   useEffect(() => {
     stickers.forEach((sticker) => {
-      const node = stickerImageRefs.current[sticker.id];
-      if (!node) return;
-
-      const tr = node.getStage()?.findOne(`#transformer-${sticker.id}`) as Konva.Transformer | null;
-      if (!tr) return;
-
-      if (selection === sticker.id) {
-        tr.nodes([node]);
-      } else if (tr.nodes().length > 0) {
-        tr.nodes([]);
-      }
-      tr.getLayer()?.batchDraw();
+      syncStickerTransformer(sticker.id);
     });
-  }, [loadedStickerImages, selection, stickers]);
+  }, [exportMode, loadedStickerImages, photoEdit.toolMode, selection, stickers, syncStickerTransformer]);
 
   useEffect(() => {
     texts.forEach((textItem) => {
@@ -2965,6 +3026,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         <KonvaImage
                           ref={(node) => {
                             stickerImageRefs.current[sticker.id] = node;
+                            syncStickerTransformer(sticker.id);
                           }}
                           image={stickerImage}
                           x={sticker.x}
@@ -3037,7 +3099,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                           onPointerDown={(event) => startBrushStroke(event, sticker.id)}
                         />
                       )}
-                      {isSelected && !exportMode && photoEdit.toolMode === "none" && (
+                      {Boolean(stickerImage) && isSelected && !exportMode && photoEdit.toolMode === "none" && (
                         <Transformer
                           id={`transformer-${sticker.id}`}
                           ref={getTransformerRef(`sticker:${sticker.id}`)}
@@ -3087,6 +3149,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         ref={(node) => {
                           if (node) textNodeRefs.current[textItem.id] = node;
                           else delete textNodeRefs.current[textItem.id];
+                          syncTextTransformer(textItem.id);
                         }}
                         x={textItem.x}
                         y={textItem.y}

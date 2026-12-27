@@ -56,6 +56,16 @@ const getPinnedBarTop = (button: HTMLElement): number => {
   return button.getBoundingClientRect().top;
 };
 
+const getUnionRect = (elements: readonly HTMLElement[]) => {
+  if (elements.length === 0) return null;
+  const rects = elements.map((element) => element.getBoundingClientRect());
+  const top = Math.min(...rects.map((rect) => rect.top));
+  const left = Math.min(...rects.map((rect) => rect.left));
+  const right = Math.max(...rects.map((rect) => rect.right));
+  const bottom = Math.max(...rects.map((rect) => rect.bottom));
+  return { top, left, width: right - left, height: bottom - top };
+};
+
 const readPrefersReducedMotion = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function'
   && window.matchMedia(REDUCED_MOTION_QUERY).matches;
 
@@ -123,8 +133,10 @@ export const TutorialOverlay: React.FC<Props> = ({ step, targetRefs, onNext, onS
   }, []);
 
   const currentStep = steps[step];
-  const demoStepIndexes = steps.flatMap((tutorialStep, index) => (isTutorialDemoTarget(tutorialStep.target) ? [index] : []));
-  const demoImage = getTutorialDemoImage({
+  const demoStepIndexes = steps.flatMap((tutorialStep, index) => (
+    tutorialStep.showDemo !== false && isTutorialDemoTarget(tutorialStep.target) ? [index] : []
+  ));
+  const demoImage = currentStep.showDemo === false ? null : getTutorialDemoImage({
     target: currentStep.target,
     screen,
     prefersReducedMotion,
@@ -157,7 +169,8 @@ export const TutorialOverlay: React.FC<Props> = ({ step, targetRefs, onNext, onS
   // 그리기 전에 재서 그림을 넣을지 정하고 자리를 잡습니다(그림이 생겼다 사라지며 깜박이지 않게).
   useLayoutEffect(() => {
     const target = currentStep.target;
-    const element = targetRefs[step]?.map((ref) => ref.current).find((candidate) => candidate !== null) ?? null;
+    const targetElements = (targetRefs[step] ?? []).map((ref) => ref.current).filter((candidate): candidate is HTMLElement => candidate !== null);
+    const element = targetElements[0] ?? null;
     let placement = getTutorialPlacement({ target, screen, hasTargetElement: element !== null });
     const tooltipHeight = tooltipRef.current?.offsetHeight ?? 200;
     // 툴바 윗변은 메뉴 단계가 가리키는 툴바 버튼이 붙은 고정 막대로 잽니다(휴대폰 세로에서 카드 구획이 보일 아래 끝).
@@ -194,7 +207,11 @@ export const TutorialOverlay: React.FC<Props> = ({ step, targetRefs, onNext, onS
     stepRef.current = step;
     setIsPlacementChanged(placementRef.current !== placement);
     placementRef.current = placement;
-    const rect = placement === 'center' ? null : element?.getBoundingClientRect() ?? null;
+    const rect = placement === 'center'
+      ? null
+      : isTutorialCardTarget(target)
+        ? element?.getBoundingClientRect() ?? null
+        : getUnionRect(targetElements);
     setLayout({
       ...getTutorialTooltipLayout({
         placement,

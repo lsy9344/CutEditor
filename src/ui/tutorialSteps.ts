@@ -4,18 +4,66 @@ import type { PhotoEditSections } from "../photo/photoEditFeatures";
 export type TutorialMenuTarget = "frames" | "calendar" | "text" | "sticker" | "cutout" | "save";
 export type TutorialCardTarget = "erase" | "color" | "frameColor";
 export type TutorialTarget = TutorialMenuTarget | TutorialCardTarget;
-export type TutorialStep = { target: TutorialTarget; title: string; description: string };
+export type TutorialStep = {
+  target: TutorialTarget;
+  highlightTargets?: readonly TutorialTarget[];
+  showDemo?: boolean;
+  title: string;
+  description: string;
+};
 export type TutorialMode = "quick" | "full";
 
 const STEP_NUMBERS = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨"];
 
-// 매장 PC 첫 진입용 3단계 핵심 안내(2026-12-24~26 사용 기록: 9단계 1장 이탈 69.5% 해소).
-// 자세한 안내가 필요한 손님은 왼쪽 [사용법]에서 전체 9단계를 열어 볼 수 있습니다.
-export const getQuickTutorialSteps = (): TutorialStep[] => [
-  { target: "frames", title: "① 틀·사진 넣기", description: "프레임이나 달력을 고른 뒤\n빈 칸을 누르면 사진을 넣을 수 있어요." },
-  { target: "text", title: "② 글씨·보정·스티커", description: "왼쪽 메뉴에서 글씨·스티커·내 사진 스티커를 넣고,\n사진을 고르면 색 보정과 얼룩 지우기를 할 수 있어요." },
-  { target: "save", title: "③ 저장", description: "다 꾸몄으면 [저장]을 눌러요.\n자세한 안내는 왼쪽 [사용법]에서 언제든 볼 수 있어요." },
-];
+export const getTutorialHighlightTargets = (step: TutorialStep | null | undefined): readonly TutorialTarget[] =>
+  step ? (step.highlightTargets ?? [step.target]) : [];
+
+// 첫 진입용 3단계 핵심 안내(2026-12-24~26 사용 기록: 9단계 1장 이탈 69.5% 해소).
+// 여러 기능을 묶어 설명하므로 단일 기능 시연 그림은 숨기고(showDemo: false), 기기 배치에 따라 메뉴 위치가 달라 방향 표현("왼쪽")을 쓰지 않습니다.
+// 자세한 안내가 필요한 손님은 [사용법]에서 전체 9단계를 열어 볼 수 있습니다.
+export const getQuickTutorialSteps = ({
+  hasCutoutMenu = true,
+  photoEditSections = { showErase: true, showAdjust: true },
+}: {
+  hasCutoutMenu?: boolean;
+  photoEditSections?: Pick<PhotoEditSections, "showErase" | "showAdjust">;
+} = {}): TutorialStep[] => {
+  const decorateMenuTargets: TutorialMenuTarget[] = ["text", "sticker", ...(hasCutoutMenu ? ["cutout" as const] : [])];
+  const decorateMenuNames = ["글씨", "스티커", ...(hasCutoutMenu ? ["내 사진 스티커"] : [])].join("·");
+  const hasPhotoEdits = photoEditSections.showAdjust || photoEditSections.showErase;
+  const decorateTitle = hasPhotoEdits ? "② 글씨·보정·스티커" : "② 글씨·스티커";
+  const decorateDescription = photoEditSections.showAdjust && photoEditSections.showErase
+    ? `메뉴에서 ${decorateMenuNames}를 넣고,\n사진을 고르면 색 보정과 얼룩 지우기를 할 수 있어요.`
+    : photoEditSections.showAdjust
+      ? `메뉴에서 ${decorateMenuNames}를 넣고,\n사진을 고르면 색 보정을 할 수 있어요.`
+      : photoEditSections.showErase
+        ? `메뉴에서 ${decorateMenuNames}를 넣고,\n사진을 고르면 얼룩 지우기를 할 수 있어요.`
+        : `메뉴에서 ${decorateMenuNames}를 넣을 수 있어요.`;
+
+  return [
+    {
+      target: "frames",
+      highlightTargets: ["frames", "calendar"],
+      showDemo: false,
+      title: "① 틀·사진 넣기",
+      description: "프레임이나 달력을 고른 뒤\n빈 칸을 누르면 사진을 넣을 수 있어요.",
+    },
+    {
+      target: "text",
+      highlightTargets: decorateMenuTargets,
+      showDemo: false,
+      title: decorateTitle,
+      description: decorateDescription,
+    },
+    {
+      target: "save",
+      highlightTargets: ["save"],
+      showDemo: false,
+      title: "③ 저장",
+      description: "다 꾸몄으면 [저장]을 눌러요.\n자세한 안내는 [사용법]에서 언제든 볼 수 있어요.",
+    },
+  ];
+};
 
 // 튜토리얼 단계(설계 8장). 왼쪽 메뉴 ①~⑤(① 프레임 다음 ② 달력) 뒤에 오른쪽 편집 카드 단계가 오고, 다 꾸민 뒤 누르는 저장이 맨 끝입니다.
 // 누끼 메뉴나 바닥 얼룩 지우기·사진 색 구획이 꺼진 구성은 그 단계를 빼고 번호를 당깁니다.

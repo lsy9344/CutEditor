@@ -1,14 +1,16 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type React from "react";
 import { createHoldRepeatController } from "../utils/holdRepeat";
 
 export type HoldRepeatButtonHandlers = {
   "data-analytics-repeat": true;
   onPointerDown: (event: React.PointerEvent<HTMLButtonElement>) => void;
-  onPointerUp: () => void;
+  onPointerUp: (event: React.PointerEvent<HTMLButtonElement>) => void;
+  onPointerEnter: (event: React.PointerEvent<HTMLButtonElement>) => void;
   onPointerLeave: () => void;
   onPointerCancel: () => void;
   onBlur: () => void;
+  onKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) => void;
   onContextMenu: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onClick: () => void;
 };
@@ -18,20 +20,29 @@ type HoldRepeatEntry = { action: () => void; disabled: boolean };
 // 미세조절 버튼에 꾹 누르기 연속 조절과 data-analytics-repeat를 함께 붙입니다.
 // 커밋된 렌더마다 최신 콜백과 disabled 상태를 동기화해, 꾹 누르는 동안 옛 클로저를 실행하거나 끝값(disabled) 뒤에도 계속 도는 일을 막습니다.
 export const useHoldRepeat = () => {
-  const controllerRef = useRef(createHoldRepeatController());
+  const [controller] = useState(createHoldRepeatController);
   const activeKeyRef = useRef<string | null>(null);
+  const activePointerIdRef = useRef<number | null>(null);
   const actionsByKeyRef = useRef(new Map<string, HoldRepeatEntry>());
   const renderedActions = new Map<string, HoldRepeatEntry>();
 
   const cancelActive = () => {
     activeKeyRef.current = null;
-    controllerRef.current.stop({ suppressNextClick: false });
+    activePointerIdRef.current = null;
+    controller.stop({ suppressNextClick: false });
   };
 
-  const releaseActiveOnButton = (key: string) => {
+  const pauseActive = (key: string) => {
     if (activeKeyRef.current !== key) return;
+    controller.pause();
+  };
+
+  const releaseActiveOnButton = (key: string, pointerId: number) => {
+    if (activeKeyRef.current !== key) return;
+    if (activePointerIdRef.current !== null && activePointerIdRef.current !== pointerId) return;
     activeKeyRef.current = null;
-    controllerRef.current.stop({ suppressNextClick: true });
+    activePointerIdRef.current = null;
+    controller.stop({ suppressNextClick: true });
   };
 
   // 커밋 직후 최신 action·disabled 맵을 반영해 렌더 중 ref 변이를 피하고, 끝값(disabled) 도달 시 즉시 멈춥니다.
@@ -44,14 +55,22 @@ export const useHoldRepeat = () => {
       cancelActive();
       return;
     }
-    controllerRef.current.updateAction(entry.action);
+    controller.updateAction(entry.action);
   });
 
-  // 버튼 밖에서 손을 떼거나 창 포커스가 빠져도 연속 실행을 확실히 멈춥니다.
-  // 버튼 위에서 뗀 pointerup은 onPointerUp이 이미 처리했으므로, 아직 holding일 때만 취소합니다.
+  // 버튼 밖에서 손을 떼거나 창 포커스가 빠져도 연속 실행과 제스처 상태를 확실히 멈춥니다.
+  // 버튼 위에서 뗀 pointerup은 onPointerUp이 이미 처리했으므로, 아직 active 제스처가 남아 있을 때만 취소합니다.
   useEffect(() => {
-    const handleGlobalRelease = () => {
-      if (!controllerRef.current.isHolding()) return;
+    const handleGlobalRelease = (event: Event) => {
+      if (activeKeyRef.current === null && !controller.isHolding()) return;
+      if (
+        typeof PointerEvent !== "undefined"
+        && event instanceof PointerEvent
+        && activePointerIdRef.current !== null
+        && event.pointerId !== activePointerIdRef.current
+      ) {
+        return;
+      }
       cancelActive();
     };
     window.addEventListener("pointerup", handleGlobalRelease);
@@ -63,7 +82,7 @@ export const useHoldRepeat = () => {
       window.removeEventListener("blur", handleGlobalRelease);
       cancelActive();
     };
-  }, []);
+  }, [controller]);
 
   const bindHoldRepeat = (key: string, action: () => void, disabled = false): HoldRepeatButtonHandlers => {
     renderedActions.set(key, { action, disabled });
@@ -74,7 +93,8 @@ export const useHoldRepeat = () => {
         if (disabled) return;
         if (event.pointerType === "mouse" && event.button !== 0) return;
         activeKeyRef.current = key;
-        controllerRef.current.start(() => {
+        activePointerIdRef.current = event.pointerId;
+        controller.start(() => {
           const latest = actionsByKeyRef.current.get(key);
           if (!latest || latest.disabled) {
             cancelActive();
@@ -83,17 +103,30 @@ export const useHoldRepeat = () => {
           latest.action();
         }, key);
       },
-      onPointerUp: () => releaseActiveOnButton(key),
-      onPointerLeave: cancelActive,
+      onPointerUp: (event) => releaseActiveOnButton(key, event.pointerId),
+      onPointerEnter: (event) => {
+        if (activeKeyRef.current === key && event.pointerType === "mouse" && event.buttons === 0) {
+          cancelActive();
+        }
+      },
+      onPointerLeave: () => pauseActive(key),
       onPointerCancel: cancelActive,
       onBlur: cancelActive,
+      onKeyDown: (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          controller.clearSuppression();
+        }
+      },
       onContextMenu: (event) => {
         event.preventDefault();
       },
       onClick: () => {
         if (disabled) return;
-        if (activeKeyRef.current === key) activeKeyRef.current = null;
-        controllerRef.current.consumeClick(action, key);
+        if (activeKeyRef.current === key) {
+          activeKeyRef.current = null;
+          activePointerIdRef.current = null;
+        }
+        controller.consumeClick(action, key);
       },
     };
   };

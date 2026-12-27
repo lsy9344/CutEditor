@@ -647,18 +647,42 @@ test("휴대폰: 저장 화면을 열었다 닫기만 하면 저장한 것으로
 
 test("매장 PC: 처음 자동 튜토리얼은 3단계(1 / 3)로 뜨고, 왼쪽 [사용법]을 누르면 전체 9단계(1 / 9)가 열린다", { skip }, async () => {
   const { port } = server.httpServer.address();
-  const page = await browser.openPage({ url: `http://127.0.0.1:${port}/`, width: 1920, height: 1080, isTouch: false });
+  const page = await browser.openPage({ url: `http://127.0.0.1:${port}/?ga_debug=1`, width: 1920, height: 1080, isTouch: false });
 
   await page.waitFor("자동 3단계 튜토리얼", () => document.body.textContent.includes("1 / 3") && document.body.textContent.includes("① 틀·사진 넣기"));
+  const step1State = await page.evaluate(() => ({
+    highlighted: [...document.querySelectorAll(".tutorial-highlight")].map((el) => el.textContent.trim()),
+    demoImgCount: document.querySelectorAll('[role="dialog"] img').length,
+    hasLeftWord: (document.querySelector('[role="dialog"]')?.textContent ?? "").includes("왼쪽"),
+  }));
+  assert.deepEqual(step1State, { highlighted: ["프레임", "달력"], demoImgCount: 0, hasLeftWord: false });
+
   await pressButton(page, "다음 →");
   await page.waitFor("2 / 3", () => document.body.textContent.includes("2 / 3") && document.body.textContent.includes("② 글씨·보정·스티커"));
+  const step2State = await page.evaluate(() => ({
+    highlighted: [...document.querySelectorAll(".tutorial-highlight")].map((el) => el.textContent.trim()),
+    demoImgCount: document.querySelectorAll('[role="dialog"] img').length,
+    hasLeftWord: (document.querySelector('[role="dialog"]')?.textContent ?? "").includes("왼쪽"),
+  }));
+  assert.deepEqual(step2State, { highlighted: ["글씨", "스티커", "내 사진 스티커"], demoImgCount: 0, hasLeftWord: false });
+
   await pressButton(page, "다음 →");
   await page.waitFor("3 / 3", () => document.body.textContent.includes("3 / 3") && document.body.textContent.includes("③ 저장"));
+  const step3HasLeft = await page.evaluate(() => (document.querySelector('[role="dialog"]')?.textContent ?? "").includes("왼쪽"));
+  assert.equal(step3HasLeft, false, "3단계 안내에 데스크톱 전용 방향 표현('왼쪽')이 없어야 합니다");
   await pressButton(page, "시작하기");
   await page.waitFor("튜토리얼 닫힘", () => !document.body.textContent.includes("3 / 3"));
 
   await page.waitFor("[사용법] 열기", clickButton, "사용법");
   await page.waitFor("전체 9단계 튜토리얼", () => document.body.textContent.includes("1 / 9") && document.body.textContent.includes("① 프레임 고르기"));
+  const fullState = await page.waitFor("전체 튜토리얼 시연 그림과 이벤트", () => {
+    const img = document.querySelector('[role="dialog"] img');
+    const openEvent = (window.dataLayer ?? []).find((item) => item[0] === "event" && item[1] === "tutorial_open");
+    if (!img || !openEvent) return null;
+    return { imgSrc: img.getAttribute("src"), tutorialMode: openEvent[2]?.tutorial_mode };
+  });
+  assert.match(fullState.imgSrc, /frames-demo/);
+  assert.equal(fullState.tutorialMode, "full");
 });
 
 test("글씨 패널: [글씨 지우기]는 글씨를 골랐을 때만 보이고, 색 스와치와 꾹 누르기 연속 조절이 동작한다", { skip }, async () => {
@@ -667,10 +691,19 @@ test("글씨 패널: [글씨 지우기]는 글씨를 골랐을 때만 보이고,
 
   const hasDeleteBefore = await page.evaluate(() => [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "글씨 지우기"));
   assert.equal(hasDeleteBefore, false, "글씨를 고르기 전에는 [글씨 지우기]가 보이지 않아야 합니다");
+  const insertRectBefore = await page.evaluate(() => {
+    const btn = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "글씨 넣기");
+    return { left: btn.offsetLeft, width: btn.offsetWidth };
+  });
 
   await pressButton(page, "평생 함께 해♥");
   await pressButton(page, "글씨 넣기");
   await page.waitFor("[글씨 지우기] 나타남", () => [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "글씨 지우기"));
+  const insertRectAfter = await page.evaluate(() => {
+    const btn = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "글씨 넣기");
+    return { left: btn.offsetLeft, width: btn.offsetWidth };
+  });
+  assert.deepEqual(insertRectAfter, insertRectBefore, "글씨를 골라 [글씨 지우기]가 나타나도 [글씨 넣기] 위치·폭이 흔들리지 않아야 합니다");
 
   // 글씨 색 스와치 6종 + 직접 색 고르기 입력이 PC 패널에서 줄바꿈 없이 한 줄에 정렬된다
   const swatchRows = await page.evaluate(() => {
@@ -703,6 +736,17 @@ test("글씨 패널: [글씨 지우기]는 글씨를 골랐을 때만 보이고,
   await page.mouse("mouseReleased", plusRect.x, plusRect.y);
   const sizeAfterHold = await page.evaluate(() => Number(document.querySelector('input[aria-label="글씨 크기"]').value));
   assert.ok(sizeAfterHold >= sizeBefore + 8, `꾹 누르기로 여러 단계 커져야 합니다: before=${sizeBefore}, after=${sizeAfterHold}`);
+
+  // 꾹 누르다 버튼 밖으로 포인터를 뺐다가 다시 버튼 위로 돌아와 떼어도 1회 중복 증가(+4 점프)가 없어야 함
+  await page.mouse("mouseMoved", plusRect.x, plusRect.y);
+  await page.mouse("mousePressed", plusRect.x, plusRect.y, true);
+  await new Promise((resolve) => { setTimeout(resolve, 420); });
+  await page.mouse("mouseMoved", plusRect.right + 80, plusRect.y, true);
+  const sizeWhileOutside = await page.evaluate(() => Number(document.querySelector('input[aria-label="글씨 크기"]').value));
+  await page.mouse("mouseMoved", plusRect.x, plusRect.y, true);
+  await page.mouse("mouseReleased", plusRect.x, plusRect.y);
+  const sizeAfterReenterRelease = await page.evaluate(() => Number(document.querySelector('input[aria-label="글씨 크기"]').value));
+  assert.equal(sizeAfterReenterRelease, sizeWhileOutside, "버튼 밖 이탈 후 재진입해 뗄 때 click 중복 증가가 없어야 합니다");
 
   // 꾹 누르다 버튼 밖으로 포인터를 빼서 중단한 뒤에도, 다른 버튼의 첫 키보드 Enter가 삼켜지지 않아야 함
   await page.mouse("mouseMoved", plusRect.x, plusRect.y);
@@ -804,4 +848,234 @@ test("달력 패널: 인기 디자인 TOP 4가 맨 앞에 오고 2027년 1월 �
     return active?.textContent.trim() ?? null;
   });
   assert.equal(activeRange, "1–12월");
+});
+
+for (const screen of [SCREENS[1], SCREENS[2]]) {
+  test(`${screen.name}(${screen.width}×${screen.height}): 모바일 시트의 글씨 색 스와치·컬러 피커와 [고른 스티커 바꾸기]가 44px 터치 타깃을 지킨다`, { skip }, async () => {
+    const page = await openEditor(screen);
+    await page.waitFor("[글씨] 열기", clickButton, "글씨");
+    const colorSizes = await page.waitFor("글씨 색 컨트롤 크기", () => {
+      const group = document.querySelector('.app-mobile-sheet [role="group"][aria-label="글씨 색"]');
+      if (!group || document.getAnimations().some((animation) => animation.transitionProperty)) return null;
+      return [...group.children].map((el) => {
+        const rect = el.getBoundingClientRect();
+        return { width: Math.round(rect.width), height: Math.round(rect.height) };
+      });
+    });
+    assert.equal(colorSizes.length, 7);
+    for (const size of colorSizes) {
+      assert.ok(size.width >= 44 && size.height >= 44, `글씨 색 컨트롤이 44px 미만입니다: ${JSON.stringify(size)}`);
+    }
+
+    await page.waitFor("시트 닫기", clickButton, "닫기");
+    await page.waitFor("[스티커] 열기", clickButton, "스티커");
+    const firstSrc = await page.waitFor("모바일 첫 스티커 붙이기", () => {
+      const buttons = [...document.querySelectorAll('.app-mobile-sheet img[alt^="기본 스티커 스티커"]')]
+        .map((img) => ({ img, button: img.closest("button") }))
+        .filter(({ button }) => button && !button.disabled);
+      if (buttons.length < 2) return null;
+      buttons[0].button.click();
+      return buttons[0].img.getAttribute("src");
+    });
+    await page.waitFor("시트 닫힘 대기", () => !document.querySelector(".app-mobile-sheet"));
+
+    // 다시 스티커 시트를 열어 [고른 스티커 바꾸기] 높이가 44px 이상이고, 같은 스티커를 눌렀을 때 시트가 오닫힘하지 않는지 확인
+    await page.waitFor("[스티커] 다시 열기", clickButton, "스티커");
+    const replaceButtonHeight = await page.waitFor("[고른 스티커 바꾸기] 높이", () => {
+      const btn = [...document.querySelectorAll(".app-mobile-sheet button")].find((b) => b.textContent.trim().includes("고른 스티커 바꾸기"));
+      if (!btn || document.getAnimations().some((animation) => animation.transitionProperty)) return null;
+      return Math.round(btn.getBoundingClientRect().height);
+    });
+    assert.ok(replaceButtonHeight >= 44, `[고른 스티커 바꾸기] 높이가 44px 미만입니다: ${replaceButtonHeight}`);
+
+    await pressButton(page, "고른 스티커 바꾸기");
+    await page.waitFor("모바일 교체 모드 켜짐", () => (
+      [...document.querySelectorAll(".app-mobile-sheet button")].some((b) => b.textContent.trim().includes("고른 스티커 바꾸기") && b.getAttribute("aria-pressed") === "true")
+    ));
+    await page.evaluate((sameSrc) => {
+      const same = [...document.querySelectorAll('.app-mobile-sheet img[alt^="기본 스티커 스티커"]')]
+        .map((img) => ({ img, button: img.closest("button") }))
+        .find(({ img, button }) => button && !button.disabled && img.getAttribute("src") === sameSrc);
+      same?.button.click();
+    }, firstSrc);
+    await new Promise((resolve) => { setTimeout(resolve, 120); });
+    const sheetStillOpen = await page.evaluate(() => Boolean(document.querySelector(".app-mobile-sheet")));
+    assert.equal(sheetStillOpen, true, "모바일 교체 모드에서 같은 스티커를 눌렀을 때 시트가 닫히면 안 됩니다");
+  });
+}
+
+test("스티커 교체 비동기 로딩 중 유령 Transformer 크래시가 없고, 삭제→되돌리기 시 구 교체 요청이 덮어쓰지 않으며, 실패 뒤 재시도할 수 있다", { skip }, async () => {
+  const page = await openEditor(SCREENS[0]);
+  await pressButton(page, "스티커");
+
+  const [firstSrc, secondSrc] = await page.waitFor("스티커 목록 준비", () => {
+    const buttons = [...document.querySelectorAll('img[alt^="기본 스티커 스티커"]')]
+      .map((img) => ({ img, button: img.closest("button") }))
+      .filter(({ button }) => button && !button.disabled);
+    if (buttons.length < 2) return null;
+    buttons[0].button.click();
+    return [buttons[0].img.getAttribute("src"), buttons[1].img.getAttribute("src")];
+  });
+  await page.waitFor("첫 스티커 캔버스 반영", (expectedSrc) => {
+    const stage = window.Konva.stages.at(-1);
+    return (stage?.find("Image").filter((node) => node.image()?.src?.includes(expectedSrc)) ?? []).length === 1;
+  }, firstSrc);
+
+  await page.evaluate(() => {
+    window.pageErrors = [];
+    window.addEventListener("error", (event) => window.pageErrors.push(event.message));
+  });
+
+  // 1) 교체 대상 로딩 실패 시 기존 스티커가 유지되고(유령 Transformer 없음), 복구 후 다시 누르면 정상 교체된다
+  await page.evaluate((blockedSrc) => {
+    const NativeImage = window.Image;
+    window.__blockedStickerSrc = blockedSrc;
+    window.__failBlockedSticker = true;
+    window.__deferBlockedSticker = false;
+    window.__deferredResolvers = [];
+    window.Image = function PatchedImage(...args) {
+      const img = new NativeImage(...args);
+      const srcDesc = Object.getOwnPropertyDescriptor(window.HTMLImageElement.prototype, "src");
+      Object.defineProperty(img, "src", {
+        configurable: true,
+        get() { return srcDesc.get.call(this); },
+        set(value) {
+          const base = window.__blockedStickerSrc.replace(/\.[a-z]+$/i, "");
+          if (String(value).includes(base)) {
+            if (window.__failBlockedSticker) {
+              setTimeout(() => img.onerror?.(new Event("error")), 10);
+              return;
+            }
+            if (window.__deferBlockedSticker) {
+              window.__deferredResolvers.push(() => srcDesc.set.call(img, value));
+              return;
+            }
+          }
+          srcDesc.set.call(this, value);
+        },
+      });
+      return img;
+    };
+  }, secondSrc);
+
+  await pressButton(page, "고른 스티커 바꾸기");
+  await page.waitFor("교체 모드 켜짐(실패 시험)", () => (
+    [...document.querySelectorAll("button")].some((b) => b.textContent.trim().includes("고른 스티커 바꾸기") && b.getAttribute("aria-pressed") === "true")
+  ));
+  await page.evaluate((targetSrc) => {
+    const target = [...document.querySelectorAll('img[alt^="기본 스티커 스티커"]')]
+      .map((img) => ({ img, button: img.closest("button") }))
+      .find(({ img, button }) => button && !button.disabled && img.getAttribute("src") === targetSrc);
+    target?.button.click();
+  }, secondSrc);
+  await new Promise((resolve) => { setTimeout(resolve, 120); });
+  const stillFirstAfterFailure = await page.evaluate((expectedSrc) => {
+    const stage = window.Konva.stages.at(-1);
+    return (stage?.find("Image").filter((node) => node.image()?.src?.includes(expectedSrc)) ?? []).length;
+  }, firstSrc);
+  assert.equal(stillFirstAfterFailure, 1, "교체 이미지 로딩 실패 시 기존 작동 스티커를 유지해야 합니다");
+
+  // 2) 비동기 교체 진행 중 삭제 → 되돌리기 후 늦게 도착한 구 교체 요청이 복원된 첫 스티커를 덮어쓰지 않는다
+  await page.evaluate(() => {
+    window.__failBlockedSticker = false;
+    window.__deferBlockedSticker = true;
+  });
+  await page.evaluate((targetSrc) => {
+    const target = [...document.querySelectorAll('img[alt^="기본 스티커 스티커"]')]
+      .map((img) => ({ img, button: img.closest("button") }))
+      .find(({ img, button }) => button && !button.disabled && img.getAttribute("src") === targetSrc);
+    target?.button.click();
+  }, secondSrc);
+  await page.waitFor("지연 교체 요청 대기", () => window.__deferredResolvers.length > 0);
+  await pressButton(page, "이 스티커 지우기");
+  await page.waitFor("스티커 삭제 확인", () => (window.Konva.stages.at(-1)?.find("Transformer") ?? []).length === 0);
+  await pressButton(page, UNDO);
+  await page.waitFor("첫 스티커 복원", (expectedSrc) => {
+    const stage = window.Konva.stages.at(-1);
+    return (stage?.find("Image").filter((node) => node.image()?.src?.includes(expectedSrc)) ?? []).length === 1;
+  }, firstSrc);
+
+  // 구 교체 요청 완료 → 복원된 첫 스티커를 덮어쓰지 않아야 함
+  await page.evaluate(() => {
+    window.__deferBlockedSticker = false;
+    window.__deferredResolvers.splice(0).forEach((fn) => fn());
+  });
+  await new Promise((resolve) => { setTimeout(resolve, 120); });
+  const afterStaleResolve = await page.evaluate((expectedFirst, unexpectedSecond) => {
+    const stage = window.Konva.stages.at(-1);
+    const imgs = stage?.find("Image").map((n) => n.image()?.src ?? "") ?? [];
+    return {
+      hasFirst: imgs.some((src) => src.includes(expectedFirst)),
+      hasSecond: imgs.some((src) => src.includes(unexpectedSecond)),
+    };
+  }, firstSrc, secondSrc);
+  assert.deepEqual(afterStaleResolve, { hasFirst: true, hasSecond: false }, "삭제→되돌리기 뒤 구 교체 요청이 복원 스티커를 덮어쓰면 안 됩니다");
+
+  // 3) 복구 후 재시도 교체: CanvasStage 이미지 로딩이 지연되는 동안 유령 Transformer가 남지 않고, 로딩 완료 후 정상 복구된다
+  await page.waitFor("복원 스티커 다시 선택", () => {
+    const stage = window.Konva.stages.at(-1);
+    const imgNode = stage?.find("Image").find((node) => node.image()?.src?.includes("/stickers/"));
+    if (!imgNode) return false;
+    imgNode.fire("click");
+    return true;
+  });
+  await page.waitFor("[고른 스티커 바꾸기] 재활성", () => [...document.querySelectorAll("button")].some((b) => b.textContent.trim().includes("고른 스티커 바꾸기")));
+  await page.evaluate(() => {
+    // 첫 Image 로드(App 치수 측정)는 통과시키고, 두 번째 Image 로드(CanvasStage 렌더 로딩)만 지연시킵니다.
+    window.__deferOnSecondLoad = 0;
+    const prevImage = window.Image;
+    window.Image = function SecondDeferImage(...args) {
+      const img = new prevImage(...args);
+      const srcDesc = Object.getOwnPropertyDescriptor(window.HTMLImageElement.prototype, "src");
+      Object.defineProperty(img, "src", {
+        configurable: true,
+        get() { return srcDesc.get.call(this); },
+        set(value) {
+          const base = window.__blockedStickerSrc.replace(/\.[a-z]+$/i, "");
+          if (String(value).includes(base)) {
+            window.__deferOnSecondLoad += 1;
+            if (window.__deferOnSecondLoad === 2) {
+              window.__deferredResolvers.push(() => srcDesc.set.call(img, value));
+              return;
+            }
+          }
+          srcDesc.set.call(this, value);
+        },
+      });
+      return img;
+    };
+  });
+  await pressButton(page, "고른 스티커 바꾸기");
+  await page.waitFor("교체 모드 켜짐(실패 시험)", () => (
+    [...document.querySelectorAll("button")].some((b) => b.textContent.trim().includes("고른 스티커 바꾸기") && b.getAttribute("aria-pressed") === "true")
+  ));
+  await page.evaluate((targetSrc) => {
+    const target = [...document.querySelectorAll('img[alt^="기본 스티커 스티커"]')]
+      .map((img) => ({ img, button: img.closest("button") }))
+      .find(({ img, button }) => button && !button.disabled && img.getAttribute("src") === targetSrc);
+    target?.button.click();
+  }, secondSrc);
+  await page.waitFor("CanvasStage 교체 로딩 중 유령 Transformer 없음", () => {
+    if (window.__deferredResolvers.length === 0) return false;
+    const stage = window.Konva.stages.at(-1);
+    return (stage?.find("Transformer") ?? []).length === 0;
+  });
+  // 로딩 중 이전 손잡이 자리 위를 움직여도 유령 Transformer 크래시가 없어야 함(선택은 유지)
+  const canvasCenter = await page.evaluate(() => {
+    const rect = window.Konva.stages.at(-1).container().getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  });
+  await page.mouse("mouseMoved", canvasCenter.x, canvasCenter.y);
+  await page.mouse("mouseMoved", canvasCenter.x + 20, canvasCenter.y + 20);
+
+  await page.evaluate(() => {
+    window.__deferredResolvers.splice(0).forEach((fn) => fn());
+  });
+  await page.waitFor("복구 후 재시도 교체 성공 및 Transformer 자동 재부착", (expectedSrc) => {
+    const stage = window.Konva.stages.at(-1);
+    const matched = stage?.find("Image").filter((node) => node.image()?.src?.includes(expectedSrc)) ?? [];
+    const transformers = stage?.find("Transformer") ?? [];
+    return matched.length === 1 && transformers.length === 1 && transformers[0].nodes().length === 1;
+  }, secondSrc);
+  assert.deepEqual(await page.evaluate(() => window.pageErrors), []);
 });

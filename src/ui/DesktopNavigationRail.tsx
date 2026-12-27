@@ -13,7 +13,7 @@ export type DesktopNavigationRailProps = {
   onOpenTutorial: () => void;
   isSaveDisabled: boolean;
   saveDisabledReason?: string;
-  tutorialTarget: TutorialTarget | null;
+  tutorialTargets: readonly TutorialTarget[];
   frameButtonRef: React.Ref<HTMLButtonElement>;
   calendarButtonRef: React.Ref<HTMLButtonElement>;
   textButtonRef: React.Ref<HTMLButtonElement>;
@@ -47,7 +47,7 @@ export const DesktopNavigationRail: React.FC<DesktopNavigationRailProps> = ({
   onOpenTutorial,
   isSaveDisabled,
   saveDisabledReason,
-  tutorialTarget,
+  tutorialTargets,
   frameButtonRef,
   calendarButtonRef,
   textButtonRef,
@@ -75,7 +75,7 @@ export const DesktopNavigationRail: React.FC<DesktopNavigationRailProps> = ({
         onClick={() => onTogglePanel('frames')}
         style={railButtonStyle(activePanel === 'frames')}
         aria-expanded={activePanel === 'frames'}
-        className={tutorialTarget === 'frames' ? 'tutorial-highlight' : undefined}
+        className={tutorialTargets.includes('frames') ? 'tutorial-highlight' : undefined}
       >
         <svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <rect x="3" y="3" width="7" height="7" />
@@ -92,7 +92,7 @@ export const DesktopNavigationRail: React.FC<DesktopNavigationRailProps> = ({
         onClick={() => onTogglePanel('calendar')}
         style={railButtonStyle(activePanel === 'calendar')}
         aria-expanded={activePanel === 'calendar'}
-        className={tutorialTarget === 'calendar' ? 'tutorial-highlight' : undefined}
+        className={tutorialTargets.includes('calendar') ? 'tutorial-highlight' : undefined}
       >
         <svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <rect x="3" y="4" width="18" height="18" rx="2" />
@@ -109,7 +109,7 @@ export const DesktopNavigationRail: React.FC<DesktopNavigationRailProps> = ({
         onClick={() => onTogglePanel('text')}
         style={railButtonStyle(activePanel === 'text')}
         aria-expanded={activePanel === 'text'}
-        className={tutorialTarget === 'text' ? 'tutorial-highlight' : undefined}
+        className={tutorialTargets.includes('text') ? 'tutorial-highlight' : undefined}
       >
         <svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <polyline points="4 7 4 4 20 4 20 7" />
@@ -125,7 +125,7 @@ export const DesktopNavigationRail: React.FC<DesktopNavigationRailProps> = ({
         onClick={() => onTogglePanel('sticker')}
         style={railButtonStyle(activePanel === 'sticker')}
         aria-expanded={activePanel === 'sticker'}
-        className={tutorialTarget === 'sticker' ? 'tutorial-highlight' : undefined}
+        className={tutorialTargets.includes('sticker') ? 'tutorial-highlight' : undefined}
       >
         <svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="12" cy="12" r="10" />
@@ -141,7 +141,7 @@ export const DesktopNavigationRail: React.FC<DesktopNavigationRailProps> = ({
           ref={cutoutButtonRef}
           type="button"
           onClick={() => onTogglePanel('cutout')}
-          className={tutorialTarget === 'cutout' ? 'tutorial-highlight' : undefined}
+          className={tutorialTargets.includes('cutout') ? 'tutorial-highlight' : undefined}
           style={railButtonStyle(activePanel === 'cutout')}
           aria-expanded={activePanel === 'cutout'}
         >
@@ -172,7 +172,7 @@ export const DesktopNavigationRail: React.FC<DesktopNavigationRailProps> = ({
       <button
         ref={saveButtonRef}
         type="button"
-        className={`linear-button linear-button--primary${tutorialTarget === 'save' ? ' tutorial-highlight' : ''}`}
+        className={`linear-button linear-button--primary${tutorialTargets.includes('save') ? ' tutorial-highlight' : ''}`}
         onClick={onExport}
         disabled={isSaveDisabled}
         title={saveDisabledReason}

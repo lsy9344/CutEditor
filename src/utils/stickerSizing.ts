@@ -77,41 +77,40 @@ const loadImageDimensionsInBrowser: StickerImageLoader = async (src) => {
   });
 };
 
-export async function loadStickerDimensions(
+export async function tryLoadStickerDimensions(
   src: string,
-  options: LoadStickerDimensionsOptions,
-): Promise<StickerDimensions> {
-  const fallback = {
-    width: options.fallbackWidth,
-    height: options.fallbackHeight,
-  };
-
+  options: { imageLoader?: StickerImageLoader } = {},
+): Promise<StickerDimensions | null> {
   try {
     const imageLoader = options.imageLoader ?? loadImageDimensionsInBrowser;
     const candidates = getStickerAssetCandidates(src);
-    let dimensions: StickerDimensions | null = null;
 
     for (const candidate of candidates) {
       try {
-        dimensions = await imageLoader(candidate);
-        break;
+        const dimensions = await imageLoader(candidate);
+        if (isValidDimension(dimensions.width) && isValidDimension(dimensions.height)) {
+          return dimensions;
+        }
       } catch {
         // 다음 대체 자산을 시도한다.
       }
     }
 
-    if (!dimensions) {
-      return fallback;
-    }
-
-    if (!isValidDimension(dimensions.width) || !isValidDimension(dimensions.height)) {
-      return fallback;
-    }
-
-    return dimensions;
+    return null;
   } catch {
-    return fallback;
+    return null;
   }
+}
+
+export async function loadStickerDimensions(
+  src: string,
+  options: LoadStickerDimensionsOptions,
+): Promise<StickerDimensions> {
+  const dimensions = await tryLoadStickerDimensions(src, { imageLoader: options.imageLoader });
+  return dimensions ?? {
+    width: options.fallbackWidth,
+    height: options.fallbackHeight,
+  };
 }
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));

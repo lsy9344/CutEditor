@@ -78,10 +78,10 @@ export const USAGE_EVENT_NAMES = [
   "save_cancelled",
   "sticker_save", // '이 스티커만 저장'
   "notice_show", // notice_kind, notice_detail
-  "tutorial_next", // step
-  "tutorial_complete",
-  "tutorial_skip", // step
-  "tutorial_open",
+  "tutorial_next", // step, tutorial_mode(quick·full)
+  "tutorial_complete", // step, tutorial_mode(quick·full)
+  "tutorial_skip", // step, tutorial_mode(quick·full)
+  "tutorial_open", // tutorial_mode(full)
   "editor_leave", // 화면을 떠날 때(앱 전환·닫기)의 상태
 ] as const;
 

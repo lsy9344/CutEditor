@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import {
   getNextTutorialStep,
   getQuickTutorialSteps,
+  getTutorialHighlightTargets,
   getTutorialCardScrollDelta,
   getTutorialPlacement,
   getTutorialDemoImage,
@@ -401,9 +402,47 @@ test("매장 PC 자동 노출 튜토리얼은 3단계 핵심 안내로 압축하
   assert.deepEqual(quickSteps.map((step) => step.target), ["frames", "text", "save"]);
   assert.deepEqual(quickSteps.map((step) => step.title), ["① 틀·사진 넣기", "② 글씨·보정·스티커", "③ 저장"]);
   assert.deepEqual(quickSteps.map((step) => isTutorialDemoTarget(step.target)), [true, true, false]);
+  assert.deepEqual(quickSteps.map((step) => step.showDemo), [false, false, false]);
+  assert.deepEqual(quickSteps.map((step) => getTutorialHighlightTargets(step)), [
+    ["frames", "calendar"],
+    ["text", "sticker", "cutout"],
+    ["save"],
+  ]);
+  for (const step of quickSteps) {
+    assert.ok(!step.description.includes("왼쪽"), `기기 무관 문구여야 합니다: ${step.description}`);
+  }
+
+  // PHOTO_EDIT_FEATURES 조합을 반영해 꺼진 기능은 안내 문구와 강조 대상에서 뺀다
+  const noCutoutNoPhotoEdit = getQuickTutorialSteps({
+    hasCutoutMenu: false,
+    photoEditSections: { showAdjust: false, showErase: false },
+  });
+  assert.equal(noCutoutNoPhotoEdit[1].title, "② 글씨·스티커");
+  assert.deepEqual(getTutorialHighlightTargets(noCutoutNoPhotoEdit[1]), ["text", "sticker"]);
+  assert.ok(!noCutoutNoPhotoEdit[1].description.includes("내 사진 스티커"));
+  assert.ok(!noCutoutNoPhotoEdit[1].description.includes("색 보정"));
+  assert.ok(!noCutoutNoPhotoEdit[1].description.includes("얼룩 지우기"));
+
+  const adjustOnly = getQuickTutorialSteps({
+    hasCutoutMenu: true,
+    photoEditSections: { showAdjust: true, showErase: false },
+  });
+  assert.equal(adjustOnly[1].title, "② 글씨·보정·스티커");
+  assert.ok(adjustOnly[1].description.includes("색 보정"));
+  assert.ok(!adjustOnly[1].description.includes("얼룩 지우기"));
+
+  const eraseOnly = getQuickTutorialSteps({
+    hasCutoutMenu: false,
+    photoEditSections: { showAdjust: false, showErase: true },
+  });
+  assert.equal(eraseOnly[1].title, "② 글씨·보정·스티커");
+  assert.ok(!eraseOnly[1].description.includes("색 보정"));
+  assert.ok(eraseOnly[1].description.includes("얼룩 지우기"));
 
   const appSource = readFileSync("src/App.tsx", "utf8");
+  assert.match(appSource, /const QUICK_TUTORIAL_STEPS = getQuickTutorialSteps\(TUTORIAL_STEP_OPTIONS\)/);
   assert.match(appSource, /const \[tutorialMode, setTutorialMode\] = useState<TutorialMode>\('quick'\);/);
+  assert.match(appSource, /trackUsage\('tutorial_open', \{ tutorial_mode: 'full' \}\);/);
   assert.match(appSource, /setTutorialMode\('full'\);\s*setTutorialStep\(0\);/);
   assert.match(appSource, /const activeTutorialSteps = tutorialMode === 'quick' \? QUICK_TUTORIAL_STEPS : fullTutorialSteps;/);
 });
