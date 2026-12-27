@@ -347,6 +347,77 @@ test("동일 버튼 hold 해제 직후 빠른 재터치 중 도착한 지연 cli
   timedController.stop();
 });
 
+test("재사용 pointerId 지연 click, 재터치 취소(pointercancel·blur), 다른 포인터 초단기 탭 뒤 이전 포인터 지연 click도 정확히 억제한다", () => {
+  const fake = createFakeScheduler();
+  const controller = createHoldRepeatController(fake.scheduler);
+  let count = 0;
+  const inc = () => { count += 1; };
+
+  const fireDelay = () => {
+    for (const [id, entry] of fake.timeouts.entries()) {
+      if (entry.ms === HOLD_REPEAT_DELAY_MS) {
+        fake.timeouts.delete(id);
+        entry.callback();
+        return true;
+      }
+    }
+    return false;
+  };
+
+  // 1) 마우스/단일터치 재사용 pointerId(1): hold 해제 후 곧바로 pointerId 1 재터치 중 지연 click(1) 도착 → 억제 + 새 hold 유지
+  controller.start(inc, "plus");
+  assert.equal(fireDelay(), true);
+  assert.equal(count, 1);
+  controller.stop({ suppressNextClick: true, pointerId: 1 });
+
+  controller.start(inc, "plus");
+  assert.equal(controller.consumeSuppressedClick("plus", 1), true, "재사용 pointerId의 지연 click은 활성 hold를 끊지 않고 소비되어야 합니다");
+  assert.equal(controller.isHolding(), true, "지연 click 소비 뒤에도 새 hold가 살아 있어야 합니다");
+  assert.equal(fireDelay(), true);
+  assert.equal(count, 2);
+  controller.stop({ suppressNextClick: true, pointerId: 1 });
+  // 소비되지 않은 새 hold 억제 상태에서 pointerId 1이 정상 짧은 탭하면 억제가 풀리고 실행됨
+  controller.start(inc, "plus");
+  controller.stop({ suppressNextClick: true, pointerId: 1 });
+  controller.consumeClick(inc, "plus", { pointerId: 1 });
+  assert.equal(count, 3, "같은 pointerId의 정상 짧은 탭은 먹히지 않고 실행되어야 합니다");
+
+  // 2) hold 해제 직후 빠른 재터치가 반복 전 취소(pointercancel·blur → suppressNextClick: false)돼도 직전 hold 억제는 유지됨
+  controller.start(inc, "plus");
+  assert.equal(fireDelay(), true);
+  assert.equal(count, 4);
+  controller.stop({ suppressNextClick: true, pointerId: 10 });
+
+  controller.start(inc, "plus");
+  controller.stop({ suppressNextClick: false });
+  controller.consumeClick(inc, "plus", { pointerId: null });
+  assert.equal(count, 4, "반복 전 취소된 재터치가 직전 hold의 지연 click 억제를 지우면 안 됩니다");
+
+  // 3) 포인터 20 hold 해제 직후 포인터 21이 아주 짧게 탭(start → stop)한 뒤에야 포인터 20의 지연 click(20)이 도착해도 걸러내고 21은 실행함
+  controller.start(inc, "plus");
+  assert.equal(fireDelay(), true);
+  assert.equal(count, 5);
+  controller.stop({ suppressNextClick: true, pointerId: 20 });
+
+  controller.start(inc, "plus");
+  controller.stop({ suppressNextClick: true, pointerId: 21 });
+  controller.consumeClick(inc, "plus", { pointerId: 20 });
+  assert.equal(count, 5, "이전 포인터(20)의 지연 click은 포인터 21 짧은 탭 뒤에도 억제되어야 합니다");
+  controller.consumeClick(inc, "plus", { pointerId: 21 });
+  assert.equal(count, 6, "포인터 21의 정상 짧은 탭 click은 반드시 1회 실행되어야 합니다");
+
+  // 4) 포인터 30 hold 해제 → 포인터 31 짧은 탭 → Safari처럼 pointerId 없는 click이 오면 포인터 31의 정상 탭으로 실행됨
+  controller.start(inc, "plus");
+  assert.equal(fireDelay(), true);
+  assert.equal(count, 7);
+  controller.stop({ suppressNextClick: true, pointerId: 30 });
+
+  controller.start(inc, "plus");
+  controller.stop({ suppressNextClick: true, pointerId: 31 });
+  controller.consumeClick(inc, "plus", { pointerId: null });
+  assert.equal(count, 8, "다른 포인터 짧은 탭 뒤 pointerId 없는 Safari click은 정상 실행되어야 합니다");
+});
+
 test("useHoldRepeat는 렌더마다 컨트롤러를 재생성하지 않고 lazy useState로 1회만 생성하며 멀티포인터를 일관되게 격리한다", () => {
   const hookSource = readFileSync("src/hooks/useHoldRepeat.ts", "utf8");
   assert.match(hookSource, /useState\(createHoldRepeatController\)/);
@@ -356,5 +427,6 @@ test("useHoldRepeat는 렌더마다 컨트롤러를 재생성하지 않고 lazy 
   assert.match(hookSource, /onPointerCancel:\s*\(event\)\s*=>\s*\{[\s\S]*isOtherPointer\(event\.pointerId\)/);
   assert.match(hookSource, /onBlur:\s*\(\)\s*=>\s*\{\s*if \(activeKeyRef\.current === key\) cancelActive\(\);\s*\}/);
   assert.match(hookSource, /if \(activeKeyRef\.current !== null && activeKeyRef\.current !== key\)/);
-  assert.match(hookSource, /controller\.consumeClick\(action, key, \{ preserveActiveHold: true \}\)/);
+  assert.match(hookSource, /controller\.consumeSuppressedClick\(key, clickPointerId\)/);
+  assert.match(hookSource, /controller\.consumeClick\(action, key, \{ preserveActiveHold: true, pointerId: clickPointerId \}\)/);
 });

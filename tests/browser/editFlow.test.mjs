@@ -2068,6 +2068,211 @@ test("useHoldRepeat: 동일 버튼 빠른 재터치 중 직전 hold의 Safari Mo
   assert.equal(result.afterNormalQuickTap, result.afterHold4 + 4, `hold 해제 후 지연 click 없이 50ms 뒤 정상 빠른 단일 탭은 먹히지 않고 실행되어야 합니다: ${JSON.stringify(result)}`);
 });
 
+test("useHoldRepeat: 마우스 재사용 pointerId 지연 click, 재터치 pointercancel, 다른 포인터 초단기 탭 뒤 이전 pointerId 지연 click을 모두 정확히 억제한다", { skip }, async () => {
+  const page = await openEditor(SCREENS[0]);
+  await pressButton(page, "글씨");
+  const result = await page.evaluate(async () => {
+    const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+    const plusBtn = document.querySelector('button[aria-label="글씨 크기 늘리기"]');
+    const minusBtn = document.querySelector('button[aria-label="글씨 크기 줄이기"]');
+    const sizeInput = document.querySelector('input[aria-label="글씨 크기"]');
+    const readSize = () => Number(sizeInput.value);
+
+    // 1) 마우스/단일터치 재사용 pointerId(1): 340ms hold → 15ms 뒤 같은 pointerId(1) 재터치 중 지연 click(1) 도착
+    plusBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, pointerType: "mouse", button: 0, buttons: 1 }));
+    await wait(340);
+    plusBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, pointerType: "mouse", button: 0, buttons: 0 }));
+    const afterMouseHold1 = readSize();
+
+    await wait(15);
+    plusBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, pointerType: "mouse", button: 0, buttons: 1 }));
+    await wait(10);
+    plusBtn.dispatchEvent(new PointerEvent("click", { bubbles: true, cancelable: true, pointerId: 1, pointerType: "mouse" }));
+    await wait(30);
+    const afterReusedPidDelayedClick = readSize();
+
+    await wait(320);
+    const afterMouseHold2Tick = readSize();
+    plusBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, pointerType: "mouse", button: 0, buttons: 0 }));
+    await wait(30);
+
+    // 2) 340ms hold → 15ms 빠른 재터치가 pointercancel로 취소돼도 직전 hold의 지연 click은 여전히 억제
+    minusBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 55, pointerType: "touch", button: 0, buttons: 1 }));
+    await wait(340);
+    minusBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 55, pointerType: "touch", button: 0, buttons: 0 }));
+    const afterCancelBaseHold = readSize();
+
+    await wait(15);
+    minusBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 56, pointerType: "touch", button: 0, buttons: 1 }));
+    await wait(5);
+    minusBtn.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true, pointerId: 56, pointerType: "touch" }));
+    await wait(10);
+    minusBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    await wait(30);
+    const afterCancelledRetouchDelayedClick = readSize();
+
+    // 3) 포인터 60 hold → 15ms 뒤 포인터 61 초단기 10ms 탭(pointerdown→pointerup) 완료 → 포인터 60 지연 click(60) → 포인터 61 정상 click(61)
+    plusBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 60, pointerType: "touch", button: 0, buttons: 1 }));
+    await wait(340);
+    plusBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 60, pointerType: "touch", button: 0, buttons: 0 }));
+    const afterFinger1Hold = readSize();
+
+    await wait(15);
+    plusBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 61, pointerType: "touch", button: 0, buttons: 1 }));
+    await wait(10);
+    plusBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 61, pointerType: "touch", button: 0, buttons: 0 }));
+    await wait(10);
+    plusBtn.dispatchEvent(new PointerEvent("click", { bubbles: true, cancelable: true, pointerId: 60, pointerType: "touch" }));
+    await wait(20);
+    const afterFinger1DelayedClick = readSize();
+    plusBtn.dispatchEvent(new PointerEvent("click", { bubbles: true, cancelable: true, pointerId: 61, pointerType: "touch" }));
+    await wait(30);
+    const afterFinger2LegitClick = readSize();
+
+    return {
+      afterMouseHold1,
+      afterReusedPidDelayedClick,
+      afterMouseHold2Tick,
+      afterCancelBaseHold,
+      afterCancelledRetouchDelayedClick,
+      afterFinger1Hold,
+      afterFinger1DelayedClick,
+      afterFinger2LegitClick,
+    };
+  });
+
+  assert.equal(result.afterReusedPidDelayedClick, result.afterMouseHold1, `재사용 pointerId 지연 click으로 중복 +4가 생기면 안 됩니다: ${JSON.stringify(result)}`);
+  assert.ok(result.afterMouseHold2Tick > result.afterMouseHold1, `재사용 pointerId 지연 click 억제 뒤에도 새 hold가 살아 있어야 합니다: ${JSON.stringify(result)}`);
+  assert.equal(result.afterCancelledRetouchDelayedClick, result.afterCancelBaseHold, `pointercancel된 재터치가 직전 hold의 지연 click 억제를 풀면 안 됩니다: ${JSON.stringify(result)}`);
+  assert.equal(result.afterFinger1DelayedClick, result.afterFinger1Hold, `다른 포인터 초단기 탭 뒤 도착한 이전 pointerId(60) 지연 click은 억제되어야 합니다: ${JSON.stringify(result)}`);
+  assert.equal(result.afterFinger2LegitClick, result.afterFinger1Hold + 4, `포인터 61의 정상 짧은 탭 click은 1회 실행되어야 합니다: ${JSON.stringify(result)}`);
+});
+
+test("비동기 달력 불러오기 완료(layout-change 확인창 setNotice)와 같은 마이크로태스크에 스티커 지연 교체가 완료돼도 스티커를 덮어쓰지 않는다", { skip }, async () => {
+  const page = await openEditor(SCREENS[0], "1컷 프레임");
+  await pressButton(page, "스티커");
+
+  const [firstSrc, secondSrc] = await page.waitFor("1컷 스티커 2종 준비", () => {
+    const buttons = [...document.querySelectorAll('img[alt^="기본 스티커 스티커"]')]
+      .map((img) => ({ img, button: img.closest("button") }))
+      .filter(({ button }) => button && !button.disabled);
+    if (buttons.length < 2) return null;
+    buttons[0].button.click();
+    return [buttons[0].img.getAttribute("src"), buttons[1].img.getAttribute("src")];
+  });
+  await page.waitFor("첫 스티커 반영", (expectedSrc) => (
+    (window.Konva.stages.at(-1)?.find("Image").filter((node) => node.image()?.src?.includes(expectedSrc)) ?? []).length === 1
+  ), firstSrc);
+
+  await page.evaluate((blockedSrc) => {
+    const NativeFetch = window.fetch.bind(window);
+    window.__calMicrotaskResolve = null;
+    window.fetch = (...args) => {
+      const url = String(args[0] ?? "");
+      if (url.includes("/templates/calendar/") && url.endsWith(".json") && !url.includes("catalog.json")) {
+        return new Promise((resolve) => {
+          NativeFetch(...args).then((response) => { window.__calMicrotaskResolve = () => resolve(response); });
+        });
+      }
+      return NativeFetch(...args);
+    };
+    const NativeImage = window.Image;
+    const blockedBase = blockedSrc.replace(/\.[a-z]+$/i, "");
+    window.__microtaskStickerImg = null;
+    window.Image = function MicrotaskDeferredImage(...args) {
+      const img = new NativeImage(...args);
+      const srcDesc = Object.getOwnPropertyDescriptor(window.HTMLImageElement.prototype, "src");
+      Object.defineProperty(img, "src", {
+        configurable: true,
+        get() { return srcDesc.get.call(this); },
+        set(value) {
+          if (String(value).includes(blockedBase) && !window.__microtaskStickerImg) {
+            window.__microtaskStickerImg = img;
+            return;
+          }
+          srcDesc.set.call(this, value);
+        },
+      });
+      return img;
+    };
+  }, secondSrc);
+
+  await pressButton(page, "달력");
+  await page.waitFor("12개월", clickButton, "12개월");
+  await page.waitFor("달력 장 선택", () => {
+    const card = document.querySelector('img[src*="12-month/09-Winter"]')?.closest('[role="button"]');
+    card?.click();
+    return Boolean(card);
+  });
+  await page.waitFor("달력 fetch 보류", () => typeof window.__calMicrotaskResolve === "function");
+
+  await pressButton(page, "스티커");
+  await page.waitFor("첫 스티커 재선택", () => {
+    const imgNode = window.Konva.stages.at(-1)?.find("Image").find((node) => node.image()?.src?.includes("/stickers/"));
+    if (!imgNode) return false;
+    imgNode.fire("click");
+    return true;
+  });
+  await pressButton(page, "고른 스티커 바꾸기");
+  await page.evaluate((targetSrc) => {
+    const target = [...document.querySelectorAll('img[alt^="기본 스티커 스티커"]')]
+      .map((img) => ({ img, button: img.closest("button") }))
+      .find(({ img, button }) => button && !button.disabled && img.getAttribute("src") === targetSrc);
+    target?.button.click();
+  }, secondSrc);
+  await page.waitFor("스티커2 지연 요청 대기", () => Boolean(window.__microtaskStickerImg));
+
+  const raceResult = await page.evaluate(async (expectedFirst, unexpectedSecond) => {
+    const stickerImg = window.__microtaskStickerImg;
+    const overlayDone = new Promise((resolve) => {
+      const OrigImg = window.Image;
+      window.Image = function CalendarOverlaySpy(...args) {
+        const img = new OrigImg(...args);
+        const origOnloadDesc = Object.getOwnPropertyDescriptor(window.HTMLImageElement.prototype, "onload")
+          || Object.getOwnPropertyDescriptor(window.HTMLElement.prototype, "onload");
+        let onloadHandler = null;
+        Object.defineProperty(img, "onload", {
+          configurable: true,
+          get() { return onloadHandler; },
+          set(fn) {
+            onloadHandler = function (...ev) {
+              const out = fn?.apply(this, ev);
+              // 달력 오버레이 로드 완료로 setNotice({ kind: "layout-change" })가 호출된 직후,
+              // React 커밋·useLayoutEffect가 돌기 전 같은 턴의 마이크로태스크에서 스티커2 로드를 완료합니다.
+              window.queueMicrotask(() => {
+                window.queueMicrotask(() => {
+                  Object.defineProperty(stickerImg, "naturalWidth", { value: 200 });
+                  Object.defineProperty(stickerImg, "naturalHeight", { value: 200 });
+                  stickerImg.dispatchEvent(new window.Event("load"));
+                  resolve(true);
+                });
+              });
+              return out;
+            };
+            origOnloadDesc?.set?.call(img, onloadHandler);
+          },
+        });
+        return img;
+      };
+    });
+    window.__calMicrotaskResolve();
+    await overlayDone;
+    await new Promise((resolve) => { setTimeout(resolve, 180); });
+    const srcs = window.Konva.stages.at(-1)?.find("Image").map((node) => node.image()?.src ?? "") ?? [];
+    return {
+      noticeVisible: document.body.textContent.includes("바꿀까요"),
+      hasFirst: srcs.some((src) => src.includes(expectedFirst)),
+      hasSecond: srcs.some((src) => src.includes(unexpectedSecond)),
+    };
+  }, firstSrc, secondSrc);
+
+  assert.deepEqual(
+    raceResult,
+    { noticeVisible: true, hasFirst: true, hasSecond: false },
+    `layout-change 확인창 setNotice 직후 마이크로태스크에서 지연 스티커 교체가 덮어쓰면 안 됩니다: ${JSON.stringify(raceResult)}`,
+  );
+});
+
 for (const scenario of [
   { name: "1920×1080(사이드 패널 닫힘)", width: 1920, height: 1080, openSidePanel: false },
   { name: "1920×1080(사이드 패널 열림)", width: 1920, height: 1080, openSidePanel: true },

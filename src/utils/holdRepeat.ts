@@ -22,10 +22,12 @@ export type HoldRepeatScheduler = {
 
 export type HoldRepeatStopOptions = {
   suppressNextClick?: boolean;
+  pointerId?: number | null;
 };
 
 export type HoldRepeatConsumeClickOptions = {
   preserveActiveHold?: boolean;
+  pointerId?: number | null;
 };
 
 export type HoldRepeatController = {
@@ -34,8 +36,19 @@ export type HoldRepeatController = {
   pause: () => void;
   stop: (options?: HoldRepeatStopOptions) => void;
   clearSuppression: (key?: string) => void;
+  consumeSuppressedClick: (key?: string, pointerId?: number | null) => boolean;
   consumeClick: (action: () => void, key?: string, options?: HoldRepeatConsumeClickOptions) => void;
   isHolding: () => boolean;
+};
+
+type SuppressionState = {
+  key: string;
+  pointerId: number | null;
+  // true면 pointerId 없는 click(Safari MouseEvent)과 같은 pointerId의 지연 click까지 억제합니다.
+  // 다른 포인터가 짧게 눌렀다 뗀(short tap pointerup) 뒤에는 false로 내려, 새 포인터의 정상 click(pointerId 없는 Safari 포함)은
+  // 살리면서 이전 포인터의 pointerId가 명시된 지연 click만 남은 시간 동안 계속 걸러냅니다.
+  matchAnyClick: boolean;
+  expiresAt: number;
 };
 
 export const createHoldRepeatController = ({
@@ -53,8 +66,7 @@ export const createHoldRepeatController = ({
   let suppressClearTimer: TimerId | null = null;
   let currentAction: (() => void) | null = null;
   let activeKey: string | null = null;
-  let suppressedKey: string | null = null;
-  let suppressedExpiresAt: number | null = null;
+  let suppression: SuppressionState | null = null;
   let didRepeat = false;
   let holding = false;
 
@@ -63,20 +75,37 @@ export const createHoldRepeatController = ({
       clearTimeoutFn(suppressClearTimer);
       suppressClearTimer = null;
     }
-    suppressedKey = null;
-    suppressedExpiresAt = null;
+    suppression = null;
   };
 
-  const scheduleSuppressState = (key: string, durationMs: number) => {
+  const scheduleSuppressState = (
+    key: string,
+    durationMs: number,
+    {
+      pointerId = null,
+      matchAnyClick = true,
+    }: { pointerId?: number | null; matchAnyClick?: boolean } = {},
+  ) => {
     clearSuppressState();
-    suppressedKey = key;
-    suppressedExpiresAt = nowFn() + durationMs;
+    suppression = {
+      key,
+      pointerId,
+      matchAnyClick,
+      expiresAt: nowFn() + durationMs,
+    };
     // pointerup 직후 합성 click이 오지 않으면(버튼 비활성화·포인터 이탈 등) 다음 클릭/키보드 입력을 먹지 않게 해제합니다.
     suppressClearTimer = setTimeoutFn(() => {
       suppressClearTimer = null;
-      suppressedKey = null;
-      suppressedExpiresAt = null;
+      suppression = null;
     }, durationMs);
+  };
+
+  const isSuppressedClick = (key: string, pointerId: number | null): boolean => {
+    if (suppression === null || suppression.key !== key) return false;
+    if (pointerId !== null && suppression.pointerId !== null) {
+      return suppression.pointerId === pointerId;
+    }
+    return suppression.matchAnyClick;
   };
 
   const clearTimers = () => {
@@ -96,13 +125,21 @@ export const createHoldRepeatController = ({
       clearTimers();
       // 직전 hold의 지연 합성 click 억제 타이머는 새 포인터가 눌려 있는 동안 남은 시간만큼 유지합니다.
       // 억제 창을 연장하지 않으면서 delayTimer 뒤에 다시 등록해 새 hold 타이머가 정상 순서대로 동작하게 합니다.
-      let pendingSuppression: { key: string; remainingMs: number } | null = null;
-      if (suppressedKey !== null && suppressClearTimer !== null) {
-        const remainingMs = suppressedExpiresAt === null
-          ? clickSuppressMs
-          : Math.max(0, suppressedExpiresAt - nowFn());
+      let pendingSuppression: {
+        key: string;
+        pointerId: number | null;
+        matchAnyClick: boolean;
+        remainingMs: number;
+      } | null = null;
+      if (suppression !== null && suppressClearTimer !== null) {
+        const remainingMs = Math.max(0, suppression.expiresAt - nowFn());
         if (remainingMs > 0) {
-          pendingSuppression = { key: suppressedKey, remainingMs };
+          pendingSuppression = {
+            key: suppression.key,
+            pointerId: suppression.pointerId,
+            matchAnyClick: suppression.matchAnyClick,
+            remainingMs,
+          };
         }
         clearSuppressState();
       }
@@ -121,7 +158,10 @@ export const createHoldRepeatController = ({
         }, intervalMs);
       }, delayMs);
       if (pendingSuppression !== null) {
-        scheduleSuppressState(pendingSuppression.key, pendingSuppression.remainingMs);
+        scheduleSuppressState(pendingSuppression.key, pendingSuppression.remainingMs, {
+          pointerId: pendingSuppression.pointerId,
+          matchAnyClick: pendingSuppression.matchAnyClick,
+        });
       }
     },
     updateAction(action: () => void) {
@@ -131,25 +171,46 @@ export const createHoldRepeatController = ({
       // 포인터가 버튼 밖으로 나가면 반복만 멈추고, 버튼으로 다시 돌아와 뗄 때의 중복 click 억제를 위해 activeKey·didRepeat는 유지합니다.
       clearTimers();
     },
-    stop({ suppressNextClick = false }: HoldRepeatStopOptions = {}) {
+    stop({ suppressNextClick = false, pointerId = null }: HoldRepeatStopOptions = {}) {
       clearTimers();
       if (suppressNextClick && didRepeat && activeKey !== null) {
-        scheduleSuppressState(activeKey, clickSuppressMs);
-      } else if (activeKey !== null && suppressedKey === activeKey) {
-        clearSuppressState();
+        scheduleSuppressState(activeKey, clickSuppressMs, { pointerId, matchAnyClick: true });
+      } else if (activeKey !== null && suppression !== null && suppression.key === activeKey) {
+        if (suppressNextClick) {
+          // 새 포인터가 짧게 눌렀다 뗀 정상 단일 탭입니다.
+          // 다른 pointerId의 직전 hold 억제가 남아 있으면 그 pointerId 일치 지연 click만 계속 거르고,
+          // 새 포인터의 정상 click(pointerId 없는 Safari MouseEvent 포함)은 실행되도록 범위를 좁힙니다.
+          if (pointerId !== null && suppression.pointerId !== null && suppression.pointerId !== pointerId) {
+            suppression.matchAnyClick = false;
+          } else {
+            clearSuppressState();
+          }
+        } else if (didRepeat) {
+          // 새 hold가 이미 반복된 뒤 중단(이탈·비활성화)된 경우에만 옛 억제를 정리합니다.
+          // 반복 전 취소(pointercancel·blur)는 정상 click을 만들지 않으므로 직전 hold 억제를 유지합니다.
+          clearSuppressState();
+        }
       }
       didRepeat = false;
       activeKey = null;
     },
     clearSuppression(key?: string) {
-      if (key !== undefined && suppressedKey !== key) return;
+      if (key !== undefined && suppression?.key !== key) return;
       clearSuppressState();
     },
-    consumeClick(action: () => void, key = "", { preserveActiveHold = false }: HoldRepeatConsumeClickOptions = {}) {
-      const shouldSkip = suppressedKey !== null && suppressedKey === key;
-      if (shouldSkip) {
+    consumeSuppressedClick(key = "", pointerId: number | null = null) {
+      if (!isSuppressedClick(key, pointerId)) return false;
+      clearSuppressState();
+      return true;
+    },
+    consumeClick(
+      action: () => void,
+      key = "",
+      { preserveActiveHold = false, pointerId = null }: HoldRepeatConsumeClickOptions = {},
+    ) {
+      if (isSuppressedClick(key, pointerId)) {
         clearSuppressState();
-        // suppressedKey는 이미 종료된 직전 hold의 지연 합성 click용이므로,
+        // suppression은 이미 종료된 직전 hold의 지연 합성 click용이므로,
         // 억제 소비 시 다른 버튼 또는 동일 버튼 빠른 재터치로 이미 시작된 새 활성 hold 타이머는 끊지 않습니다.
         return;
       }

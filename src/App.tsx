@@ -593,7 +593,20 @@ function App() {
   }, [cutoutBusyId]);
   const cutoutLockRef = useRef<HTMLDivElement>(null);
   const appContainerRef = useRef<HTMLDivElement>(null); // 잠금 중 덮개를 뺀 나머지 자식에 inert를 걸 바깥 div
-  const [notice, setNotice] = useState<AppNotice | null>(null); // 확인창 하나(설계 4.5)
+  const stickerReplaceRequestRef = useRef(0);
+  const cancelPendingStickerReplace = useCallback(() => {
+    stickerReplaceRequestRef.current += 1;
+  }, []);
+  const [notice, setNoticeState] = useState<AppNotice | null>(null); // 확인창 하나(설계 4.5)
+  const isNoticeOpenRef = useRef(false);
+  // 확인창을 여는 순간(렌더·useLayoutEffect 커밋 전 마이크로태스크 포함)에도 비동기 스티커 교체를 즉시 무효화합니다.
+  const setNotice = useCallback((nextNotice: AppNotice | null) => {
+    isNoticeOpenRef.current = nextNotice !== null;
+    if (nextNotice !== null) {
+      cancelPendingStickerReplace();
+    }
+    setNoticeState(nextNotice);
+  }, [cancelPendingStickerReplace]);
   const [inlineStatus, setInlineStatus] = useState<InlineStatus | null>(null); // 상태 줄 하나(설계 4.6)
   const [isExportInFlight, setIsExportInFlight] = useState(false); // 저장 버튼 잠금 표시용
   const [lockedMobileLayout, setLockedMobileLayout] = useState<boolean | null>(null); // 저장하는 동안 고정한 배치. null이면 지금 화면 폭을 따릅니다(UX4-1)
@@ -899,16 +912,12 @@ function App() {
   const [layoutMedia, setLayoutMedia] = useState<LayoutMediaMatches>(readLayoutMediaMatches);
   const [mobilePanel, setMobilePanel] = useState<EditorMenu | null>(null);
   const [desktopPanel, setDesktopPanel] = useState<EditorMenu | null>(null);
-  const stickerReplaceRequestRef = useRef(0);
   const selectedStickerIdRef = useRef<string | null>(selectedStickerId);
   selectedStickerIdRef.current = selectedStickerId;
   const stickerSheetSessionRef = useRef(0);
   const previousMobilePanelRef = useRef<EditorMenu | null>(mobilePanel);
   const previousDesktopPanelRef = useRef<EditorMenu | null>(desktopPanel);
   const previousCanvasModeRef = useRef<'gallery' | 'editor'>(canvasMode);
-  const cancelPendingStickerReplace = useCallback(() => {
-    stickerReplaceRequestRef.current += 1;
-  }, []);
   const closeMobileSheet = useCallback(() => {
     if (mobilePanel === 'sticker') {
       cancelPendingStickerReplace();
@@ -1105,7 +1114,6 @@ function App() {
 
   // 저장하는 동안에는 화면 폭이 바뀌어도 고정한 배치를 씁니다. 그래야 캔버스가 다시 마운트되지 않습니다(UX4-1).
   const isMobileEditor = resolveMobileEditor({ lockedMobileLayout, isResponsiveMobile });
-  const isNoticeOpenRef = useRef(isNoticeOpen);
   isNoticeOpenRef.current = isNoticeOpen;
   const isTutorialOpenRef = useRef(isTutorialOpen);
   isTutorialOpenRef.current = isTutorialOpen;
@@ -2134,6 +2142,7 @@ function App() {
     const runId = cutoutRunRef.current;
     const isCancelled = () => cutoutRunRef.current !== runId;
     let pendingUrl: string | null = null; // 붙이기 전까지 이 함수가 가진 PNG URL
+    cancelPendingStickerReplace();
     setCutoutBusyId(imageId);
     setCutoutError(null);
     try {
@@ -2754,6 +2763,8 @@ function App() {
       trackUsage('save_preview');
     }
     setExportMissingStickerCount(overlayMissingStickerCount);
+    exportOverlayOpenRef.current = true;
+    cancelPendingStickerReplace();
     setExportOverlayOpen(true);
   };
 
@@ -2816,6 +2827,7 @@ function App() {
   const handleCloseExportOverlay = () => {
     clearSaveLongPressTimer();
     hasSaveLongPressRef.current = false;
+    exportOverlayOpenRef.current = false;
     setExportOverlayOpen(false);
     if (exportObjectUrl) {
       try {
@@ -3143,16 +3155,19 @@ function App() {
     if (tutorialStep === null) return;
     const nextStep = getNextTutorialStep({ step: tutorialStep, stepCount: activeTutorialSteps.length });
     trackUsage(nextStep === null ? 'tutorial_complete' : 'tutorial_next', { step: tutorialStep, tutorial_mode: tutorialMode });
+    isTutorialOpenRef.current = nextStep !== null;
     setTutorialStep(nextStep);
   };
 
   const handleTutorialSkip = () => {
     trackUsage('tutorial_skip', { step: tutorialStep, tutorial_mode: tutorialMode });
+    isTutorialOpenRef.current = false;
     setTutorialStep(null);
   };
 
   const handleTutorialOpen = () => {
     cancelPendingStickerReplace();
+    isTutorialOpenRef.current = true;
     const activeElement = document.activeElement;
     tutorialOpenerRef.current = activeElement instanceof HTMLElement && activeElement !== document.body ? activeElement : null;
     trackUsage('tutorial_open', { tutorial_mode: 'full' });
