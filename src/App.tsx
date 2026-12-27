@@ -1249,6 +1249,7 @@ function App() {
       ? { layout_kind: 'calendar', layout_id: target.page.id, design_id: target.page.designId, months_per_page: target.page.monthsPerPage, photo_handling: photoHandling }
       : { layout_kind: 'frame', layout_id: target.frameType, photo_handling: photoHandling });
     calendarPageRequest.cancel();
+    cancelPendingStickerReplace();
     // 확인창 안내의 장수와 같은 계산입니다.
     const { kept: nextUserImages } = splitPhotosByLayout({
       photos: editorState.userImages,
@@ -2181,7 +2182,6 @@ function App() {
     const initialTarget = currentDocumentRef.current.stickers.find((sticker) => sticker.id === stickerId && !sticker.cutout);
     const isFailedTarget = failedStickerIdsRef.current.has(stickerId);
     if (!initialTarget || (initialTarget.src === nextSrc && !isFailedTarget)) return;
-    setCanvasMode('editor');
     const requestId = ++stickerReplaceRequestRef.current;
     const dimensions = await tryLoadStickerDimensions(nextSrc);
     if (requestId !== stickerReplaceRequestRef.current || isCutoutLocked() || !dimensions) return;
@@ -2190,7 +2190,8 @@ function App() {
     const isLatestFailed = failedStickerIdsRef.current.has(stickerId);
     if (latestTarget.src === nextSrc) {
       if (!isLatestFailed) return;
-      setMobilePanel(null);
+      setCanvasMode('editor');
+      setMobilePanel((previous) => (previous === 'sticker' ? null : previous));
       if (latestTarget.width !== dimensions.width || latestTarget.height !== dimensions.height) {
         setStickers((previous) => previous.map((sticker) => (
           sticker.id === stickerId && !sticker.cutout
@@ -2201,7 +2202,8 @@ function App() {
       setStickerReloadRequest({ stickerId, nonce: ++stickerReloadNonceRef.current });
       return;
     }
-    setMobilePanel(null);
+    setCanvasMode('editor');
+    setMobilePanel((previous) => (previous === 'sticker' ? null : previous));
     trackUsage('sticker_replace', getStickerAnalyticsId(nextSrc));
     flushHistory();
     setStickers((previous) => previous.map((sticker) => {
@@ -3688,7 +3690,7 @@ function App() {
           />
         ) : null;
         const exportActionButtons = (
-          <div className="linear-flex" style={{ justifyContent: 'flex-end', flexShrink: 0, paddingTop: isShortLandscapeOverlay ? 4 : 12 }}>
+          <div className="linear-flex" style={{ justifyContent: 'flex-end', flexWrap: 'wrap', flexShrink: 0, paddingTop: isShortLandscapeOverlay ? 4 : 12 }}>
             <button
               type="button"
               className="linear-button linear-button--secondary"

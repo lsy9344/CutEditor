@@ -7,8 +7,8 @@ export type HoldRepeatButtonHandlers = {
   onPointerDown: (event: React.PointerEvent<HTMLButtonElement>) => void;
   onPointerUp: (event: React.PointerEvent<HTMLButtonElement>) => void;
   onPointerEnter: (event: React.PointerEvent<HTMLButtonElement>) => void;
-  onPointerLeave: () => void;
-  onPointerCancel: () => void;
+  onPointerLeave: (event: React.PointerEvent<HTMLButtonElement>) => void;
+  onPointerCancel: (event: React.PointerEvent<HTMLButtonElement>) => void;
   onBlur: () => void;
   onKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) => void;
   onContextMenu: (event: React.MouseEvent<HTMLButtonElement>) => void;
@@ -26,20 +26,22 @@ export const useHoldRepeat = () => {
   const actionsByKeyRef = useRef(new Map<string, HoldRepeatEntry>());
   const renderedActions = new Map<string, HoldRepeatEntry>();
 
+  const isOtherPointer = (pointerId: number) =>
+    activePointerIdRef.current !== null && activePointerIdRef.current !== pointerId;
+
   const cancelActive = () => {
     activeKeyRef.current = null;
     activePointerIdRef.current = null;
     controller.stop({ suppressNextClick: false });
   };
 
-  const pauseActive = (key: string) => {
-    if (activeKeyRef.current !== key) return;
+  const pauseActive = (key: string, pointerId: number) => {
+    if (activeKeyRef.current !== key || isOtherPointer(pointerId)) return;
     controller.pause();
   };
 
   const releaseActiveOnButton = (key: string, pointerId: number) => {
-    if (activeKeyRef.current !== key) return;
-    if (activePointerIdRef.current !== null && activePointerIdRef.current !== pointerId) return;
+    if (activeKeyRef.current !== key || isOtherPointer(pointerId)) return;
     activeKeyRef.current = null;
     activePointerIdRef.current = null;
     controller.stop({ suppressNextClick: true });
@@ -105,12 +107,20 @@ export const useHoldRepeat = () => {
       },
       onPointerUp: (event) => releaseActiveOnButton(key, event.pointerId),
       onPointerEnter: (event) => {
-        if (activeKeyRef.current === key && event.pointerType === "mouse" && event.buttons === 0) {
+        if (
+          activeKeyRef.current === key
+          && !isOtherPointer(event.pointerId)
+          && event.pointerType === "mouse"
+          && event.buttons === 0
+        ) {
           cancelActive();
         }
       },
-      onPointerLeave: () => pauseActive(key),
-      onPointerCancel: cancelActive,
+      onPointerLeave: (event) => pauseActive(key, event.pointerId),
+      onPointerCancel: (event) => {
+        if (activeKeyRef.current !== key || isOtherPointer(event.pointerId)) return;
+        cancelActive();
+      },
       onBlur: cancelActive,
       onKeyDown: (event) => {
         if (event.key === "Enter" || event.key === " ") {
