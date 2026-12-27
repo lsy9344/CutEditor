@@ -119,7 +119,7 @@ test("꾹 누르다 포인터 이탈·비활성화로 중단(click 없음)된 �
   controller.consumeClick(() => { minusCount += 1; }, "minus");
   assert.equal(minusCount, 2, "다른 버튼 키의 클릭은 억제하면 안 됩니다");
 
-  // 3) pointerup 후 click이 같은 턴에 오지 않으면 0ms 정리 타이머가 억제를 해제해 다음 키보드 입력을 살립니다.
+  // 3) pointerup 후 click이 오지 않으면 정리 타이머가 억제를 해제해 다음 키보드 입력을 살립니다.
   controller.start(() => { plusCount += 1; }, "plus");
   fake.fireTimeout();
   controller.stop({ suppressNextClick: true });
@@ -206,8 +206,10 @@ test("꾹 누르다 버튼 밖으로 나갔다 다시 들어와 뗄 때(pause �
   assert.equal(count, 5, "키보드 활성화 직전 억제가 해제되어 클릭이 삼켜지지 않아야 합니다");
 });
 
-test("useHoldRepeat는 렌더마다 컨트롤러를 재생성하지 않고 lazy useState로 1회만 생성한다", () => {
+test("useHoldRepeat는 렌더마다 컨트롤러를 재생성하지 않고 lazy useState로 1회만 생성하며 포인터 ID를 일관되게 검사한다", () => {
   const hookSource = readFileSync("src/hooks/useHoldRepeat.ts", "utf8");
   assert.match(hookSource, /useState\(createHoldRepeatController\)/);
   assert.doesNotMatch(hookSource, /useRef\(createHoldRepeatController\(\)\)/);
+  assert.match(hookSource, /onPointerLeave:\s*\(event\)\s*=>\s*pauseActive\(key,\s*event\.pointerId\)/);
+  assert.match(hookSource, /onPointerCancel:\s*\(event\)\s*=>\s*\{[\s\S]*isOtherPointer\(event\.pointerId\)/);
 });

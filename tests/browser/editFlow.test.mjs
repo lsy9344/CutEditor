@@ -1031,8 +1031,8 @@ test("스티커 교체 비동기 로딩 중 유령 Transformer 크래시가 없�
         configurable: true,
         get() { return srcDesc.get.call(this); },
         set(value) {
-          const base = window.__blockedStickerSrc.replace(/\.[a-z]+$/i, "");
-          if (String(value).includes(base)) {
+          // 404 대체 확장자(.svg 등) 시도를 건너뛰고 실제 존재하는 자산 URL 기준으로 1차(App 치수)·2차(CanvasStage)를 구분합니다.
+          if (String(value).endsWith(window.__blockedStickerSrc)) {
             window.__deferOnSecondLoad += 1;
             if (window.__deferOnSecondLoad === 2) {
               window.__deferredResolvers.push(() => srcDesc.set.call(img, value));
@@ -1079,3 +1079,210 @@ test("스티커 교체 비동기 로딩 중 유령 Transformer 크래시가 없�
   }, secondSrc);
   assert.deepEqual(await page.evaluate(() => window.pageErrors), []);
 });
+
+test("오프라인 삽입으로 실패한 스티커는 유령 Transformer를 만들지 않고, 네트워크 복구 뒤 [고른 스티커 바꾸기]로 같은 스티커를 재시도하면 복원된다", { skip }, async () => {
+  const page = await openEditor(SCREENS[0]);
+  await pressButton(page, "스티커");
+
+  const firstSrc = await page.waitFor("첫 스티커 썸네일 준비", () => {
+    const first = [...document.querySelectorAll('img[alt^="기본 스티커 스티커"]')]
+      .map((img) => ({ img, button: img.closest("button") }))
+      .find(({ button }) => button && !button.disabled);
+    return first?.img.getAttribute("src") ?? null;
+  });
+
+  await page.evaluate((targetSrc) => {
+    window.pageErrors = [];
+    window.addEventListener("error", (event) => window.pageErrors.push(event.message));
+    const NativeImage = window.Image;
+    window.__retryBase = targetSrc.replace(/\.[a-z]+$/i, "");
+    window.__failRetrySticker = true;
+    window.Image = function RetryMockImage(...args) {
+      const img = new NativeImage(...args);
+      const srcDesc = Object.getOwnPropertyDescriptor(window.HTMLImageElement.prototype, "src");
+      Object.defineProperty(img, "src", {
+        configurable: true,
+        get() { return srcDesc.get.call(this); },
+        set(value) {
+          if (window.__failRetrySticker && String(value).includes(window.__retryBase)) {
+            setTimeout(() => img.onerror?.(new Event("error")), 10);
+            return;
+          }
+          srcDesc.set.call(this, value);
+        },
+      });
+      return img;
+    };
+  }, firstSrc);
+
+  // 오프라인 상태에서 첫 스티커 삽입 → 실패하므로 유령 Transformer 없이 [고른 스티커 바꾸기]만 활성화됨
+  await page.evaluate((targetSrc) => {
+    const target = [...document.querySelectorAll('img[alt^="기본 스티커 스티커"]')]
+      .map((img) => ({ img, button: img.closest("button") }))
+      .find(({ img, button }) => button && !button.disabled && img.getAttribute("src") === targetSrc);
+    target?.button.click();
+  }, firstSrc);
+  await page.waitFor("실패 스티커 선택 반영", () => (
+    [...document.querySelectorAll("button")].some((b) => b.textContent.trim().includes("고른 스티커 바꾸기"))
+  ));
+  await new Promise((resolve) => { setTimeout(resolve, 150); });
+  const failedState = await page.evaluate(() => ({
+    transformers: (window.Konva.stages.at(-1)?.find("Transformer") ?? []).length,
+    errors: window.pageErrors,
+  }));
+  assert.deepEqual(failedState, { transformers: 0, errors: [] });
+
+  // 네트워크 복구 뒤 [고른 스티커 바꾸기]로 같은 스티커를 누르면 stickerReloadRequest로 복원됨
+  await page.evaluate(() => { window.__failRetrySticker = false; });
+  await pressButton(page, "고른 스티커 바꾸기");
+  await page.waitFor("교체 모드 활성화", () => (
+    [...document.querySelectorAll("button")].some((b) => b.textContent.trim().includes("고른 스티커 바꾸기") && b.getAttribute("aria-pressed") === "true")
+  ));
+  await page.evaluate((targetSrc) => {
+    const target = [...document.querySelectorAll('img[alt^="기본 스티커 스티커"]')]
+      .map((img) => ({ img, button: img.closest("button") }))
+      .find(({ img, button }) => button && !button.disabled && img.getAttribute("src") === targetSrc);
+    target?.button.click();
+  }, firstSrc);
+  await page.waitFor("실패 스티커 재시도 복원", (expectedSrc) => {
+    const stage = window.Konva.stages.at(-1);
+    const matched = stage?.find("Image").filter((node) => node.image()?.src?.includes(expectedSrc)) ?? [];
+    const transformers = stage?.find("Transformer") ?? [];
+    return matched.length === 1 && transformers.length === 1 && transformers[0].nodes().length === 1;
+  }, firstSrc);
+  assert.deepEqual(await page.evaluate(() => window.pageErrors), []);
+});
+
+test("모바일 스티커 교체 로딩 중 다른 시트([글씨])로 전환해도 늦게 끝난 교체가 새 시트를 닫지 않는다", { skip }, async () => {
+  const page = await openEditor(SCREENS[1]);
+  await page.waitFor("[스티커] 열기", clickButton, "스티커");
+  const [firstSrc, secondSrc] = await page.waitFor("모바일 스티커 목록 준비", () => {
+    const buttons = [...document.querySelectorAll('.app-mobile-sheet img[alt^="기본 스티커 스티커"]')]
+      .map((img) => ({ img, button: img.closest("button") }))
+      .filter(({ button }) => button && !button.disabled);
+    if (buttons.length < 2) return null;
+    buttons[0].button.click();
+    return [buttons[0].img.getAttribute("src"), buttons[1].img.getAttribute("src")];
+  });
+  await page.waitFor("삽입 후 시트 닫힘", () => !document.querySelector(".app-mobile-sheet"));
+  await page.waitFor("[스티커] 다시 열기", clickButton, "스티커");
+  await pressButton(page, "고른 스티커 바꾸기");
+  await page.waitFor("교체 모드 켜짐", () => (
+    [...document.querySelectorAll(".app-mobile-sheet button")].some((b) => b.textContent.trim().includes("고른 스티커 바꾸기") && b.getAttribute("aria-pressed") === "true")
+  ));
+
+  // 둘째 스티커 치수 로딩을 지연시킨 채 교체를 시작하고, 그 사이 [글씨] 시트로 전환
+  await page.evaluate((targetSrc) => {
+    const NativeImage = window.Image;
+    const base = targetSrc.replace(/\.[a-z]+$/i, "");
+    window.__mobileDeferred = [];
+    window.Image = function DeferredMobileImage(...args) {
+      const img = new NativeImage(...args);
+      const srcDesc = Object.getOwnPropertyDescriptor(window.HTMLImageElement.prototype, "src");
+      Object.defineProperty(img, "src", {
+        configurable: true,
+        get() { return srcDesc.get.call(this); },
+        set(value) {
+          if (String(value).includes(base) && window.__mobileDeferred) {
+            window.__mobileDeferred.push(() => srcDesc.set.call(img, value));
+            return;
+          }
+          srcDesc.set.call(this, value);
+        },
+      });
+      return img;
+    };
+    const target = [...document.querySelectorAll('.app-mobile-sheet img[alt^="기본 스티커 스티커"]')]
+      .map((img) => ({ img, button: img.closest("button") }))
+      .find(({ img, button }) => button && !button.disabled && img.getAttribute("src") === targetSrc);
+    target?.button.click();
+  }, secondSrc);
+  await page.waitFor("지연 교체 요청 시작", () => window.__mobileDeferred.length > 0);
+  await page.waitFor("스티커 시트 닫기", clickButton, "닫기");
+  await page.waitFor("[글씨] 시트 열기", clickButton, "글씨");
+  await page.waitFor("[글씨] 시트 열림 확인", () => Boolean(document.querySelector(".app-mobile-sheet textarea")));
+
+  // 이제 지연된 교체 로딩을 끝내도 열려 있는 [글씨] 시트는 그대로 유지되어야 함
+  await page.evaluate(() => {
+    const pending = window.__mobileDeferred.splice(0);
+    window.__mobileDeferred = null;
+    pending.forEach((fn) => fn());
+  });
+  await new Promise((resolve) => { setTimeout(resolve, 200); });
+  const textSheetStillOpen = await page.evaluate(() => Boolean(document.querySelector(".app-mobile-sheet textarea")));
+  assert.equal(textSheetStillOpen, true, "스티커 교체가 늦게 완료돼도 사용자가 새로 연 [글씨] 시트를 닫으면 안 됩니다");
+  assert.notEqual(firstSrc, secondSrc);
+});
+
+test("useHoldRepeat: 한 포인터로 꾹 누르는 중 다른 포인터가 버튼을 벗어나거나 취소돼도 연속 실행이 끊기지 않는다", { skip }, async () => {
+  const page = await openEditor(SCREENS[0]);
+  await pressButton(page, "글씨");
+  const result = await page.evaluate(async () => {
+    const plusBtn = document.querySelector('button[aria-label="글씨 크기 늘리기"]');
+    const sizeInput = document.querySelector('input[aria-label="글씨 크기"]');
+    const readSize = () => Number(sizeInput.value);
+
+    plusBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 10, pointerType: "touch", button: 0, buttons: 1 }));
+    await new Promise((resolve) => { setTimeout(resolve, 350); });
+    const afterFirstTick = readSize();
+    // 다른 손가락(pointerId: 11)의 pointerout·pointercancel은 무시되어야 함
+    plusBtn.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, pointerId: 11, pointerType: "touch", buttons: 1, relatedTarget: document.body }));
+    plusBtn.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true, pointerId: 11, pointerType: "touch" }));
+    await new Promise((resolve) => { setTimeout(resolve, 220); });
+    const afterOtherFinger = readSize();
+    plusBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 10, pointerType: "touch", button: 0, buttons: 0 }));
+    return { afterFirstTick, afterOtherFinger };
+  });
+  assert.ok(result.afterOtherFinger > result.afterFirstTick, `다른 포인터의 이탈/취소로 연속 실행이 중단됐습니다: ${JSON.stringify(result)}`);
+});
+
+for (const viewport of [
+  { name: "Boothy 휴대폰 세로(390×844)", width: 390, height: 844 },
+  { name: "Boothy 극단 낮은 가로(844×340)", width: 844, height: 340 },
+]) {
+  test(`${viewport.name}: 자동 3단계 튜토리얼이 모든 단계에서 다중 강조·화면 안 배치·강조 버튼 비가림을 지킨다`, { skip }, async () => {
+    const { port } = server.httpServer.address();
+    const launchContext = encodeURIComponent(JSON.stringify({ sessionId: "tut-mobile", hostOrigin: `http://127.0.0.1:${port}` }));
+    const page = await browser.openPage({
+      url: `http://127.0.0.1:${port}/?launchContext=${launchContext}`,
+      width: viewport.width,
+      height: viewport.height,
+      isTouch: true,
+    });
+    await page.waitFor("자동 3단계 튜토리얼", () => document.body.textContent.includes("1 / 3"));
+
+    const expectedHighlights = [
+      ["프레임", "달력"],
+      ["글씨", "스티커", "사진 스티커"],
+      ["저장"],
+    ];
+
+    for (let stepIndex = 0; stepIndex < 3; stepIndex += 1) {
+      await new Promise((resolve) => { setTimeout(resolve, 320); });
+      const state = await page.evaluate(() => {
+        const dialog = document.querySelector('[role="dialog"]');
+        const dr = dialog.getBoundingClientRect();
+        const highlighted = [...document.querySelectorAll(".tutorial-highlight")].map((el) => {
+          const r = el.getBoundingClientRect();
+          return { text: el.textContent.trim(), top: r.top, left: r.left, bottom: r.bottom, right: r.right };
+        });
+        const overlapsHighlight = highlighted.some((h) => !(dr.right <= h.left || dr.left >= h.right || dr.bottom <= h.top || dr.top >= h.bottom));
+        return {
+          highlighted: highlighted.map((h) => h.text),
+          demoImgCount: dialog.querySelectorAll("img").length,
+          hasLeftWord: dialog.textContent.includes("왼쪽"),
+          outOfBounds: dr.top < 0 || dr.left < 0 || dr.bottom > window.innerHeight || dr.right > window.innerWidth,
+          overlapsHighlight,
+        };
+      });
+      assert.deepEqual(state, {
+        highlighted: expectedHighlights[stepIndex],
+        demoImgCount: 0,
+        hasLeftWord: false,
+        outOfBounds: false,
+        overlapsHighlight: false,
+      }, `단계 ${stepIndex + 1} 상태 불일치: ${JSON.stringify(state)}`);
+      if (stepIndex < 2) await pressButton(page, "다음 →");
+    }
+  });
+}
