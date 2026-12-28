@@ -288,7 +288,7 @@ export const TutorialOverlay: React.FC<Props> = ({ step, targetRefs, onNext, onS
           </select>
         )}
       </div>
-      <div id={titleId} style={{ fontSize: '15px', fontWeight: 700, color: 'var(--atelier-ink)', lineHeight: 1.35, marginBottom: '6px', letterSpacing: '-0.015em' }}>
+      <div id={titleId} style={{ fontFamily: 'var(--atelier-font-display)', fontSize: '15px', fontWeight: 700, color: 'var(--atelier-ink)', lineHeight: 1.35, marginBottom: '6px', letterSpacing: '-0.015em' }}>
         {steps[stepIndex].title}
       </div>
       <p style={{ fontSize: '13.5px', color: 'var(--atelier-muted)', lineHeight: 1.55, marginBottom: '14px', whiteSpace: 'pre-line' }}>
