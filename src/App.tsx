@@ -3600,8 +3600,15 @@ function App() {
       {!isMobileEditor && (
         <header className="atelier-topbar" data-analytics-area="상단 바">
           <div className="atelier-brand">
-            <span className="atelier-brand__dot" aria-hidden="true" />
-            <h1 className="atelier-brand__title">다비스튜디오</h1>
+            <h1 className="atelier-brand__title">
+              <img
+                src="/dabi-logo-horizontal.svg"
+                alt="다비스튜디오"
+                width={144}
+                height={30}
+                decoding="async"
+              />
+            </h1>
             <span className="atelier-brand__sep" aria-hidden="true">/</span>
             <span className="atelier-brand__context">
               {canvasMode === 'editor' && selectedLayout

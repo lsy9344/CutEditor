@@ -85,8 +85,15 @@ export const FrameGallery: React.FC<FrameGalleryProps> = ({
                 {isMobileLayout && (
                     <header className="atelier-home-mobile-brand">
                         <div className="atelier-brand">
-                            <span className="atelier-brand__dot" aria-hidden="true" />
-                            <h1 className="atelier-brand__title">다비스튜디오 컷편집기</h1>
+                            <h1 className="atelier-brand__title">
+                                <img
+                                    src="/dabi-logo-horizontal.svg"
+                                    alt="다비스튜디오 컷편집기"
+                                    width={134}
+                                    height={28}
+                                    decoding="async"
+                                />
+                            </h1>
                         </div>
                         {onOpenTutorial && (
                             <button

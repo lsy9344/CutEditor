@@ -1,9 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" role="img" aria-labelledby="title">
-  <title id="title">CutEditor</title>
-  <rect width="192" height="192" rx="40" fill="#f5f2ec" />
-  <rect x="28" y="28" width="136" height="136" rx="28" fill="#111111" />
-  <rect x="48" y="48" width="40" height="40" rx="8" fill="#f5f2ec" />
-  <rect x="104" y="48" width="40" height="40" rx="8" fill="#f5f2ec" />
-  <rect x="48" y="104" width="40" height="40" rx="8" fill="#f5f2ec" />
-  <rect x="104" y="104" width="40" height="40" rx="8" fill="#f5f2ec" />
+  <title id="title">다비스튜디오 컷편집기</title>
+  <rect x="2" y="2" width="188" height="188" rx="40" fill="#FBF9F5" stroke="#E8DFD2" stroke-width="4" />
+  <g transform="translate(31.287 31.901) scale(0.217581)" fill="#231916">
+    <path d="M573.1809 21.76063V305.02357H566.05349C554.3829 305.02357 542.7956 305.77388 531.50009 307.4411V63.441465H63.340955V525.7653H306.96546C304.79804 539.3533 303.67268 553.1913 303.67268 567.44619H21.66012V21.76063H573.1809Z" />
+    <path d="M352.731 567.44619H573.1392V352.7898H567.38729C448.847 352.7898 352.77268 448.86415 352.77268 567.4045" />
+  </g>
 </svg>

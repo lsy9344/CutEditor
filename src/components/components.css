@@ -729,20 +729,13 @@ input[type="color"].linear-input::-moz-color-swatch {
 .atelier-brand {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   min-width: 0;
 }
 
-.atelier-brand__dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background-color: var(--atelier-bronze);
-  box-shadow: 0 0 0 3px var(--atelier-beige);
-  flex-shrink: 0;
-}
-
 .atelier-brand__title {
+  display: inline-flex;
+  align-items: center;
   font-family: var(--atelier-font-display);
   font-size: 22px;
   font-weight: 700;
@@ -750,6 +743,14 @@ input[type="color"].linear-input::-moz-color-swatch {
   line-height: 1.2;
   color: var(--atelier-ink);
   white-space: nowrap;
+}
+
+.atelier-brand__title img {
+  display: block;
+  height: 30px;
+  width: auto;
+  max-width: 100%;
+  flex-shrink: 0;
 }
 
 .atelier-brand__sep {
@@ -1449,6 +1450,10 @@ button.atelier-step:disabled {
 
 .app-main--mobile-editor .atelier-home-mobile-brand .atelier-brand__title {
   font-size: 21px;
+}
+
+.app-main--mobile-editor .atelier-home-mobile-brand .atelier-brand__title img {
+  height: 28px;
 }
 
 .app-main--mobile-editor .atelier-cut-pill,
@@ -2660,6 +2665,10 @@ button.atelier-step:disabled {
     font-size: 21px;
   }
 
+  .atelier-home-mobile-brand .atelier-brand__title img {
+    height: 28px;
+  }
+
   .atelier-category-back-btn,
   .atelier-category-pill {
     min-height: 44px;
@@ -2857,6 +2866,11 @@ button.atelier-step:disabled {
   .atelier-home-mobile-brand .atelier-brand__title {
     font-size: 16.5px;
     letter-spacing: -0.03em;
+  }
+
+  .app-main--mobile-editor .atelier-home-mobile-brand .atelier-brand__title img,
+  .atelier-home-mobile-brand .atelier-brand__title img {
+    height: 24px;
   }
 
   .atelier-home-tutorial-btn {

@@ -27,7 +27,7 @@ test("Command Atelier(5번) 브랜드 팔레트·1px 헤어라인 토큰이 적�
 
 test("데스크톱 쉘은 시맨틱 header·nav·main·h1 랜드마크와 3단계 상호작용 코맨드 바를 제공하고, 모바일도 h1 랜드마크를 유지한다", () => {
   assert.match(app, /<header className="atelier-topbar"/);
-  assert.match(app, /<h1 className="atelier-brand__title">다비스튜디오<\/h1>/);
+  assert.match(app, /<h1 className="atelier-brand__title">[\s\S]*?src="\/dabi-logo-horizontal\.svg"[\s\S]*?alt="다비스튜디오"[\s\S]*?<\/h1>/);
   assert.match(app, /<nav className="atelier-steps" aria-label="작업 단계">/);
   assert.match(app, /1 고르기/);
   assert.match(app, /2 꾸미기/);
@@ -255,4 +255,14 @@ test("아틀리에 에디토리얼 타이포그래피: 제목은 Gowun Batang, �
   assert.match(css, /\.atelier-calendar-hero-card__title\s*\{[\s\S]*?font-family:\s*var\(--atelier-font-display\);/);
   assert.match(css, /\.atelier-mobile-editor-bar__title\s*\{[\s\S]*?font-family:\s*var\(--atelier-font-display\);/);
   assert.match(tutorialOverlay, /id=\{titleId\} style=\{\{ fontFamily: 'var\(--atelier-font-display\)'/);
+});
+
+test("다비스튜디오 검정 공식 로고를 데스크톱 상단 바·모바일 헤더·파비콘에 배치한다", () => {
+  const logoSvg = readFileSync("public/dabi-logo-horizontal.svg", "utf8");
+  const pwaIconSvg = readFileSync("public/pwa-icon.svg", "utf8");
+  assert.match(logoSvg, /fill="#231916"/);
+  assert.match(pwaIconSvg, /fill="#231916"/);
+  assert.match(pwaIconSvg, /다비스튜디오 컷편집기/);
+  assert.match(gallery, /<header className="atelier-home-mobile-brand">[\s\S]*?src="\/dabi-logo-horizontal\.svg"/);
+  assert.match(css, /\.atelier-brand__title img\s*\{[\s\S]*?height:\s*30px;/);
 });
