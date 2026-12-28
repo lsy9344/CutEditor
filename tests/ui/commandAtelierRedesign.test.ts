@@ -241,3 +241,18 @@ test("Boost 3회차: 모바일 스티커 44px·문맥 분리·브론즈 손잡�
   assert.match(tutorialOverlay, /atelier-tutorial-jump/);
   assert.match(canvasStage, /atelier-inline-undo-bar/);
 });
+
+test("아틀리에 에디토리얼 타이포그래피: 제목은 Gowun Batang, 본문·UI는 Pretendard Variable 동적 서브셋을 사용한다", () => {
+  const html = readFileSync("index.html", "utf8");
+  assert.match(html, /fonts\.googleapis\.com\/css2\?family=Gowun\+Batang:wght@400;700&display=swap/);
+  assert.match(html, /pretendardvariable-dynamic-subset\.min\.css/);
+  assert.match(css, /--atelier-font-display:\s*'Gowun Batang'/);
+  assert.match(css, /--linear-font-family:\s*'Pretendard Variable'/);
+  assert.match(css, /h1\s*\{[\s\S]*?font-family:\s*var\(--atelier-font-display\);/);
+  assert.match(css, /h2\s*\{[\s\S]*?font-family:\s*var\(--atelier-font-display\);/);
+  assert.match(css, /\.atelier-brand__title\s*\{[\s\S]*?font-family:\s*var\(--atelier-font-display\);/);
+  assert.match(css, /\.atelier-panel-title\s*\{[\s\S]*?font-family:\s*var\(--atelier-font-display\);/);
+  assert.match(css, /\.atelier-calendar-hero-card__title\s*\{[\s\S]*?font-family:\s*var\(--atelier-font-display\);/);
+  assert.match(css, /\.atelier-mobile-editor-bar__title\s*\{[\s\S]*?font-family:\s*var\(--atelier-font-display\);/);
+  assert.match(tutorialOverlay, /id=\{titleId\} style=\{\{ fontFamily: 'var\(--atelier-font-display\)'/);
+});
