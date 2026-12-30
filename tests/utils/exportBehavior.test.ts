@@ -1,6 +1,7 @@
 import {
   getExportExperience,
   getExportSaveGuide,
+  getMobileBrowserFamily,
   getMobileExportLimits,
   getMobileSaveFallback,
   isShareAbortError,
@@ -280,3 +281,10 @@ assertEqual(
   false,
   "스와이프로 취소된 뒤(hasTouchStart=false) 온 touchcancel은 길게 누르기로 세면 안 된다",
 );
+
+assertEqual(getMobileBrowserFamily(ANDROID_KAKAOTALK), "in_app_webview", "안드로이드 카톡 인앱은 in_app_webview로 분류한다");
+assertEqual(getMobileBrowserFamily(IPHONE_KAKAOTALK), "in_app_webview", "아이폰 카톡 인앱도 in_app_webview로 분류한다");
+assertEqual(getMobileBrowserFamily(SAMSUNG_INTERNET), "samsung_browser", "삼성 인터넷은 samsung_browser로 분류한다");
+assertEqual(getMobileBrowserFamily(ANDROID_CHROME), "chrome_mobile", "안드로이드 크롬은 chrome_mobile로 분류한다");
+assertEqual(getMobileBrowserFamily(IPHONE_SAFARI), "safari_ios", "아이폰 사파리는 safari_ios로 분류한다");
+assertEqual(getMobileBrowserFamily("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0"), "other", "데스크톱 등은 other로 분류한다");

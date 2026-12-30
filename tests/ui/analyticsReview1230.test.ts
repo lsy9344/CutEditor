@@ -69,15 +69,19 @@ test("P0-4·P0-5: 모바일 저장 오버레이 높이·인앱 안내·새 탭/�
   assert.match(app, /className=\{hasExportDownloadStarted \? 'linear-status--success' : undefined\}/);
   assert.match(app, /오른쪽 위 ⋮ 메뉴에서 \[다른 브라우저로 열기\]/);
   assert.match(app, /trackUsage\('save_preview_open_tab'/);
+  assert.match(app, /browser_family:\s*getMobileBrowserFamily\(getCurrentUserAgent\(\)\)/);
   assert.match(app, /trigger_type:\s*triggerType/);
+  assert.match(app, /noticeFocusSelectorRef/);
 });
 
 test("P1-1·P1-3·P1-4·P2-1·P2-3: 글씨 수정 끝·스티커 바로 바꾸기·1컷 사진 넣기 CTA·인기 글꼴 순위·비활성 버튼 대비를 지킨다", () => {
-  assert.match(editorPanel, /data-analytics-label="글씨 수정 끝"[\s\S]{0,500}수정 끝/);
+  assert.match(editorPanel, /data-analytics-label="글씨 수정 끝"[\s\S]{0,650}수정 끝/);
   assert.match(editorPanel, /data-analytics-label="새 글씨 하나 더"[\s\S]{0,500}\+ 새 글씨 하나 더/);
   assert.match(canvasStage, /data-analytics-label="다른 스티커로 바꾸기"[\s\S]{0,500}다른 모양으로 바꾸기/);
   assert.match(canvasStage, /data-analytics-label="빈 칸 사진 넣기"[\s\S]{0,900}사진 넣기/);
+  assert.match(canvasStage, /isUnsupportedRawImageFile/);
   assert.match(editorPanel, /stickerReplaceAutoNonce/);
+  assert.match(editorPanel, /onConsumeStickerReplaceAuto/);
   assert.deepEqual(POPULAR_FONT_NAMES, [
     "온글잎 위씨리스트",
     "온글잎 박다현체",

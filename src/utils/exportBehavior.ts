@@ -2,6 +2,7 @@ import type { LayoutOrientation } from "../types/editorLayout";
 
 export type ExportExperience = "share-sheet" | "save-file-picker" | "download";
 export type MobileSaveFallback = "manual-preview" | "download";
+export type MobileBrowserFamily = "in_app_webview" | "samsung_browser" | "chrome_mobile" | "safari_ios" | "other";
 export type MobileExportLimits = {
   initialMaxWidthPx: number;
   fallbackMaxWidthPx: number;
@@ -69,6 +70,24 @@ const isIosLikeUserAgent = (normalizedUserAgent: string): boolean => (
   || normalizedUserAgent.includes("ipod")
   || (normalizedUserAgent.includes("macintosh") && normalizedUserAgent.includes("mobile"))
 );
+
+// GA4 모바일 저장 진단용 브라우저 군 분류(고정 열거값만 반환해 개인정보·원문 UA를 노출하지 않습니다).
+export const getMobileBrowserFamily = (userAgent: string): MobileBrowserFamily => {
+  const normalizedUserAgent = userAgent.toLowerCase();
+  if (IN_APP_BROWSER_MARKS.some((mark) => normalizedUserAgent.includes(mark))) {
+    return "in_app_webview";
+  }
+  if (normalizedUserAgent.includes("samsungbrowser")) {
+    return "samsung_browser";
+  }
+  if (normalizedUserAgent.includes("crios") || (isAndroidLikeUserAgent(normalizedUserAgent) && normalizedUserAgent.includes("chrome/"))) {
+    return "chrome_mobile";
+  }
+  if (isIosLikeUserAgent(normalizedUserAgent)) {
+    return "safari_ios";
+  }
+  return "other";
+};
 
 export function getExportExperience({
   hasShareFiles,

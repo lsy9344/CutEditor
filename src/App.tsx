@@ -63,6 +63,7 @@ import { LAYOUT_MEDIA_QUERIES, shouldEndPhotoEraseOnLayoutChange, shouldKeepCuto
 import { PHOTO_WORKING_MAX_SIDE } from './photo/photoRender'
 import {
   getExportSaveGuide,
+  getMobileBrowserFamily,
   getMobileExportLimits,
   getMobileSaveFallback,
   isAndroidInAppBrowser,
@@ -621,6 +622,7 @@ function App() {
   const noticeRef = useRef<HTMLDivElement>(null); // 확인창 배경(app-container의 직계 자식)
   const noticeCardRef = useRef<HTMLDivElement>(null); // 포커스를 받는 카드
   const noticeOpenerRef = useRef<HTMLElement | null>(null); // 확인창이나 저장을 시작한 요소
+  const noticeFocusSelectorRef = useRef<string | null>(null); // 확인창이 닫히며 화면이 바뀐 뒤(예: 새 작품 만들기 → 홈) 포커스를 둘 선택자
   const isFocusReturnPendingRef = useRef(false); // 확인창·저장이 끝나면 포커스를 돌려줄지
   const focusReturnOriginRef = useRef<FocusReturnOrigin>('layout-change'); // 안내가 저장에서 시작했는지(UX2-2)
   const isSaveLayoutFocusPendingRef = useRef(false); // 저장에서 온 복귀 뒤 배치가 바뀌면 지금 배치의 저장 버튼으로 다시 돌려줄지(UX5-5)
@@ -828,11 +830,15 @@ function App() {
   };
   useEffect(() => {
     if (isNoticeOpen || isExportInFlight || cutoutBusyId || !isFocusReturnPendingRef.current) return;
-    focusReturnTarget({ origin: focusReturnOriginRef.current, opener: noticeOpenerRef.current });
+    const requestedTarget = noticeFocusSelectorRef.current
+      ? document.querySelector<HTMLElement>(noticeFocusSelectorRef.current)
+      : null;
+    noticeFocusSelectorRef.current = null;
+    focusReturnTarget({ origin: focusReturnOriginRef.current, opener: requestedTarget ?? noticeOpenerRef.current });
     isFocusReturnPendingRef.current = false;
     noticeOpenerRef.current = null;
     // 저장 끝에 배치 고정이 풀려 배치가 바뀌는 중이면, 돌려준 버튼이 곧 사라질 수 있습니다. 새 배치가 반영된 뒤 다시 확인합니다(UX5-5).
-    isSaveLayoutFocusPendingRef.current = focusReturnOriginRef.current === 'save';
+    isSaveLayoutFocusPendingRef.current = requestedTarget === null && focusReturnOriginRef.current === 'save';
   }, [isNoticeOpen, isExportInFlight, cutoutBusyId, inlineStatus]);
 
   const applyEditorDocument = (nextDocument: EditorDocument) => {
@@ -926,6 +932,9 @@ function App() {
   const [mobilePanel, setMobilePanel] = useState<EditorMenu | null>(null);
   const [desktopPanel, setDesktopPanel] = useState<EditorMenu | null>(null);
   const [stickerReplaceAutoNonce, setStickerReplaceAutoNonce] = useState(0);
+  const handleConsumeStickerReplaceAuto = useCallback(() => {
+    setStickerReplaceAutoNonce(0);
+  }, []);
   const [isDesktopInspectorOverride, setIsDesktopInspectorOverride] = useState(false);
   const [savedPreviewBlob, setSavedPreviewBlob] = useState<Blob | null>(null);
   const [savedPreviewUrl, setSavedPreviewUrl] = useState<string | null>(null);
@@ -938,6 +947,7 @@ function App() {
   const closeMobileSheet = useCallback(() => {
     if (mobilePanel === 'sticker') {
       cancelPendingStickerReplace();
+      setStickerReplaceAutoNonce(0);
       stickerSheetSessionRef.current += 1;
     }
     setMobilePanel(null);
@@ -949,6 +959,7 @@ function App() {
     if (previous === mobilePanel) return;
     if (previous === 'sticker') {
       cancelPendingStickerReplace();
+      setStickerReplaceAutoNonce(0);
     }
     if (previous === 'sticker' || mobilePanel === 'sticker') {
       stickerSheetSessionRef.current += 1;
@@ -963,6 +974,7 @@ function App() {
     }
     if (previousDesktop === 'sticker' && desktopPanel !== 'sticker') {
       cancelPendingStickerReplace();
+      setStickerReplaceAutoNonce(0);
     }
   }, [desktopPanel, cancelPendingStickerReplace]);
 
@@ -989,6 +1001,7 @@ function App() {
     previousCanvasModeRef.current = canvasMode;
     if (previousMode === 'editor' && canvasMode !== 'editor') {
       cancelPendingStickerReplace();
+      setStickerReplaceAutoNonce(0);
     }
   }, [canvasMode, cancelPendingStickerReplace]);
   // 손님이 메뉴 버튼으로 패널을 열 때만 셉니다(닫을 때와 캔버스에서 고른 대상으로 패널이 바뀔 때는 빼고).
@@ -1347,6 +1360,7 @@ function App() {
   const handleSelect = (id: string | null) => {
     if (id !== selectedStickerIdRef.current) {
       cancelPendingStickerReplace();
+      setStickerReplaceAutoNonce(0);
     }
     const selectedImage = id ? editorState.userImages.find((image) => image.id === id) : null;
     // 고른 대상의 메뉴. 열린 패널을 이 메뉴로 맞춥니다(설계 5.5). 휴대폰 시트는 모달이라 열린 동안 캔버스 선택이 없습니다.
@@ -1433,10 +1447,11 @@ function App() {
       userImageCount: editorState.userImages.length,
     });
     const nextFrameType = normalizeFrameType(rawFrameType);
-    const nextFrameDroppedCount = nextFrameType
+    const nextFrameLayout = nextFrameType ? getFrameEditorLayout(nextFrameType) : null;
+    const nextFrameDroppedCount = nextFrameLayout
       ? splitPhotosByLayout({
         photos: editorState.userImages,
-        nextSlotIds: getFrameEditorLayout(nextFrameType).slots.map((slot) => slot.id),
+        nextSlotIds: nextFrameLayout.slots.map((slot) => slot.id),
         photoHandling: 'keep-same-slot',
       }).dropped.length
       : undefined;
@@ -1445,6 +1460,9 @@ function App() {
       currentLayout,
       hasContent,
       droppedPhotoCount: nextFrameDroppedCount,
+      fromOrientation: selectedLayout?.orientation,
+      toOrientation: nextFrameLayout?.orientation,
+      hasOverlayItems: texts.length > 0 || stickers.length > 0,
     });
 
     if (decision.kind === 'noop') return;
@@ -1635,6 +1653,14 @@ function App() {
 
     if (imageFiles.length > emptySlots.length) {
       setInlineStatus({ kind: 'batch-upload-info', filledCount: emptySlots.length, ...(skippedInvalidCount > 0 ? { skippedCount: skippedInvalidCount } : {}) });
+    } else if (rawFiles.length > 0) {
+      const otherSkippedCount = skippedInvalidCount - rawFiles.length;
+      setInlineStatus({
+        kind: 'batch-upload-partial-raw',
+        filledCount: createdImages.length,
+        rawSkippedCount: rawFiles.length,
+        ...(otherSkippedCount > 0 ? { otherSkippedCount } : {}),
+      });
     } else if (skippedInvalidCount > 0) {
       setInlineStatus({ kind: 'batch-upload-partial-invalid', filledCount: createdImages.length, skippedCount: skippedInvalidCount });
     } else {
@@ -2930,6 +2956,7 @@ function App() {
       trigger_type: triggerType,
       layout_kind: analyticsDocumentRef.current.layout_kind,
       layout_id: analyticsDocumentRef.current.layout_id,
+      browser_family: getMobileBrowserFamily(getCurrentUserAgent()),
     });
   }, [clearSaveLongPressTimer, isStickerExportPreview]);
   useEffect(() => clearSaveLongPressTimer, [clearSaveLongPressTimer]);
@@ -3042,6 +3069,7 @@ function App() {
     setExportObjectUrl(null);
     setExportFilename("");
     setExportManualSaveRequired(false);
+    setHasExportDownloadStarted(false);
     setExportMissingStickerCount(0);
     setIsStickerExportPreview(false);
   };
@@ -3144,6 +3172,7 @@ function App() {
     cancelPendingStickerReplace();
     endPhotoEraseMode();
     endCutoutPickMode();
+    setPhotoToolMode('none');
     const initialState = createInitialState();
     const emptyDocument: EditorDocument = {
       userImages: [],
@@ -3161,6 +3190,13 @@ function App() {
     setSelectedTextId(null);
     selectedStickerIdRef.current = null;
     setSelectedStickerId(null);
+    setStickerReplaceAutoNonce(0);
+    setStickerReloadRequest(null);
+    failedStickerIdsRef.current = new Set();
+    setCutoutError(null);
+    setIsDesktopInspectorOverride(false);
+    setSavedPreviewBlob(null);
+    retrySaveRef.current = null;
     renderedWorkRef.current = null;
     hasSavedRef.current = false;
     hasSavePreviewRef.current = false;
@@ -3192,7 +3228,8 @@ function App() {
     setNotice(null);
     if (actionId === 'new-work') {
       handleStartNewWork();
-      noticeOpenerRef.current = document.querySelector<HTMLElement>('[data-focus-return="first-frame-card"]');
+      noticeOpenerRef.current = null;
+      noticeFocusSelectorRef.current = '[data-focus-return="first-frame-card"]';
       return;
     }
     if (actionId === 'change-frame' && currentNotice?.kind === 'layout-change') {
@@ -3207,7 +3244,8 @@ function App() {
     // 처음 화면에서 고르러 가는 길(sticker-needs-layout). 안내가 닫힌 뒤 포커스도 고를 곳으로 갑니다.
     if (actionId === 'pick-frame') {
       setCanvasMode('gallery');
-      noticeOpenerRef.current = document.querySelector<HTMLElement>('[data-focus-return="first-frame-card"]');
+      noticeOpenerRef.current = null;
+      noticeFocusSelectorRef.current = '[data-focus-return="first-frame-card"]';
       return;
     }
     if (actionId === 'pick-calendar') {
@@ -3507,6 +3545,7 @@ function App() {
     onQuickStartFourCut: () => handleFrameSelect('4v_1'),
     onOpenCalendar: handleGalleryCalendarOpen,
     stickerReplaceAutoNonce,
+    onConsumeStickerReplaceAuto: handleConsumeStickerReplaceAuto,
     isSaving: isExportInFlight,
     cutoutSection: {
       images: cutoutCandidateImages,
@@ -4296,6 +4335,7 @@ function App() {
                     trackUsage('save_preview_open_tab', {
                       layout_kind: analyticsDocumentRef.current.layout_kind,
                       layout_id: analyticsDocumentRef.current.layout_id,
+                      browser_family: getMobileBrowserFamily(getCurrentUserAgent()),
                     });
                   }
                   openExportPreview(exportObjectUrl);

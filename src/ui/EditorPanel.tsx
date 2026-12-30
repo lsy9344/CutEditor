@@ -9,6 +9,7 @@ import { DEFAULT_FONT, getFontDisplayName, HIDDEN_DUPLICATE_FONT_NAMES, POPULAR_
 import { getReadableMarkColor } from "../utils/colorContrast";
 import { CUTOUT_COPY } from "../photo/cutoutCopy";
 import { getStickerAltText } from "../state/editorLabels";
+import { isUnsupportedRawImageFile } from "../state/appNotice";
 import { STICKER_DRAG_TYPE } from "../utils/stickerDrag";
 import { PHOTO_EDIT_FEATURES } from "../photo/photoEditFeatures";
 import { KEYBOARD_MOVE_FAST_STEP, KEYBOARD_SCALE_FACTOR, getAngleInputDegrees, getAngleInputValue } from "../canvas/keyboardShortcuts";
@@ -204,6 +205,7 @@ export type EditorPanelProps = {
   onQuickStartFourCut?: () => void; // 틀을 고르기 전에 편집 메뉴를 열었을 때 4컷 바로 시작
   onOpenCalendar?: () => void; // 틀을 고르기 전에 편집 메뉴를 열었을 때 달력 고르기
   stickerReplaceAutoNonce?: number; // 캔버스 [다른 스티커로 바꾸기] 버튼으로 열었을 때 교체 모드를 자동으로 켭니다
+  onConsumeStickerReplaceAuto?: () => void; // 교체 모드 자동 활성화 요청을 한 번 소비한 뒤 App 상태를 비웁니다
   showActionRail?: boolean;
   showExportButton?: boolean;
   isSaving?: boolean;
@@ -232,6 +234,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   onQuickStartFourCut,
   onOpenCalendar,
   stickerReplaceAutoNonce = 0,
+  onConsumeStickerReplaceAuto,
   showActionRail = true,
   showExportButton = true,
   isSaving = false,
@@ -369,7 +372,9 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   const handleCutoutPhotoFile = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
-      isCutoutPhotoFocusPendingRef.current = true; // 고르지 않고 닫으면 표시하지 않아 나중에 캔버스에서 넣은 사진에 포커스가 튀지 않습니다
+      if (!isUnsupportedRawImageFile(file)) {
+        isCutoutPhotoFocusPendingRef.current = true; // 고르지 않고 닫으면 표시하지 않아 나중에 캔버스에서 넣은 사진에 포커스가 튀지 않습니다
+      }
       cutoutSection?.photoAdd?.onPhotoAdd(file);
     }
     event.target.value = '';
@@ -602,6 +607,9 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   const handledReplaceAutoNonceRef = useRef(0);
 
   useEffect(() => {
+    if (stickerReplaceAutoNonce === 0) {
+      handledReplaceAutoNonceRef.current = 0;
+    }
     if (!deletableRegularSticker || activeTab !== 'sticker') {
       setIsStickerReplaceMode(false);
       return;
@@ -609,8 +617,9 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
     if (stickerReplaceAutoNonce > 0 && handledReplaceAutoNonceRef.current !== stickerReplaceAutoNonce) {
       handledReplaceAutoNonceRef.current = stickerReplaceAutoNonce;
       setIsStickerReplaceMode(true);
+      onConsumeStickerReplaceAuto?.();
     }
-  }, [deletableRegularSticker, activeTab, stickerReplaceAutoNonce]);
+  }, [deletableRegularSticker, activeTab, stickerReplaceAutoNonce, onConsumeStickerReplaceAuto]);
   const renderStickerDeleteButton = (targetSticker: { id: string } | undefined) => (
     <div
       className="linear-mt-4"
@@ -938,7 +947,10 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                         type="button"
                         data-analytics-label="글씨 수정 끝"
                         className="linear-button linear-button--secondary atelier-accent-action"
-                        onClick={onTextDeselect}
+                        onClick={() => {
+                          setTextInput('');
+                          onTextDeselect?.();
+                        }}
                         style={{
                           fontSize: '14px', height: '44px', width: '100%',
                           padding: '0 4px', whiteSpace: 'nowrap', minWidth: 0

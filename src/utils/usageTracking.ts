@@ -74,8 +74,8 @@ export const USAGE_EVENT_NAMES = [
   "redo",
   "save_start", // save_route
   "save_preview", // 휴대폰 저장 화면이 열렸다
-  "save_preview_open_tab", // 휴대폰 저장 화면에서 [사진 크게 보기]로 새 탭을 열었다
-  "save_long_press", // 휴대폰 저장 화면에서 완성 사진을 길게 눌러 저장 메뉴를 열었다(추정 저장)
+  "save_preview_open_tab", // 휴대폰 저장 화면에서 [사진 크게 보기]로 새 탭을 열었다(layout_kind, layout_id, browser_family)
+  "save_long_press", // 휴대폰 저장 화면에서 완성 사진을 길게 눌러 저장 메뉴를 열었다(추정 저장, trigger_type, layout_kind, layout_id, browser_family)
   "save_done", // save_location, duration_ms, missing_sticker_count, photo_count, text_count, sticker_count, layout_kind, layout_id
   "work_reset", // 저장 완료 후 [새 작품 만들기]로 캔버스를 비웠다
   "save_failed", // fail_reason
@@ -86,7 +86,7 @@ export const USAGE_EVENT_NAMES = [
   "tutorial_complete", // step, tutorial_mode(quick·full)
   "tutorial_skip", // step, tutorial_mode(quick·full)
   "tutorial_open", // tutorial_mode(full)
-  "editor_leave", // 화면을 떠날 때(앱 전환·닫기)의 상태
+  "editor_leave", // 화면을 떠날 때(앱 전환 hidden·닫기 pagehide)의 상태
 ] as const;
 
 export type UsageEventName = (typeof USAGE_EVENT_NAMES)[number];
