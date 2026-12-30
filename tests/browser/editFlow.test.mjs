@@ -701,11 +701,12 @@ test("글씨 패널: [글씨 지우기]는 글씨를 골랐을 때만 보이고,
   await pressButton(page, "평생 함께 해♥");
   await pressButton(page, "글씨 넣기");
   await page.waitFor("[글씨 지우기] 나타남", () => [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "글씨 지우기"));
-  const insertRectAfter = await page.evaluate(() => {
-    const btn = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "글씨 넣기");
-    return { left: btn.offsetLeft, width: btn.offsetWidth };
+  const doneRectAfter = await page.evaluate(() => {
+    const btn = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "수정 끝");
+    const addAnotherBtn = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "+ 새 글씨 하나 더");
+    return btn && addAnotherBtn ? { left: btn.offsetLeft, width: btn.offsetWidth } : null;
   });
-  assert.deepEqual(insertRectAfter, insertRectBefore, "글씨를 골라 [글씨 지우기]가 나타나도 [글씨 넣기] 위치·폭이 흔들리지 않아야 합니다");
+  assert.deepEqual(doneRectAfter, insertRectBefore, "글씨를 골라 [수정 끝]·[글씨 지우기]가 나타나도 주 버튼 위치·폭이 흔들리지 않아야 합니다");
 
   // 글씨 색 스와치 6종 + 직접 색 고르기 입력이 PC 패널에서 줄바꿈 없이 한 줄에 정렬된다
   const swatchRows = await page.evaluate(() => {
@@ -2434,4 +2435,126 @@ test("데스크톱 1280×720: 홈 첫 화면 무스크롤·A3 접힌 인스펙�
       .map((btn) => ({ text: btn.textContent?.trim(), brRight: Math.round(btn.getBoundingClientRect().right), prRight: Math.round(pr.right) }));
   });
   assert.deepEqual(collapsedOverflow, [], `접힌 인스펙터 버튼이 카드/뷰포트 밖으로 넘쳤습니다: ${JSON.stringify(collapsedOverflow)}`);
+});
+
+test("12/30 개선: 홈 1위(사진에 글씨새기기) 1클릭·글씨 [수정 끝] 중복방지·같은 12개월 달력 디자인 교체 사진 유지·[새 작품 만들기]·모바일 스티커 1탭 교체·RAW 안내가 동작한다", { skip }, async () => {
+  const { port } = server.httpServer.address();
+  const page = await browser.openPage({ url: `http://127.0.0.1:${port}/?ga_debug=1`, width: 1280, height: 720, isTouch: false });
+  await page.waitFor("튜토리얼 닫기", clickButton, "건너뛰기");
+
+  // 1) 홈 화면에 1위 '사진에 글씨새기기' 1클릭 카드와 모노크롬(05-Awaiting) 달력 샘플이 있고 WebP를 쓴다
+  const homeAudit = await page.evaluate(() => {
+    const quickCard = [...document.querySelectorAll(".atelier-mini-card")].find((card) => card.textContent?.includes("사진에 글씨새기기"));
+    const imgs = [...document.querySelectorAll(".atelier-home img")].map((img) => ({
+      src: img.getAttribute("src") ?? "",
+      hasSrcSet: img.hasAttribute("srcset"),
+    }));
+    return {
+      has1lQuickPick: Boolean(quickCard),
+      hasMonochromeSample: document.body.textContent?.includes("모노크롬") ?? false,
+      hasRibbonSample: document.body.textContent?.includes("핑크 리본") ?? false,
+      allWebp: imgs.length >= 7 && imgs.every((item) => item.src.endsWith(".webp") && !item.hasSrcSet),
+    };
+  });
+  assert.deepEqual(homeAudit, {
+    has1lQuickPick: true,
+    hasMonochromeSample: true,
+    hasRibbonSample: false,
+    allWebp: true,
+  });
+
+  // 1l 1클릭 진입 → 빈 1칸 [사진 넣기] 버튼 확인 → RAW(.cr2) 파일 경고 확인 → 정상 사진 추가
+  await page.waitFor("홈 1l 1클릭", clickButton, "사진에 글씨새기기");
+  await page.waitFor("1컷 빈 칸 사진 넣기 CTA", () => (
+    [...document.querySelectorAll("button")].some((btn) => btn.getAttribute("data-analytics-label") === "빈 칸 사진 넣기")
+  ));
+  await page.evaluate(() => {
+    const input = document.querySelector('.linear-card > input[type="file"]');
+    const dt = new window.DataTransfer();
+    dt.items.add(new window.File(["raw"], "IMG_001.CR2", { type: "image/cr2" }));
+    input.files = dt.files;
+    // 슬롯 클릭 없이 직접 넣기 전 1번 칸 선택을 먼저 세팅
+    document.querySelector('[data-analytics-label="빈 칸 사진 넣기"]')?.click();
+    input.files = dt.files;
+    input.dispatchEvent(new window.Event("change", { bubbles: true }));
+  });
+  await page.waitFor("RAW 파일 안내", () => document.body.textContent?.includes("카메라 원본(RAW) 파일은 바로 열 수 없어요."));
+  await addPhoto(page, 1);
+
+  // 2) 글씨 넣기 후 [수정 끝]을 누르면 중복 생성 없이 선택만 해제된다
+  await pressButton(page, "글씨");
+  await pressButton(page, "평생 함께 해♥");
+  await pressButton(page, "글씨 넣기");
+  await page.waitFor("글씨 1개 생성", () => (window.Konva.stages.at(-1)?.find("Text").length ?? 0) === 1);
+  await pressButton(page, "수정 끝");
+  await page.waitFor("[수정 끝] 후 [글씨 넣기] 복귀", () => [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "글씨 넣기"));
+  const textCountAfterDone = await page.evaluate(() => window.Konva.stages.at(-1)?.find("Text").length ?? 0);
+  assert.equal(textCountAfterDone, 1, "[수정 끝]을 눌러도 글씨가 중복 생성되면 안 됩니다");
+
+  // 3) 같은 기간 12개월 달력 디자인 교체(크레용 → 숲속 수채화): 확인창 없이 사진 유지
+  await page.waitFor("[달력] 열기", clickButton, "달력");
+  await page.waitFor("크레용 달력 카드", () => {
+    const card = document.querySelector('img[src*="01-Crayon"]')?.closest('[role="button"]');
+    card?.click();
+    return Boolean(card);
+  });
+  await page.waitFor("프레임→달력 확인창", () => document.body.textContent?.includes("달력으로 바꿀까요?"));
+  await pressButton(page, "달력으로 바꾸기");
+  await page.waitFor("크레용 달력 진입(사진 1/6 유지)", () => document.body.textContent?.includes("사진 1/6"));
+
+  await page.waitFor("[달력] 다시 열기", clickButton, "달력");
+  await page.waitFor("숲속 수채화 달력 카드", () => {
+    const card = document.querySelector('img[src*="02-Woodland"]')?.closest('[role="button"]');
+    card?.click();
+    return Boolean(card);
+  });
+  await page.waitFor("확인창 없이 디자인 교체 완료 + 사진 1/6 유지", () => (
+    document.body.textContent?.includes("숲속 수채화")
+    && document.body.textContent?.includes("사진 1/6")
+    && document.body.textContent?.includes("달력 디자인을 바꿨어요. 넣은 사진은 그대로 있어요.")
+    && !document.body.textContent?.includes("달력을 바꿀까요?")
+  ));
+
+  // 4) 데스크톱 저장 완료 모달의 [새 작품 만들기] 클릭 시 캔버스 초기화 + 홈 복귀 + work_reset 기록
+  await page.evaluate(() => { window.showSaveFilePicker = undefined; });
+  await pressButton(page, "사진 저장");
+  await pressButton(page, "빈 칸 그대로 저장하기");
+  await page.waitFor("저장 완료 모달의 [새 작품 만들기]", () => [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "새 작품 만들기"));
+  await pressButton(page, "새 작품 만들기");
+  await page.waitFor("홈 화면 복귀 및 work_reset 이벤트", () => (
+    document.body.textContent?.includes("이 프레임으로 바로 꾸미기")
+    && (window.dataLayer ?? []).some((item) => item[0] === "event" && item[1] === "work_reset")
+  ));
+
+  // 5) 모바일에서 스티커 삽입 후 인스펙터의 [다른 모양으로 바꾸기]로 1-탭 교체
+  const mobilePage = await openEditor(SCREENS[1]);
+  await mobilePage.waitFor("[스티커] 열기", clickButton, "스티커");
+  const [mFirstSrc, mSecondSrc] = await mobilePage.waitFor("모바일 스티커 2종 준비", () => {
+    const buttons = [...document.querySelectorAll('.app-mobile-sheet img[alt^="기본 스티커 스티커"]')]
+      .map((img) => ({ img, button: img.closest("button") }))
+      .filter(({ button }) => button && !button.disabled);
+    if (buttons.length < 2) return null;
+    buttons[0].button.click();
+    return [buttons[0].img.getAttribute("src"), buttons[1].img.getAttribute("src")];
+  });
+  await mobilePage.waitFor("시트 닫힘 및 [다른 모양으로 바꾸기] 표시", () => (
+    !document.querySelector(".app-mobile-sheet")
+    && [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "다른 모양으로 바꾸기")
+  ));
+  await pressButton(mobilePage, "다른 모양으로 바꾸기");
+  await mobilePage.waitFor("교체 모드 자동 활성화된 스티커 시트", () => (
+    [...document.querySelectorAll(".app-mobile-sheet button")].some(
+      (b) => b.textContent.trim().includes("고른 스티커 바꾸기") && b.getAttribute("aria-pressed") === "true",
+    )
+  ));
+  await mobilePage.evaluate((targetSrc) => {
+    const target = [...document.querySelectorAll('.app-mobile-sheet img[alt^="기본 스티커 스티커"]')]
+      .map((img) => ({ img, button: img.closest("button") }))
+      .find(({ img, button }) => button && !button.disabled && img.getAttribute("src") === targetSrc);
+    target?.button.click();
+  }, mSecondSrc);
+  await mobilePage.waitFor("1-탭 스티커 교체 완료", (expectedSrc, prevSrc) => {
+    const srcs = window.Konva.stages.at(-1)?.find("Image").map((n) => n.image()?.src ?? "") ?? [];
+    return srcs.some((s) => s.includes(expectedSrc)) && !srcs.some((s) => s.includes(prevSrc));
+  }, mSecondSrc, mFirstSrc);
 });

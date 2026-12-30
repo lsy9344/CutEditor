@@ -237,6 +237,7 @@ export type CanvasStageProps = {
   swapEndKey: string; // 창이 뜨거나 되돌리면 바뀌는 값. 바뀌면 자리 바꾸기를 끝냅니다
   onTextDelete?: (textId: string) => void;
   onStickerDelete?: (stickerId: string) => void;
+  onStartStickerReplace?: () => void; // 고른 일반 스티커를 1-탭으로 다른 스티커로 교체하기 위해 스티커 패널을 교체 모드로 엽니다
   onStickerDrop?: (src: string, dropCenter: CanvasPoint) => void; // 목록의 스티커를 캔버스에 끌어 놓음
   stickerReloadRequest?: { stickerId: string; nonce: number } | null;
   onFailedStickerIdsChange?: (ids: ReadonlySet<string>) => void;
@@ -338,6 +339,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   swapEndKey,
   onTextDelete,
   onStickerDelete,
+  onStartStickerReplace,
   onStickerDrop,
   stickerReloadRequest = null,
   onFailedStickerIdsChange,
@@ -3814,9 +3816,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                   <button
                     type="button"
-                    className="linear-button linear-button--secondary"
+                    data-analytics-label="사진 한 번에 넣기"
+                    className={`linear-button linear-button--secondary${userImages.length === 0 ? ' atelier-accent-action' : ''}`}
                     onClick={() => multiFileInputRef.current?.click()}
-                    style={{ ...PHOTO_PANEL_BUTTON_STYLE, width: '100%', gap: '8px' }}
+                    style={{ ...PHOTO_PANEL_BUTTON_STYLE, minHeight: userImages.length === 0 ? '48px' : '44px', width: '100%', gap: '8px' }}
                   >
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <rect x="3" y="3" width="18" height="18" rx="2" />
@@ -3824,6 +3827,29 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       <polyline points="21 15 16 10 5 21" />
                     </svg>
                     사진 한 번에 넣기 (빈 칸 {emptySlotCount}개)
+                  </button>
+                  {userImages.length === 0 && (
+                    <p style={{ margin: 0, fontSize: '12.5px', lineHeight: 1.35, color: 'var(--atelier-muted)', textAlign: 'center' }}>
+                      여러 장을 한 번에 골라 빈 칸을 바로 채울 수 있어요.
+                    </p>
+                  )}
+                </div>
+              )}
+              {userImages.length === 0 && emptySlotCount === 1 && selectedLayout.slots.length === 1 && !isPhotoEraseMode && !isCutoutPickMode && !selectedSticker && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <button
+                    type="button"
+                    data-analytics-label="빈 칸 사진 넣기"
+                    className="linear-button linear-button--secondary atelier-accent-action"
+                    onClick={() => handleSlotClick(selectedLayout.slots[0].id)}
+                    style={{ ...PHOTO_PANEL_BUTTON_STYLE, minHeight: '48px', width: '100%', gap: '8px' }}
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <rect x="3" y="3" width="18" height="18" rx="2" />
+                      <circle cx="8.5" cy="8.5" r="1.5" />
+                      <polyline points="21 15 16 10 5 21" />
+                    </svg>
+                    사진 넣기
                   </button>
                 </div>
               )}
@@ -4235,6 +4261,18 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               flexDirection: 'column',
               gap: '10px'
             }}>
+
+              {!selectedSticker.cutout && onStartStickerReplace && (
+                <button
+                  type="button"
+                  data-analytics-label="다른 스티커로 바꾸기"
+                  className="linear-button linear-button--secondary atelier-accent-action"
+                  onClick={onStartStickerReplace}
+                  style={{ ...PHOTO_PANEL_BUTTON_STYLE, width: '100%' }}
+                >
+                  다른 모양으로 바꾸기
+                </button>
+              )}
 
               {/* 낮은 가로 화면에서도 고른 직후 버튼이 다 보이게 안내보다 위에 둡니다 */}
               <div role="group" aria-label="스티커 크기" style={{ display: 'flex', gap: '6px' }}>

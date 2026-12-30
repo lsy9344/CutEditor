@@ -3,7 +3,7 @@ import type { LayoutKind, PhotoHandling } from "../utils/frameChangeFlow.ts";
 import { CUTOUT_COPY } from "../photo/cutoutCopy.ts";
 
 export type NoticeTone = "info" | "success" | "warning" | "error";
-export type NoticeActionId = "close" | "keep-frame" | "change-frame" | "add-photos" | "save-anyway" | "retry-save" | "pick-frame" | "pick-calendar";
+export type NoticeActionId = "close" | "new-work" | "keep-frame" | "change-frame" | "add-photos" | "save-anyway" | "retry-save" | "pick-frame" | "pick-calendar";
 export type NoticeAction = { id: NoticeActionId; label: string; isPrimary: boolean; isDanger?: boolean };
 // 취소는 저장이 아니므로 장소에 없습니다(설계 D9).
 export type SaveLocation =
@@ -19,7 +19,8 @@ export type AppNotice =
   | { kind: "empty-slots"; emptySlotCount: number }
   | { kind: "save-progress" }
   // isStoreSaveMissed: 매장 실행인데 매장 창과 이어지지 않아 이 기기에만 저장함(boothyLaunch.ts)
-  | { kind: "save-done"; location: SaveLocation; missingStickerCount: number; isStoreSaveMissed?: boolean }
+  // canStartNewWork: 메인 작품 저장 완료 시 [새 작품 만들기] 바로가기 버튼을 함께 제공합니다.
+  | { kind: "save-done"; location: SaveLocation; missingStickerCount: number; isStoreSaveMissed?: boolean; canStartNewWork?: boolean }
   // isWaitingForPhotos: [다시 저장하기]를 눌렀을 때 사진이 아직 준비 중이었음(결정 F, 설계 4.5).
   // saveTarget: '이 스티커만 저장'의 실패(설계 7.5). 없으면 메인 저장입니다.
   | { kind: "save-failed"; hasPickedFile: boolean; isWaitingForPhotos: boolean; saveTarget?: "sticker" }
@@ -34,7 +35,9 @@ export type InlineStatus =
   | { kind: "calendar-load-failed" }
   | { kind: "batch-upload-info"; filledCount: number; skippedCount?: number }
   | { kind: "batch-upload-partial-invalid"; filledCount: number; skippedCount: number }
-  | { kind: "batch-upload-invalid" };
+  | { kind: "batch-upload-invalid" }
+  | { kind: "unsupported-raw-photo" }
+  | { kind: "layout-switched"; layoutKind: LayoutKind };
 export type NoticeView = {
   title: string;
   lines: string[];
@@ -129,7 +132,12 @@ export const getNoticeView = (notice: AppNotice, droppedPhotoCount = 0): NoticeV
         title: isWriteError ? "고른 곳에 저장하지 못했어요" : notice.isStoreSaveMissed ? "이 기기에만 저장했어요" : "저장했어요",
         lines,
         tone: isWriteError || notice.isStoreSaveMissed ? "warning" : "success",
-        actions: [{ id: "close", label: "닫기", isPrimary: true }],
+        actions: notice.canStartNewWork
+          ? [
+              { id: "new-work", label: "새 작품 만들기", isPrimary: false },
+              { id: "close", label: "닫기", isPrimary: true },
+            ]
+          : [{ id: "close", label: "닫기", isPrimary: true }],
         isBusy: false,
         closeActionId: "close",
       };
@@ -218,7 +226,46 @@ export const getInlineStatusView = (status: InlineStatus, hasPhotoAddButton = fa
       };
     case "batch-upload-invalid":
       return { tone: "warning", lines: ["JPG나 PNG 사진을 골라 주세요."] };
+    case "unsupported-raw-photo":
+      return {
+        tone: "warning",
+        lines: ["카메라 원본(RAW) 파일은 바로 열 수 없어요.", "JPG나 PNG로 바꾼 뒤 넣어 주세요."],
+      };
+    case "layout-switched":
+      return {
+        tone: "info",
+        lines: [
+          status.layoutKind === "calendar"
+            ? "달력 디자인을 바꿨어요. 넣은 사진은 그대로 있어요."
+            : "프레임을 바꿨어요. 사진과 글씨, 스티커는 그대로 있어요.",
+        ],
+      };
   }
+};
+
+const UNSUPPORTED_RAW_MIME_TYPES = new Set([
+  "image/cr2",
+  "image/x-canon-cr2",
+  "image/x-canon-crw",
+  "image/x-nikon-nef",
+  "image/x-sony-arw",
+  "image/x-adobe-dng",
+  "image/dng",
+  "image/x-fuji-raf",
+  "image/x-olympus-orf",
+  "image/x-panasonic-rw2",
+  "image/x-pentax-pef",
+  "image/x-dcraw",
+  "image/x-raw",
+]);
+
+const UNSUPPORTED_RAW_EXTENSION_RE = /\.(?:cr2|cr3|crw|nef|arw|dng|raf|orf|rw2|pef|srw|raw)$/i;
+
+// 브라우저 <img>가 디코딩하지 못하는 카메라 RAW 원본 파일(.cr2 등)을 미리 걸러 친절히 안내합니다.
+export const isUnsupportedRawImageFile = (file: { name?: string; type?: string }): boolean => {
+  const baseType = (file.type ?? "").split(";")[0].trim().toLowerCase();
+  if (UNSUPPORTED_RAW_MIME_TYPES.has(baseType)) return true;
+  return UNSUPPORTED_RAW_EXTENSION_RE.test((file.name ?? "").trim());
 };
 
 // 새 틀의 칸에 남는 사진과 빠지는 사진을 나눕니다. 안내의 장수와 적용 결과가 같은 계산을 씁니다(UX1-2).

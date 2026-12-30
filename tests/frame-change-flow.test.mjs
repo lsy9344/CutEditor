@@ -82,13 +82,12 @@ test('달력 장 → 프레임은 같은 번호 칸의 사진을 남긴다', () 
   assert.deepEqual(decision, { kind: 'apply', photoHandling: 'keep-same-slot' });
 });
 
-test('달력 장 → 다른 달력 장은 디자인·개월 수·월 범위 무엇이 달라도 사진을 모두 비운다', () => {
-  const otherPages = [
+test('달력 장 → 다른 월 범위·개월 수 달력 장은 사진을 모두 비우고 확인창을 띄운다', () => {
+  const otherPeriodPages = [
     CRAYON_3M_APR, // 월 범위
-    'calendar-2027-4x6-3m-02-Woodland-01', // 디자인
     'calendar-2027-4x6-6m-01-Crayon-01', // 개월 수
   ];
-  for (const nextID of otherPages) {
+  for (const nextID of otherPeriodPages) {
     const decision = getLayoutSelectionDecision({
       currentLayout: { id: CRAYON_3M_JAN, kind: 'calendar' },
       nextLayout: { id: nextID, kind: 'calendar' },
@@ -96,6 +95,65 @@ test('달력 장 → 다른 달력 장은 디자인·개월 수·월 범위 무�
     });
     assert.deepEqual(decision, { kind: 'confirm', photoHandling: 'clear-all' }, nextID);
   }
+});
+
+test('같은 기간·같은 칸 수의 달력 디자인끼리 바꾸면 사진을 유지하고, 빠지는 사진이 없으면 확인창 없이 바로 적용한다', () => {
+  const designSwapWithConfirmFallback = getLayoutSelectionDecision({
+    currentLayout: { id: 'calendar-2027-4x6-12m-01-Crayon-01', kind: 'calendar' },
+    nextLayout: { id: 'calendar-2027-4x6-12m-02-Woodland-01', kind: 'calendar' },
+    hasContent: true,
+  });
+  assert.deepEqual(designSwapWithConfirmFallback, { kind: 'confirm', photoHandling: 'keep-same-slot' });
+
+  const designSwapZeroDrop = getLayoutSelectionDecision({
+    currentLayout: { id: 'calendar-2027-4x6-12m-06-First-Year-01', kind: 'calendar' },
+    nextLayout: { id: 'calendar-2027-4x6-12m-05-Awaiting-01', kind: 'calendar' },
+    hasContent: true,
+    droppedPhotoCount: 0,
+    fromSlotCount: 6,
+    toSlotCount: 6,
+  });
+  assert.deepEqual(designSwapZeroDrop, { kind: 'apply', photoHandling: 'keep-same-slot' });
+
+  const designSwapMismatchedSlots = getLayoutSelectionDecision({
+    currentLayout: { id: 'calendar-2027-4x6-12m-01-Crayon-01', kind: 'calendar' },
+    nextLayout: { id: 'calendar-2027-4x6-12m-02-Woodland-01', kind: 'calendar' },
+    hasContent: true,
+    droppedPhotoCount: 2,
+    fromSlotCount: 6,
+    toSlotCount: 4,
+  });
+  assert.deepEqual(designSwapMismatchedSlots, { kind: 'confirm', photoHandling: 'clear-all' });
+});
+
+test('같은 종류(프레임→프레임) 전환에서 빠지는 사진이 0장이면 확인창 없이 바로 적용하고, 빠지는 사진이 있거나 틀 종류가 바뀌면 확인창을 띄운다', () => {
+  assert.deepEqual(
+    getFrameSelectionDecision({
+      rawFrameType: '4v_2',
+      currentLayout: { id: '4v_1', kind: 'frame' },
+      hasContent: true,
+      droppedPhotoCount: 0,
+    }),
+    { kind: 'apply', frameType: '4v_2', photoHandling: 'keep-same-slot' },
+  );
+  assert.deepEqual(
+    getFrameSelectionDecision({
+      rawFrameType: '2h',
+      currentLayout: { id: '4v_1', kind: 'frame' },
+      hasContent: true,
+      droppedPhotoCount: 2,
+    }),
+    { kind: 'confirm', frameType: '2h', photoHandling: 'keep-same-slot' },
+  );
+  assert.deepEqual(
+    getLayoutSelectionDecision({
+      currentLayout: { id: '1f', kind: 'frame' },
+      nextLayout: { id: 'calendar-2027-4x6-12m-09-Winter-01', kind: 'calendar' },
+      hasContent: true,
+      droppedPhotoCount: 0,
+    }),
+    { kind: 'confirm', photoHandling: 'keep-same-slot' },
+  );
 });
 
 test('같은 달력 장은 바꾸지 않고 편집 화면으로 간다', () => {

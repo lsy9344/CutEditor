@@ -5,7 +5,7 @@ import { useHoldRepeat } from "../hooks/useHoldRepeat";
 import { STICKER_CATEGORIES, getStickerSlotNumber } from "./stickerCatalog";
 import { getDefaultTextPosition } from "./defaultTextPosition";
 import type { EditorLayout } from "../types/editorLayout";
-import { DEFAULT_FONT, getFontDisplayName, HIDDEN_DUPLICATE_FONT_NAMES } from "../utils/fontLoader";
+import { DEFAULT_FONT, getFontDisplayName, HIDDEN_DUPLICATE_FONT_NAMES, POPULAR_FONT_NAMES } from "../utils/fontLoader";
 import { getReadableMarkColor } from "../utils/colorContrast";
 import { CUTOUT_COPY } from "../photo/cutoutCopy";
 import { getStickerAltText } from "../state/editorLabels";
@@ -200,8 +200,10 @@ export type EditorPanelProps = {
   forcedTab?: EditorPanelTab | null;
   isShortLandscape?: boolean; // 낮은 가로 화면의 시트: 세로로 쌓지 않고 나란히 놓습니다
   isMobileSheet?: boolean; // 모바일 시트에서는 시트 헤더가 제목을 이미 표시하므로 중복 제목을 생략합니다
+  onQuickStartTextPhoto?: () => void; // 틀을 고르기 전에 글씨 메뉴를 열었을 때 1위 '사진에 글씨새기기' 바로 시작
   onQuickStartFourCut?: () => void; // 틀을 고르기 전에 편집 메뉴를 열었을 때 4컷 바로 시작
   onOpenCalendar?: () => void; // 틀을 고르기 전에 편집 메뉴를 열었을 때 달력 고르기
+  stickerReplaceAutoNonce?: number; // 캔버스 [다른 스티커로 바꾸기] 버튼으로 열었을 때 교체 모드를 자동으로 켭니다
   showActionRail?: boolean;
   showExportButton?: boolean;
   isSaving?: boolean;
@@ -226,8 +228,10 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   forcedTab,
   isShortLandscape = false,
   isMobileSheet = false,
+  onQuickStartTextPhoto,
   onQuickStartFourCut,
   onOpenCalendar,
+  stickerReplaceAutoNonce = 0,
   showActionRail = true,
   showExportButton = true,
   isSaving = false,
@@ -595,10 +599,18 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   const deletableRegularSticker = getDeletableSticker({ panelTab: 'sticker', selectedSticker });
   const deletableCutoutSticker = getDeletableSticker({ panelTab: 'cutout', selectedSticker });
   const isReplacingSelectedSticker = Boolean(deletableRegularSticker && isStickerReplaceMode && onStickerReplace);
+  const handledReplaceAutoNonceRef = useRef(0);
 
   useEffect(() => {
-    if (!deletableRegularSticker || activeTab !== 'sticker') setIsStickerReplaceMode(false);
-  }, [deletableRegularSticker, activeTab]);
+    if (!deletableRegularSticker || activeTab !== 'sticker') {
+      setIsStickerReplaceMode(false);
+      return;
+    }
+    if (stickerReplaceAutoNonce > 0 && handledReplaceAutoNonceRef.current !== stickerReplaceAutoNonce) {
+      handledReplaceAutoNonceRef.current = stickerReplaceAutoNonce;
+      setIsStickerReplaceMode(true);
+    }
+  }, [deletableRegularSticker, activeTab, stickerReplaceAutoNonce]);
   const renderStickerDeleteButton = (targetSticker: { id: string } | undefined) => (
     <div
       className="linear-mt-4"
@@ -799,7 +811,31 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                 {!isMobileSheet && <h2 className="atelier-panel-title">사진에 글씨 쓰기</h2>}
                 {!selectedLayout ? (
                   <div className="linear-mt-4">
-                    {renderNeedsLayoutGuide('프레임이나 달력을 고르면 사진 위에 글씨를 바로 넣을 수 있어요.')}
+                    {renderNeedsLayoutGuide(
+                      '프레임이나 달력을 고르면 사진 위에 글씨를 바로 넣을 수 있어요.',
+                      onQuickStartTextPhoto ? (
+                        <>
+                          <button
+                            type="button"
+                            className="linear-button linear-button--secondary"
+                            onClick={onQuickStartTextPhoto}
+                            style={{ width: '100%', minHeight: '44px', fontSize: '14px' }}
+                          >
+                            사진에 글씨새기기 바로 시작
+                          </button>
+                          {onQuickStartFourCut && (
+                            <button
+                              type="button"
+                              className="linear-button linear-button--secondary"
+                              onClick={onQuickStartFourCut}
+                              style={{ width: '100%', minHeight: '44px', fontSize: '14px' }}
+                            >
+                              4컷 바로 시작
+                            </button>
+                          )}
+                        </>
+                      ) : undefined,
+                    )}
                   </div>
                 ) : (
                 <div className="linear-grid linear-mt-4" style={{ gridTemplateColumns: "1fr", gap: '8px' }}>
@@ -839,10 +875,16 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                   </label>
 
                   <div role="group" aria-label="추천 문구" className="linear-grid" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '6px' }}>
-                    <label className="linear-flex" style={{ gridColumn: '1 / -1', alignItems: 'center', gap: '8px' }}>
+                    <label
+                      className="linear-flex"
+                      data-analytics-label="추천 문구 목록"
+                      style={{ gridColumn: '1 / -1', alignItems: 'center', gap: '8px' }}
+                    >
                       <p style={{ fontSize: "var(--linear-text-sm)", whiteSpace: 'nowrap' }}>추천 문구</p>
                       <select
                         className="linear-select"
+                        aria-label="추천 문구 고르기"
+                        data-analytics-label="추천 문구 목록"
                         style={{ flex: 1, minWidth: 0, minHeight: '44px', textOverflow: 'ellipsis', borderColor: 'var(--linear-neutral-300)' }}
                         defaultValue=""
                         onChange={(e) => {
@@ -876,22 +918,54 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                   </div>
 
                   <div className="linear-mt-4" style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '6px' }}>
-                    <button
-                      type="button"
-                      className="linear-button linear-button--secondary atelier-accent-action"
-                      onClick={handleTextInsert}
-                      disabled={!textInput.trim()}
-                      title={selectedText ? '새 글씨를 하나 더 넣어요' : undefined}
-                      style={{
-                        fontSize: '14px', height: '44px', width: '100%',
-                        padding: '0 4px', whiteSpace: 'nowrap', minWidth: 0
-                      }}
-                    >
-                      글씨 넣기
-                    </button>
+                    {!selectedText && (
+                      <button
+                        type="button"
+                        data-analytics-label="글씨 넣기"
+                        className="linear-button linear-button--secondary atelier-accent-action"
+                        onClick={handleTextInsert}
+                        disabled={!textInput.trim()}
+                        style={{
+                          fontSize: '14px', height: '44px', width: '100%',
+                          padding: '0 4px', whiteSpace: 'nowrap', minWidth: 0
+                        }}
+                      >
+                        글씨 넣기
+                      </button>
+                    )}
                     {selectedText && (
                       <button
                         type="button"
+                        data-analytics-label="글씨 수정 끝"
+                        className="linear-button linear-button--secondary atelier-accent-action"
+                        onClick={onTextDeselect}
+                        style={{
+                          fontSize: '14px', height: '44px', width: '100%',
+                          padding: '0 4px', whiteSpace: 'nowrap', minWidth: 0
+                        }}
+                      >
+                        수정 끝
+                      </button>
+                    )}
+                    {selectedText && (
+                      <button
+                        type="button"
+                        data-analytics-label="새 글씨 하나 더"
+                        className="linear-button linear-button--secondary"
+                        onClick={handleTextInsert}
+                        disabled={!textInput.trim()}
+                        style={{
+                          fontSize: '14px', height: '44px', width: '100%',
+                          padding: '0 4px', whiteSpace: 'nowrap', minWidth: 0
+                        }}
+                      >
+                        + 새 글씨 하나 더
+                      </button>
+                    )}
+                    {selectedText && (
+                      <button
+                        type="button"
+                        data-analytics-label="글씨 지우기"
                         className="linear-button linear-button--danger"
                         onClick={handleTextDelete}
                         style={{
@@ -905,7 +979,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                   </div>
                   {selectedText && textInput.trim() && (
                     <p style={{ margin: 0, fontSize: '12.5px', lineHeight: 1.35, color: 'var(--atelier-muted)' }}>
-                      글을 고치면 바로 바뀌고, [글씨 넣기]로 새 글씨를 더할 수 있어요.
+                      글을 고치면 바로 바뀌고, 다 고쳤으면 [수정 끝]을 눌러 주세요.
                     </p>
                   )}
                   {!textInput.trim() && (
@@ -1305,7 +1379,8 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                     {deletableRegularSticker && onStickerReplace && (
                       <button
                         type="button"
-                        className="linear-button linear-button--secondary"
+                        data-analytics-label="고른 스티커 바꾸기"
+                        className="linear-button linear-button--secondary atelier-accent-action"
                         aria-pressed={isReplacingSelectedSticker}
                         onClick={() => {
                           if (isStickerReplaceMode) {
@@ -1578,6 +1653,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                 >
                   {visibleFonts.map((font) => {
                     const isSelectedFont = font.name === displayedFontFamily;
+                    const isPopularFont = POPULAR_FONT_NAMES.includes(font.name.normalize('NFC'));
                     return (
                     <button
                       key={font.name}
@@ -1616,9 +1692,14 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                             flexShrink: 0,
                             display: 'inline-flex',
                             alignItems: 'center',
-                            gap: '4px',
+                            gap: '5px',
                           }}
                         >
+                          {isPopularFont && (
+                            <span className="atelier-chip atelier-chip--bronze" style={{ padding: '2px 7px', fontSize: '11px' }}>
+                              인기
+                            </span>
+                          )}
                           {isSelectedFont ? <span aria-hidden="true">✓</span> : null}
                           {font.displayName}
                         </span>

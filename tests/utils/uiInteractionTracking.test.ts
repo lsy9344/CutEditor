@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { createRageClickDetector, getSafeErrorDescription, getUiKind, getUiLabel, isRepeatClickExpected } from "../../src/utils/uiInteractionTracking.ts";
+import { createRageClickDetector, getLabelTextExcludingSelects, getSafeErrorDescription, getUiKind, getUiLabel, isRepeatClickExpected } from "../../src/utils/uiInteractionTracking.ts";
 
 test("버튼 이름은 data-analytics-label > aria-label > 글자 > title > 그림 설명 순으로 고른다", () => {
   assert.equal(getUiLabel({ analyticsLabel: "저장", ariaLabel: "사진 저장", text: "저장하기" }), "저장");
@@ -71,9 +71,19 @@ test("클릭이 어느 영역에서 났는지 알 수 있게 큰 영역마다 �
   const editorPanelSource = read("src/ui/EditorPanel.tsx");
   assert.ok(editorPanelSource.includes('data-analytics-area="편집 아이콘"'));
   assert.ok(editorPanelSource.includes('data-analytics-area="편집 패널"'));
-  // 글씨체 버튼은 화면 글자(미리보기 문장·고른 글씨체)가 아니라 고정 이름으로 센다
+  // 글씨체 버튼과 추천 문구 select는 화면 글자(미리보기 문장·option 전체 나열)가 아니라 고정 이름으로 센다
   assert.ok(editorPanelSource.includes('data-analytics-label="글씨체 고르기"'));
   assert.ok(editorPanelSource.includes("data-analytics-label={`글씨체: ${font.displayName}`}"));
+  assert.ok(editorPanelSource.includes('data-analytics-label="추천 문구 목록"'));
+});
+
+test("select를 감싼 label에서 이름 텍스트를 뽑을 때 select·option 문자열이 섞이지 않는다", () => {
+  const fakeSelect = { nodeType: 1, tagName: "SELECT", childNodes: [{ nodeType: 1, tagName: "OPTION", textContent: "다비야, 너의 1000일을 축하해 :)" }] };
+  const fakeParagraph = { nodeType: 1, tagName: "P", childNodes: [{ nodeType: 3, textContent: "추천 문구" }] };
+  const fakeLabel = { tagName: "LABEL", childNodes: [fakeParagraph, fakeSelect] } as unknown as Element;
+
+  assert.equal(getLabelTextExcludingSelects(fakeLabel).trim(), "추천 문구");
+  assert.equal(getLabelTextExcludingSelects(fakeSelect as unknown as Element), "");
 });
 
 test("오류 기록에는 오류 문구 원문을 싣지 않고 종류·흔한 문구·우리 파일 위치만 싣는다", () => {

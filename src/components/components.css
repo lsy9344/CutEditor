@@ -287,6 +287,17 @@ p {
   opacity: 0.5;
   transform: none;
   box-shadow: none;
+  background-color: var(--atelier-bg);
+  border-color: var(--atelier-line);
+  color: var(--atelier-muted);
+}
+
+.linear-button:disabled:hover,
+.linear-button:disabled:active {
+  background-color: var(--atelier-bg);
+  border-color: var(--atelier-line);
+  color: var(--atelier-muted);
+  box-shadow: none;
 }
 
 /* 꾹 누르기·연속 탭 미세조절 버튼은 터치 기기에서 글자 선택·긴 누름 메뉴·더블탭 확대가 뜨지 않게 막습니다. */
@@ -1253,8 +1264,25 @@ button.atelier-step:disabled {
   border-radius: 2px;
 }
 
+.atelier-mini-card--top {
+  border-color: #D4BFA6;
+  background: #FCF7F0;
+}
+
+.atelier-mini-card--top:hover {
+  border-color: var(--atelier-bronze);
+  background: var(--atelier-surface);
+}
+
 .atelier-mini-card__meta {
   min-width: 0;
+}
+
+.atelier-mini-card__title-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
 }
 
 .atelier-mini-card__title {
@@ -1262,6 +1290,20 @@ button.atelier-step:disabled {
   font-weight: 700;
   color: var(--atelier-ink);
   line-height: 1.25;
+}
+
+.atelier-mini-card__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background-color: #EFE3D4;
+  color: var(--atelier-bronze-text);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .atelier-mini-card__desc {
@@ -2503,6 +2545,10 @@ button.atelier-step:disabled {
     gap: 8px;
   }
 
+  .atelier-mini-card--top {
+    order: -2;
+  }
+
   .atelier-calendar-hero-card {
     order: -1;
   }
@@ -2832,6 +2878,10 @@ button.atelier-step:disabled {
   .atelier-home-subgrid {
     grid-template-columns: 1fr;
     gap: 8px;
+  }
+
+  .atelier-mini-card--top {
+    order: -2;
   }
 
   .atelier-calendar-hero-card {

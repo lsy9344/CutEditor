@@ -18,9 +18,9 @@ export const DEFAULT_FONT: FontSource = {
   path: "/font/Aritaburi.ttf",
 };
 
-// 손님이 많이 고른 글씨체(2026-12-18~24 사용 기록). 목록 맨 앞에 이 순서로 보여 줍니다.
+// 손님이 가장 많이 고른 글씨체 TOP 5(2026-12-24~30 text_edit 사용 기록). 목록 맨 앞에 이 순서로 보여 줍니다.
 // 나머지는 fonts.json 순서 그대로인데, 그 순서는 만드는 PC의 언어 설정에 따라 한글 이름이 맨 뒤로 가기도 합니다.
-export const POPULAR_FONT_NAMES = ["온글잎 위씨리스트", "Aritaburi", "온글잎 박다현체", "GowunBatang-Regular", "MemomentKkukkukk"];
+export const POPULAR_FONT_NAMES = ["온글잎 위씨리스트", "온글잎 박다현체", "Aritaburi", "GowunBatang-Regular", "MemomentKkukkukk"];
 
 // 영문 파일명 대신 비전문가도 한눈에 알아보는 한글 표시명으로 매핑합니다.
 const FONT_DISPLAY_NAMES: Record<string, string> = {
