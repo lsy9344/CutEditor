@@ -12,28 +12,43 @@ interface FrameGalleryProps {
     onResetCategory?: () => void; // 카테고리 화면에서 처음 홈 화면으로 돌아가기
     onOpenCalendar: () => void; // 처음 화면에서 달력 메뉴 열기
     onOpenTutorial?: () => void; // 사용법 안내가 저절로 뜨지 않는 화면(휴대폰)에서만 넘깁니다
+    onHomeQuickPickClick?: (slotRole: 'hero' | 'quick_1' | 'quick_2' | 'quick_3', layoutId: FrameType) => void;
     browserNotice?: string; // 저장이 어려운 브라우저(앱 안 화면)에서 미리 알릴 말
     isMobileLayout?: boolean; // 모바일에서는 상단 바 대신 홈 헤더에 h1 랜드마크를 둡니다
     calendarThumbnailSrc?: string; // 카탈로그에서 읽은 대표 달력 썸네일(불러오기 전에는 기본 경로 사용)
 }
 
+const FEATURED_FRAME_PREVIEW = {
+    value: '4v_1' as FrameType,
+    image: '/popover/4v_1.webp',
+    fallbackImage: '/popover/4v_1.png',
+};
+
 const QUICK_PICK_FRAMES: ReadonlyArray<{
     value: FrameType;
+    slotRole: 'quick_1' | 'quick_2' | 'quick_3';
     label: string;
     desc: string;
     image: string;
+    fallbackImage: string;
+    isTopPick?: boolean;
 }> = [
-    { value: '2h', label: '2컷 가로', desc: '넓은 여백 · 2장', image: '/popover/2h.png' },
-    { value: '4v_2', label: '4컷 세로 2', desc: '세로 4장 길게', image: '/popover/4v_2.png' },
-    { value: '6v_1', label: '6컷 세로 1', desc: '6장 모아보기', image: '/popover/6v_1.png' },
+    { value: '1l', slotRole: 'quick_1', label: '사진에 글씨새기기', desc: '전체 1위 · 바로 글씨', image: '/popover/1l.webp', fallbackImage: '/popover/1l.jpg', isTopPick: true },
+    { value: '2h', slotRole: 'quick_2', label: '2컷 가로', desc: '넓은 여백 · 2장', image: '/popover/2h.webp', fallbackImage: '/popover/2h.png' },
+    { value: '4v_2', slotRole: 'quick_3', label: '4컷 세로 2', desc: '세로 4장 길게', image: '/popover/4v_2.webp', fallbackImage: '/popover/4v_2.png' },
 ];
+
+const HOME_FALLBACK_IMAGES: Partial<Record<FrameType, string>> = {
+    [FEATURED_FRAME_PREVIEW.value]: FEATURED_FRAME_PREVIEW.fallbackImage,
+    ...Object.fromEntries(QUICK_PICK_FRAMES.map((item) => [item.value, item.fallbackImage])),
+};
 
 const CALENDAR_ASSET_DIR = CALENDAR_CATALOG_PATH.replace(/[^/]+$/, '');
 const DEFAULT_CALENDAR_THUMB = `${CALENDAR_ASSET_DIR}02-Woodland.thumb.webp`;
-const HOME_CALENDAR_SAMPLES: ReadonlyArray<{ id: string; name: string; thumb: string; preview: string }> = [
-    { id: '01-Crayon', name: '크레용', thumb: `${CALENDAR_ASSET_DIR}01-Crayon.thumb.webp`, preview: `${CALENDAR_ASSET_DIR}01-Crayon.jpg` },
-    { id: '02-Woodland', name: '숲속 수채화', thumb: DEFAULT_CALENDAR_THUMB, preview: `${CALENDAR_ASSET_DIR}02-Woodland.jpg` },
-    { id: '08-Ribbon', name: '핑크 리본', thumb: `${CALENDAR_ASSET_DIR}08-Ribbon.thumb.webp`, preview: `${CALENDAR_ASSET_DIR}08-Ribbon.jpg` },
+const HOME_CALENDAR_SAMPLES: ReadonlyArray<{ id: string; name: string; thumb: string }> = [
+    { id: '01-Crayon', name: '크레용', thumb: `${CALENDAR_ASSET_DIR}01-Crayon.thumb.webp` },
+    { id: '02-Woodland', name: '숲속 수채화', thumb: DEFAULT_CALENDAR_THUMB },
+    { id: '05-Awaiting', name: '모노크롬', thumb: `${CALENDAR_ASSET_DIR}05-Awaiting.thumb.webp` },
 ];
 
 export const FrameGallery: React.FC<FrameGalleryProps> = ({
@@ -45,6 +60,7 @@ export const FrameGallery: React.FC<FrameGalleryProps> = ({
     onResetCategory,
     onOpenCalendar,
     onOpenTutorial,
+    onHomeQuickPickClick,
     browserNotice,
     isMobileLayout = false,
     calendarThumbnailSrc,
@@ -61,14 +77,16 @@ export const FrameGallery: React.FC<FrameGalleryProps> = ({
     };
 
     const handleFrameImageError = (frameType: FrameType) => {
-        const fallbackSource = FRAME_LAYOUTS[frameType]?.imagePath;
-        if (!fallbackSource) return;
+        const popoverFallback = HOME_FALLBACK_IMAGES[frameType];
+        const layoutFallback = FRAME_LAYOUTS[frameType]?.imagePath;
 
         setPreviewSources((prev) => {
-            if (prev[frameType] === fallbackSource) {
+            const current = prev[frameType];
+            const nextFallback = !current && popoverFallback ? popoverFallback : layoutFallback;
+            if (!nextFallback || current === nextFallback) {
                 return prev;
             }
-            return { ...prev, [frameType]: fallbackSource };
+            return { ...prev, [frameType]: nextFallback };
         });
         setLoadedImages((prev) => ({ ...prev, [frameType]: false }));
     };
@@ -78,7 +96,7 @@ export const FrameGallery: React.FC<FrameGalleryProps> = ({
     };
 
     if (!selectedCategory) {
-        const featuredSrc = previewSources['4v_1'] ?? '/popover/4v_1.png';
+        const featuredSrc = previewSources['4v_1'] ?? FEATURED_FRAME_PREVIEW.image;
         const calendarThumb = calendarThumbnailSrc ?? DEFAULT_CALENDAR_THUMB;
         return (
             <div className="atelier-home-wrap">
@@ -129,6 +147,8 @@ export const FrameGallery: React.FC<FrameGalleryProps> = ({
                             <img
                                 src={featuredSrc}
                                 alt=""
+                                fetchPriority="high"
+                                decoding="async"
                                 onError={() => handleFrameImageError('4v_1')}
                             />
                         </div>
@@ -136,7 +156,10 @@ export const FrameGallery: React.FC<FrameGalleryProps> = ({
                         <button
                             type="button"
                             className="linear-button linear-button--primary"
-                            onClick={(event) => onSelectFrame('4v_1', event.currentTarget.matches(':focus-visible'))}
+                            onClick={(event) => {
+                                onHomeQuickPickClick?.('hero', '4v_1');
+                                onSelectFrame('4v_1', event.currentTarget.matches(':focus-visible'));
+                            }}
                             style={{ width: '100%', minHeight: '46px', fontSize: '14.5px' }}
                         >
                             이 프레임으로 바로 꾸미기
@@ -169,19 +192,28 @@ export const FrameGallery: React.FC<FrameGalleryProps> = ({
                                 <button
                                     key={item.value}
                                     type="button"
-                                    className="atelier-mini-card"
-                                    onClick={(event) => onSelectFrame(item.value, event.currentTarget.matches(':focus-visible'))}
+                                    className={`atelier-mini-card${item.isTopPick ? ' atelier-mini-card--top' : ''}`}
+                                    onClick={(event) => {
+                                        onHomeQuickPickClick?.(item.slotRole, item.value);
+                                        onSelectFrame(item.value, event.currentTarget.matches(':focus-visible'));
+                                    }}
                                 >
                                     <div className="atelier-mini-card__img">
                                         <img
                                             src={previewSources[item.value] ?? item.image}
                                             alt=""
                                             loading="lazy"
+                                            decoding="async"
                                             onError={() => handleFrameImageError(item.value)}
                                         />
                                     </div>
                                     <div className="atelier-mini-card__meta">
-                                        <div className="atelier-mini-card__title">{item.label}</div>
+                                        <div className="atelier-mini-card__title-row">
+                                            <span className="atelier-mini-card__title">{item.label}</span>
+                                            {item.isTopPick && (
+                                                <span className="atelier-mini-card__badge">1위</span>
+                                            )}
+                                        </div>
                                         <div className="atelier-mini-card__desc">{item.desc}</div>
                                     </div>
                                 </button>
@@ -204,17 +236,14 @@ export const FrameGallery: React.FC<FrameGalleryProps> = ({
                                 <div className="atelier-calendar-hero-card__strip" aria-hidden="true">
                                     {HOME_CALENDAR_SAMPLES.map((sample) => {
                                         const thumbSrc = sample.id === '02-Woodland' ? calendarThumb : sample.thumb;
-                                        const previewSrc = sample.id === '02-Woodland' && calendarThumbnailSrc
-                                            ? calendarThumbnailSrc.replace(/\.thumb\.webp$/, '.jpg')
-                                            : sample.preview;
                                         return (
                                             <div key={sample.id} className="atelier-calendar-hero-card__sample">
                                                 <div className="atelier-calendar-hero-card__thumb">
                                                     <img
                                                         src={thumbSrc}
-                                                        srcSet={`${thumbSrc} 320w, ${previewSrc} 1200w`}
-                                                        sizes="(max-width: 768px) 30vw, 220px"
                                                         alt=""
+                                                        loading="lazy"
+                                                        decoding="async"
                                                     />
                                                 </div>
                                                 <span className="atelier-calendar-hero-card__name">{sample.name}</span>

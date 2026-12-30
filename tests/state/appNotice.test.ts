@@ -5,6 +5,7 @@ import {
   SAVE_DONE_NEXT_STEP,
   getInlineStatusView,
   getNoticeView,
+  isUnsupportedRawImageFile,
   splitPhotosByLayout,
 } from "../../src/state/appNotice.ts";
 import type { AppNotice, InlineStatus, SaveLocation } from "../../src/state/appNotice.ts";
@@ -55,6 +56,9 @@ const RULE_STATUSES: InlineStatus[] = [
   { kind: "batch-upload-info", filledCount: 4, skippedCount: 2 },
   { kind: "batch-upload-partial-invalid", filledCount: 2, skippedCount: 1 },
   { kind: "batch-upload-invalid" },
+  { kind: "unsupported-raw-photo" },
+  { kind: "layout-switched", layoutKind: "frame" },
+  { kind: "layout-switched", layoutKind: "calendar" },
 ];
 
 const FORBIDDEN_WORDS = ["실패", "오류", "세션", "내보내기"];
@@ -453,5 +457,46 @@ test("일괄 사진 넣기 안내와 비이미지 경고는 평이한 한국어�
   assert.deepEqual(getInlineStatusView({ kind: "batch-upload-invalid" }), {
     tone: "warning",
     lines: ["JPG나 PNG 사진을 골라 주세요."],
+  });
+});
+
+test("메인 작품 저장 완료 안내는 [새 작품 만들기]와 [닫기] 두 버튼을 제공하고 닫기가 주 버튼이다", () => {
+  const view = getNoticeView({ kind: "save-done", location: "downloads", missingStickerCount: 0, canStartNewWork: true });
+
+  assert.equal(view.title, "저장했어요");
+  assert.deepEqual(view.actions, [
+    { id: "new-work", label: "새 작품 만들기", isPrimary: false },
+    { id: "close", label: "닫기", isPrimary: true },
+  ]);
+  assert.equal(view.closeActionId, "close");
+});
+
+test("카메라 RAW 파일 판별과 안내는 .cr2·.nef·.arw·.dng를 걸러내고 JPG·PNG·WebP는 통과시킨다", () => {
+  for (const rawFile of [
+    { name: "IMG_0001.CR2", type: "image/cr2" },
+    { name: "IMG_0002.cr2", type: "" },
+    { name: "DSC_1000.NEF", type: "image/x-nikon-nef" },
+    { name: "A7_001.ARW", type: "" },
+    { name: "photo.dng", type: "image/x-adobe-dng" },
+    { name: "photo.cr3", type: "" },
+  ]) {
+    assert.equal(isUnsupportedRawImageFile(rawFile), true, JSON.stringify(rawFile));
+  }
+  for (const normalFile of [
+    { name: "photo.jpg", type: "image/jpeg" },
+    { name: "photo.png", type: "image/png" },
+    { name: "photo.webp", type: "image/webp" },
+    { name: "photo.heic", type: "image/heic" },
+    { name: "", type: "" },
+  ]) {
+    assert.equal(isUnsupportedRawImageFile(normalFile), false, JSON.stringify(normalFile));
+  }
+  assert.deepEqual(getInlineStatusView({ kind: "unsupported-raw-photo" }), {
+    tone: "warning",
+    lines: ["카메라 원본(RAW) 파일은 바로 열 수 없어요.", "JPG나 PNG로 바꾼 뒤 넣어 주세요."],
+  });
+  assert.deepEqual(getInlineStatusView({ kind: "layout-switched", layoutKind: "calendar" }), {
+    tone: "info",
+    lines: ["달력 디자인을 바꿨어요. 넣은 사진은 그대로 있어요."],
   });
 });

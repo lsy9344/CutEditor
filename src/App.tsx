@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState, useCallback, useEffect, useLayoutEffect } from 'react'
-import Konva from 'konva'
+import type Konva from 'konva'
 import { SidebarLeft } from './ui/SidebarLeft'
 import { CanvasStage } from './canvas/CanvasStage'
 import { EditorPanel } from './ui/EditorPanel'
@@ -54,7 +54,7 @@ import {
   resolveFontAwareTextBoxWidth,
 } from './canvas/textBoxWidth'
 import { fontLoader, resolveWithinTimeout } from './utils/fontLoader'
-import { getCategorySelectionOutcome, getFrameSelectionDecision, getLayoutSelectionDecision, hasLayoutContent, type LayoutRef, type PhotoHandling } from './utils/frameChangeFlow'
+import { getCategorySelectionOutcome, getFrameSelectionDecision, getLayoutSelectionDecision, getPhotoHandling, hasLayoutContent, normalizeFrameType, type LayoutRef, type PhotoHandling } from './utils/frameChangeFlow'
 import { createLatestRequest } from './utils/latestRequest'
 import type { BrushStroke, PhotoEdits } from './photo/photoEdits'
 import { appendEraseStroke, copyAdjustToAll, createDefaultPhotoEdits } from './photo/photoEdits'
@@ -106,7 +106,7 @@ import { getAnalyticsScreen, getSafeImageFileType, getStickerAnalyticsId, trackU
 import { getCurrentScreenId, setAnalyticsUserProperties, trackScreen, type AnalyticsParams } from './utils/googleAnalytics'
 import type { TutorialCardTarget, TutorialMenuTarget, TutorialMode, TutorialScreen, TutorialTarget } from './ui/tutorialSteps'
 import { getNextTutorialStep, getQuickTutorialSteps, getTutorialHighlightTargets, getTutorialSteps, isTutorialCardTarget, shouldOpenTutorialOnLoad } from './ui/tutorialSteps'
-import { getInlineStatusView, getNoticeView, splitPhotosByLayout, STORE_SAVE_MISSED_LINES } from './state/appNotice'
+import { getInlineStatusView, getNoticeView, isUnsupportedRawImageFile, splitPhotosByLayout, STORE_SAVE_MISSED_LINES } from './state/appNotice'
 import type { AppNotice, ImportRequestSource, InlineStatus, NoticeActionId, NoticeTone } from './state/appNotice'
 import type { FocusReturnOrigin, PickFocusTarget } from './state/modalFocus'
 import { getFocusReturnCandidates, getPickFocusTarget, getWrappedFocusIndex, isRectInViewport, pickFocusReturnIndex, setInertOutside, shouldCloseMobileSheet, shouldRefocusAfterLayoutChange } from './state/modalFocus'
@@ -240,7 +240,7 @@ const TUTORIAL_STEPS_CALENDAR = getTutorialSteps({ ...TUTORIAL_STEP_OPTIONS, fra
 // 저장 버튼이 막혔을 때 알려 주는 문구(스펙 '편집기의 고른 틀')
 const SAVE_NEEDS_LAYOUT_MESSAGE = '먼저 프레임이나 달력을 골라 주세요';
 // 카카오톡·인스타그램 안에서 열리면 만든 사진을 내려받지 못하는 일이 있어, 꾸미기 전에 알립니다.
-const IN_APP_BROWSER_NOTICE = '앱 안에서 열린 화면이라 사진 저장이 안 될 수 있어요. 메뉴에서 [다른 브라우저로 열기]를 눌러 주세요.';
+const IN_APP_BROWSER_NOTICE = '앱 안에서 열린 화면이라 사진 저장이 안 될 수 있어요. 오른쪽 위 ⋮(또는 ⋯) 메뉴에서 [다른 브라우저로 열기]를 눌러 주세요.';
 const FONT_LOAD_FAILED_MESSAGE = '글씨체를 받지 못해 저장하지 않았습니다. 인터넷 연결을 확인한 뒤 다시 저장해 주세요.';
 // 저장할 때 폰트를 기다리는 상한. 넘으면 받기 실패와 같게 저장을 멈춘다.
 const SAVE_FONT_WAIT_LIMIT_MS = 30_000;
@@ -925,6 +925,7 @@ function App() {
   const [layoutMedia, setLayoutMedia] = useState<LayoutMediaMatches>(readLayoutMediaMatches);
   const [mobilePanel, setMobilePanel] = useState<EditorMenu | null>(null);
   const [desktopPanel, setDesktopPanel] = useState<EditorMenu | null>(null);
+  const [stickerReplaceAutoNonce, setStickerReplaceAutoNonce] = useState(0);
   const [isDesktopInspectorOverride, setIsDesktopInspectorOverride] = useState(false);
   const [savedPreviewBlob, setSavedPreviewBlob] = useState<Blob | null>(null);
   const [savedPreviewUrl, setSavedPreviewUrl] = useState<string | null>(null);
@@ -1426,14 +1427,24 @@ function App() {
   };
 
   const handleFrameSelect = (rawFrameType: string | null, isKeyboardFocused = false) => {
+    const hasContent = hasLayoutContent({
+      textCount: texts.length,
+      stickerCount: stickers.length,
+      userImageCount: editorState.userImages.length,
+    });
+    const nextFrameType = normalizeFrameType(rawFrameType);
+    const nextFrameDroppedCount = nextFrameType
+      ? splitPhotosByLayout({
+        photos: editorState.userImages,
+        nextSlotIds: getFrameEditorLayout(nextFrameType).slots.map((slot) => slot.id),
+        photoHandling: 'keep-same-slot',
+      }).dropped.length
+      : undefined;
     const decision = getFrameSelectionDecision({
       rawFrameType,
       currentLayout,
-      hasContent: hasLayoutContent({
-        textCount: texts.length,
-        stickerCount: stickers.length,
-        userImageCount: editorState.userImages.length,
-      }),
+      hasContent,
+      droppedPhotoCount: nextFrameDroppedCount,
     });
 
     if (decision.kind === 'noop') return;
@@ -1450,15 +1461,41 @@ function App() {
 
     requestPickFocus('frame-card', isKeyboardFocused);
     applyLayoutChange({ kind: 'frame', frameType: decision.frameType }, decision.photoHandling);
+    if (currentLayout && hasContent) {
+      setInlineStatus({ kind: 'layout-switched', layoutKind: 'frame' });
+    }
   }
 
   // 달력 장 고르기: 장 JSON과 오버레이를 다 받은 뒤 틀을 바꿉니다. 받는 동안 지금 캔버스는 그대로입니다.
   // 받기 전(이미 열린 장인지)과 받은 뒤(그때의 상태) 모두 같은 판단을 씁니다.
-  const getCalendarPageDecision = (pageId: string) => getLayoutSelectionDecision({
-    currentLayout,
-    nextLayout: { id: pageId, kind: 'calendar' },
-    hasContent: hasLayoutContent({ textCount: texts.length, stickerCount: stickers.length, userImageCount: editorState.userImages.length }),
-  });
+  const getCalendarPageDecision = (pageId: string, choiceLayout?: EditorLayout) => {
+    const hasContent = hasLayoutContent({ textCount: texts.length, stickerCount: stickers.length, userImageCount: editorState.userImages.length });
+    const nextPhotoHandling = currentLayout
+      ? getPhotoHandling({
+        fromKind: currentLayout.kind,
+        toKind: 'calendar',
+        fromId: currentLayout.id,
+        toId: pageId,
+        fromSlotCount: selectedLayout?.slots.length,
+        toSlotCount: choiceLayout?.slots.length,
+      })
+      : 'keep-same-slot';
+    const nextDroppedCount = choiceLayout
+      ? splitPhotosByLayout({
+        photos: editorState.userImages,
+        nextSlotIds: choiceLayout.slots.map((slot) => slot.id),
+        photoHandling: nextPhotoHandling,
+      }).dropped.length
+      : undefined;
+    return getLayoutSelectionDecision({
+      currentLayout,
+      nextLayout: { id: pageId, kind: 'calendar' },
+      hasContent,
+      droppedPhotoCount: nextDroppedCount,
+      fromSlotCount: selectedLayout?.slots.length,
+      toSlotCount: choiceLayout?.slots.length,
+    });
+  };
   // 지금 틀을 그대로 두고 패널을 닫은 뒤 편집 화면으로 갑니다.
   const returnToEditor = (isKeyboardFocused: boolean) => {
     requestPickFocus('frame-card', isKeyboardFocused);
@@ -1469,7 +1506,8 @@ function App() {
   // 받은 뒤의 판단은 그때의 상태로 해야 하므로 렌더마다 새로 담는 함수로 넘깁니다.
   const chooseCalendarPageRef = useRef<(choice: CalendarPageChoice, isKeyboardFocused: boolean) => void>(() => undefined);
   chooseCalendarPageRef.current = (choice, isKeyboardFocused) => {
-    const decision = getCalendarPageDecision(choice.layout.id);
+    const hasContent = hasLayoutContent({ textCount: texts.length, stickerCount: stickers.length, userImageCount: editorState.userImages.length });
+    const decision = getCalendarPageDecision(choice.layout.id, choice.layout);
     if (decision.kind === 'activate-editor') {
       returnToEditor(isKeyboardFocused);
       return;
@@ -1480,6 +1518,9 @@ function App() {
     }
     requestPickFocus('frame-card', isKeyboardFocused);
     applyLayoutChange(choice, decision.photoHandling);
+    if (currentLayout && hasContent) {
+      setInlineStatus({ kind: 'layout-switched', layoutKind: 'calendar' });
+    }
   };
 
   const handleCalendarPageSelect = async (page: CalendarPage, isKeyboardFocused = false) => {
@@ -1509,6 +1550,10 @@ function App() {
   };
 
   const handleImageUpload = useCallback((file: File, slotId: string, { keepsSelection = false }: { keepsSelection?: boolean } = {}) => {
+    if (isUnsupportedRawImageFile(file)) {
+      setInlineStatus({ kind: 'unsupported-raw-photo' });
+      return;
+    }
     trackUsage('photo_add', { file_type: getSafeImageFileType(file.type), file_size_mb: file.size / (1024 * 1024) });
     if (currentDocumentRef.current.userImages.some((image) => image.slotId === slotId)) trackUsage('photo_replace');
     const imageId = `img-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
@@ -1547,10 +1592,11 @@ function App() {
   // 빈 칸 2개 이상일 때 여러 장의 사진을 빈 칸에 차례로 한 번에 채웁니다.
   const handleBatchImageUpload = useCallback((files: File[]) => {
     if (!selectedLayout || files.length === 0 || isCutoutLocked() || exportInFlightRef.current) return;
-    const imageFiles = files.filter((file) => !file.type || file.type.startsWith('image/'));
+    const rawFiles = files.filter((file) => isUnsupportedRawImageFile(file));
+    const imageFiles = files.filter((file) => !isUnsupportedRawImageFile(file) && (!file.type || file.type.startsWith('image/')));
     const skippedInvalidCount = files.length - imageFiles.length;
     if (imageFiles.length === 0) {
-      setInlineStatus({ kind: 'batch-upload-invalid' });
+      setInlineStatus({ kind: rawFiles.length > 0 ? 'unsupported-raw-photo' : 'batch-upload-invalid' });
       return;
     }
     const occupiedSlotIds = new Set(currentDocumentRef.current.userImages.map((image) => image.slotId));
@@ -2812,7 +2858,7 @@ function App() {
       }
       trackSaveDone({ save_location: result.location, duration_ms: performance.now() - saveStartedAt, missing_sticker_count: missingStickerCount });
       setSavedPreviewBlob(renderedBlob);
-      setNotice({ kind: 'save-done', location: result.location, missingStickerCount, isStoreSaveMissed });
+      setNotice({ kind: 'save-done', location: result.location, missingStickerCount, isStoreSaveMissed, canStartNewWork: true });
     } catch (error) {
       console.error('사진 저장 실패', error);
       trackUsage('save_failed', { fail_reason: 'exception' });
@@ -2876,11 +2922,15 @@ function App() {
     }
     saveLongPressTouchStartRef.current = null;
   }, []);
-  const recordSaveLongPress = useCallback(() => {
+  const recordSaveLongPress = useCallback((triggerType: 'contextmenu' | 'timer' | 'touchcancel') => {
     clearSaveLongPressTimer();
     if (isStickerExportPreview || hasSaveLongPressRef.current) return;
     hasSaveLongPressRef.current = true;
-    trackUsage('save_long_press');
+    trackUsage('save_long_press', {
+      trigger_type: triggerType,
+      layout_kind: analyticsDocumentRef.current.layout_kind,
+      layout_id: analyticsDocumentRef.current.layout_id,
+    });
   }, [clearSaveLongPressTimer, isStickerExportPreview]);
   useEffect(() => clearSaveLongPressTimer, [clearSaveLongPressTimer]);
 
@@ -3075,8 +3125,62 @@ function App() {
 
   const handleGalleryCalendarOpen = () => {
     trackMenuOpen('calendar', isMobileEditor ? mobilePanel : desktopPanel, 'gallery');
+    trackUsage('home_quick_pick_click', { slot_role: 'calendar', layout_id: 'calendar-picker' });
     openCalendarMenu();
   };
+
+  const handleHomeQuickPickClick = (slotRole: 'hero' | 'quick_1' | 'quick_2' | 'quick_3', layoutId: string) => {
+    trackUsage('home_quick_pick_click', { slot_role: slotRole, layout_id: layoutId });
+  };
+
+  // 저장 완료 후 [새 작품 만들기]: 현재 편집 내용을 모두 비우고 처음 화면으로 돌아갑니다.
+  const handleStartNewWork = () => {
+    if (isCutoutLocked()) return;
+    trackUsage('work_reset', {
+      previous_layout_id: selectedLayout?.id ?? 'none',
+      had_saved: hasSavedRef.current,
+    });
+    calendarPageRequest.cancel();
+    cancelPendingStickerReplace();
+    endPhotoEraseMode();
+    endCutoutPickMode();
+    const initialState = createInitialState();
+    const emptyDocument: EditorDocument = {
+      userImages: [],
+      texts: [],
+      stickers: [],
+      frameColor: initialState.frameColor,
+    };
+    setHistory(createHistory(emptyDocument));
+    setTextDeleteRecord(null);
+    setPhotoDeleteRecord(null);
+    setSelectedCalendarPage(null);
+    setEditorState(initialState);
+    setTexts([]);
+    setStickers([]);
+    setSelectedTextId(null);
+    selectedStickerIdRef.current = null;
+    setSelectedStickerId(null);
+    renderedWorkRef.current = null;
+    hasSavedRef.current = false;
+    hasSavePreviewRef.current = false;
+    setSelectedCategory(null);
+    setDesktopPanel(null);
+    setMobilePanel(null);
+    setInlineStatus(null);
+    setCanvasMode('gallery');
+  };
+
+  const handleStartStickerReplace = useCallback(() => {
+    if (isCutoutLocked() || exportInFlightRef.current) return;
+    setStickerReplaceAutoNonce((nonce) => nonce + 1);
+    if (isMobileEditor) {
+      mobileSheetOpenerRef.current = toolbarStickerButtonRef.current;
+      setMobilePanel('sticker');
+    } else {
+      setDesktopPanel('sticker');
+    }
+  }, [isMobileEditor]);
 
   const handleNoticeAction = (actionId: NoticeActionId) => {
     const currentNotice = notice;
@@ -3086,6 +3190,11 @@ function App() {
       return;
     }
     setNotice(null);
+    if (actionId === 'new-work') {
+      handleStartNewWork();
+      noticeOpenerRef.current = document.querySelector<HTMLElement>('[data-focus-return="first-frame-card"]');
+      return;
+    }
     if (actionId === 'change-frame' && currentNotice?.kind === 'layout-change') {
       applyLayoutChange(currentNotice.target, currentNotice.photoHandling);
       return;
@@ -3272,10 +3381,29 @@ function App() {
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.visibilityState !== 'hidden') return;
-      trackUsage('editor_leave', { ...analyticsDocumentRef.current, has_saved: hasSavedRef.current, save_preview_shown: hasSavePreviewRef.current, screen: getCurrentScreenId() });
+      trackUsage('editor_leave', {
+        ...analyticsDocumentRef.current,
+        leave_reason: 'hidden',
+        has_saved: hasSavedRef.current,
+        save_preview_shown: hasSavePreviewRef.current,
+        screen: getCurrentScreenId(),
+      });
+    };
+    const handlePageHide = () => {
+      trackUsage('editor_leave', {
+        ...analyticsDocumentRef.current,
+        leave_reason: 'pagehide',
+        has_saved: hasSavedRef.current,
+        save_preview_shown: hasSavePreviewRef.current,
+        screen: getCurrentScreenId(),
+      });
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
   }, []);
   // 저장하지 않은 작업이 있을 때만 닫기·새로 고침 전에 브라우저가 묻게 합니다.
   // 확인된 매장 창은 편집 화면을 스스로 닫거나 바꾸므로 그때만 막지 않습니다. 휴대폰 브라우저는 이 경고를 대부분 무시합니다.
@@ -3375,8 +3503,10 @@ function App() {
     onStickerUpdate: handleStickerUpdate,
     onStickerDelete: handleStickerDelete,
     onExport: handleSaveRequest,
+    onQuickStartTextPhoto: () => handleFrameSelect('1l'),
     onQuickStartFourCut: () => handleFrameSelect('4v_1'),
     onOpenCalendar: handleGalleryCalendarOpen,
+    stickerReplaceAutoNonce,
     isSaving: isExportInFlight,
     cutoutSection: {
       images: cutoutCandidateImages,
@@ -3421,6 +3551,7 @@ function App() {
       onResetCategory={() => setSelectedCategory(null)}
       onOpenCalendar={handleGalleryCalendarOpen}
       onOpenTutorial={isMobileEditor ? handleTutorialOpen : undefined}
+      onHomeQuickPickClick={handleHomeQuickPickClick}
       browserNotice={isAndroidInAppBrowser(getCurrentUserAgent()) ? IN_APP_BROWSER_NOTICE : undefined}
       isMobileLayout={isMobileEditor}
       calendarThumbnailSrc={featuredCalendarThumb}
@@ -3500,6 +3631,7 @@ function App() {
       swapEndKey={`${notice?.kind}|${tutorialStep}|${historyJumpCount}`}
       onTextDelete={handleTextDelete}
       onStickerDelete={handleStickerDelete}
+      onStartStickerReplace={handleStartStickerReplace}
       onStickerDrop={(src, dropCenter) => handleStickerInsert(src, { dropCenter })}
       stickerReloadRequest={stickerReloadRequest}
       onFailedStickerIdsChange={handleFailedStickerIdsChange}
@@ -4082,11 +4214,17 @@ function App() {
       {/* 모바일: 내보내기 오버레이 (사진에 저장) */}
       {exportOverlayOpen && (() => {
         const isShortLandscapeOverlay = layoutMedia.isShortLandscape;
+        const isInAppOverlay = isAndroidInAppBrowser(getCurrentUserAgent());
         const exportGuideContent = (
           <>
-            <p role="status" style={{ marginBottom: isShortLandscapeOverlay ? 8 : 12 }}>
+            <p role="status" className={hasExportDownloadStarted ? 'linear-status--success' : undefined} style={{ marginBottom: isShortLandscapeOverlay ? 8 : 12 }}>
               {getExportSaveGuide({ hasDownloadStarted: hasExportDownloadStarted, isManualSaveRequired: exportManualSaveRequired })}
             </p>
+            {isInAppOverlay && (
+              <p className="linear-status--warning" style={{ marginBottom: isShortLandscapeOverlay ? 8 : 12, fontSize: '13.5px' }}>
+                길게 눌러도 저장이 안 되면 오른쪽 위 ⋮ 메뉴에서 [다른 브라우저로 열기]를 눌러 주세요.
+              </p>
+            )}
             {exportMissingStickerCount > 0 && (
               <p className="linear-status--warning" style={{ marginBottom: isShortLandscapeOverlay ? 8 : 12 }}>{CUTOUT_COPY.missingStickers(exportMissingStickerCount)}</p>
             )}
@@ -4100,13 +4238,13 @@ function App() {
             src={exportObjectUrl}
             alt="저장할 사진 미리보기"
             draggable={false}
-            onContextMenu={recordSaveLongPress}
+            onContextMenu={() => recordSaveLongPress('contextmenu')}
             onTouchStart={(event) => {
               clearSaveLongPressTimer();
               if (event.touches.length !== 1) return;
               const touch = event.touches[0];
               saveLongPressTouchStartRef.current = { x: touch.clientX, y: touch.clientY, startedAt: Date.now() };
-              saveLongPressTimerRef.current = window.setTimeout(recordSaveLongPress, SAVE_LONG_PRESS_DURATION_MS);
+              saveLongPressTimerRef.current = window.setTimeout(() => recordSaveLongPress('timer'), SAVE_LONG_PRESS_DURATION_MS);
             }}
             onTouchEnd={clearSaveLongPressTimer}
             onTouchMove={(event) => {
@@ -4125,14 +4263,14 @@ function App() {
               const start = saveLongPressTouchStartRef.current;
               const elapsedMs = start ? Date.now() - start.startedAt : 0;
               if (shouldRecordLongPressOnTouchCancel({ hasTouchStart: start !== null, elapsedMs })) {
-                recordSaveLongPress();
+                recordSaveLongPress('touchcancel');
               } else {
                 clearSaveLongPressTimer();
               }
             }}
             style={isShortLandscapeOverlay
               ? { width: 'auto', maxWidth: '100%', height: 'auto', maxHeight: isStickerExportPreview ? '40dvh' : '48dvh', objectFit: 'contain', display: 'block', borderRadius: 10, border: '1px solid var(--atelier-line)', backgroundColor: 'var(--atelier-beige)', padding: '6px' }
-              : { width: '100%', height: 'auto', maxHeight: isStickerExportPreview ? '40dvh' : '48dvh', objectFit: 'contain', display: 'block', borderRadius: 12, border: '1px solid var(--atelier-line)', backgroundColor: 'var(--atelier-beige)', padding: '10px', marginBottom: 12 }}
+              : { width: '100%', height: 'auto', maxHeight: isStickerExportPreview ? '34dvh' : '38dvh', objectFit: 'contain', display: 'block', borderRadius: 12, border: '1px solid var(--atelier-line)', backgroundColor: 'var(--atelier-beige)', padding: '10px', marginBottom: 12 }}
           />
         ) : null;
         const exportActionButtons = (
@@ -4154,6 +4292,12 @@ function App() {
 
                 // 이미지 열기(폴백): 새 탭 미리보기로 현재 편집 화면을 유지
                 if (exportObjectUrl) {
+                  if (!isStickerExportPreview) {
+                    trackUsage('save_preview_open_tab', {
+                      layout_kind: analyticsDocumentRef.current.layout_kind,
+                      layout_id: analyticsDocumentRef.current.layout_id,
+                    });
+                  }
                   openExportPreview(exportObjectUrl);
                 }
               }}

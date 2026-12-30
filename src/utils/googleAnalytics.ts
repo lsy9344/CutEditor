@@ -6,7 +6,7 @@ export const GA_MEASUREMENT_ID = "G-BFJW90CJ53";
 const PRODUCTION_HOSTNAMES = ["editor.dabistudio.app", "dabistudio.vercel.app"];
 const DEBUG_QUERY_NAME = "ga_debug";
 const MAX_PARAM_TEXT_LENGTH = 100; // GA4 이벤트 매개변수 값 한도
-const SCRIPT_LOAD_DELAY_MS = 1500; // 첫 화면을 그린 뒤 받는다
+const SCRIPT_LOAD_DELAY_MS = 300; // 첫 화면 페인트 직후 빠르게 받아 단기 모바일 이탈 누락을 줄인다
 
 export type AnalyticsParamValue = string | number | boolean | null | undefined;
 export type AnalyticsParams = Record<string, AnalyticsParamValue>;
@@ -72,9 +72,20 @@ const loadGtagScript = () => {
 };
 
 const loadGtagScriptAfterFirstPaint = () => {
-  const scheduleLoad = () => window.setTimeout(loadGtagScript, SCRIPT_LOAD_DELAY_MS);
-  if (document.readyState === "complete") scheduleLoad();
-  else window.addEventListener("load", scheduleLoad, { once: true });
+  const scheduleLoad = () => {
+    if (typeof window.requestAnimationFrame === "function") {
+      window.requestAnimationFrame(() => {
+        window.setTimeout(loadGtagScript, SCRIPT_LOAD_DELAY_MS);
+      });
+      return;
+    }
+    window.setTimeout(loadGtagScript, SCRIPT_LOAD_DELAY_MS);
+  };
+  if (document.readyState === "loading" && typeof document.addEventListener === "function") {
+    document.addEventListener("DOMContentLoaded", scheduleLoad, { once: true });
+    return;
+  }
+  scheduleLoad();
 };
 
 // 스크립트가 오기 전 보낸 이벤트는 dataLayer에 쌓였다가 스크립트가 온 뒤 한꺼번에 나간다.

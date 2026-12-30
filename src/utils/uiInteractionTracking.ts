@@ -78,12 +78,45 @@ const REPEAT_CLICK_TAGS = ["INPUT", "TEXTAREA", "SELECT", "OPTION"];
 export const isRepeatClickExpected = ({ targetTagName, isRepeatControl }: { targetTagName: string; isRepeatControl: boolean }): boolean =>
   isRepeatControl || REPEAT_CLICK_TAGS.includes(targetTagName);
 
+// select 요소의 모든 option 텍스트가 ui_label로 합쳐지지 않도록 select와 select를 감싼 label의 텍스트 추출을 분리한다.
+export const getLabelTextExcludingSelects = (element: Element): string => {
+  if (element.tagName === "SELECT") return "";
+  const parts: string[] = [];
+  for (const child of Array.from(element.childNodes)) {
+    if (child.nodeType === 3) {
+      parts.push(child.textContent ?? "");
+    } else if (child.nodeType === 1) {
+      const childEl = child as Element;
+      if (childEl.tagName === "SELECT" || childEl.tagName === "OPTION") continue;
+      parts.push(getLabelTextExcludingSelects(childEl));
+    }
+  }
+  return parts.join(" ");
+};
+
 const getElementLabel = (element: Element): string => {
   // 고정 이름이 있으면 화면 글자(innerText, 레이아웃 계산이 든다)를 읽지 않는다.
   const fixedLabel = normalizeLabel(element.getAttribute("data-analytics-label") || element.getAttribute("aria-label"));
   if (fixedLabel) return fixedLabel;
+  if (element.tagName === "SELECT") {
+    const labelFromTitle = normalizeLabel(element.getAttribute("title"));
+    if (labelFromTitle) return labelFromTitle;
+    const enclosingLabel = element.closest("label");
+    if (enclosingLabel) {
+      const labelText = normalizeLabel(
+        enclosingLabel.getAttribute("data-analytics-label")
+        || enclosingLabel.getAttribute("aria-label")
+        || getLabelTextExcludingSelects(enclosingLabel),
+      );
+      if (labelText) return labelText;
+    }
+    return "(선택 목록)";
+  }
   const imageAlt = element.querySelector("img[alt]")?.getAttribute("alt");
-  const text = element instanceof HTMLElement ? element.innerText : element.textContent;
+  const containsSelect = element.tagName === "LABEL" && Boolean(element.querySelector("select"));
+  const text = containsSelect
+    ? getLabelTextExcludingSelects(element)
+    : (element instanceof HTMLElement ? element.innerText : element.textContent);
   return getUiLabel({
     analyticsLabel: element.getAttribute("data-analytics-label"),
     ariaLabel: element.getAttribute("aria-label"),

@@ -39,28 +39,83 @@ export const normalizeFrameType = (rawFrameType: string | null): FrameType | nul
   return (LEGACY_FRAME_MAP[rawFrameType] || rawFrameType) as FrameType;
 };
 
-// 달력 장끼리만 사진을 모두 비웁니다. 프레임이 끼면 같은 번호 칸을 남깁니다(결정 Q11·Q15·Q22).
-export const getPhotoHandling = ({ fromKind, toKind }: { fromKind: LayoutKind; toKind: LayoutKind }): PhotoHandling =>
-  fromKind === "calendar" && toKind === "calendar" ? "clear-all" : "keep-same-slot";
+const CALENDAR_PAGE_ID_PATTERN = /^calendar-(\d+)-([^-]+)-(\d+m)-(.+)-(\d{2})$/;
 
-// 틀 고르기 판단: 같은 틀이면 편집 화면으로, 내용이 있으면 확인, 없으면 바로 적용합니다.
+// 같은 연도·크기·개월 수·시작월의 달력 디자인끼리 바꾸는 경우인지 확인합니다(예: 2027 12개월 크레용 → 숲속 수채화).
+export const isSamePeriodCalendarDesignSwap = (fromId?: string, toId?: string): boolean => {
+  if (!fromId || !toId || fromId === toId) return false;
+  const fromMatch = fromId.match(CALENDAR_PAGE_ID_PATTERN);
+  const toMatch = toId.match(CALENDAR_PAGE_ID_PATTERN);
+  if (!fromMatch || !toMatch) return false;
+  return fromMatch[1] === toMatch[1]
+    && fromMatch[2] === toMatch[2]
+    && fromMatch[3] === toMatch[3]
+    && fromMatch[5] === toMatch[5]
+    && fromMatch[4] !== toMatch[4];
+};
+
+// 같은 기간·같은 칸 수의 달력 디자인 교체와 프레임이 낀 전환은 같은 번호 칸 사진을 남깁니다.
+// 다른 월 범위(예: 1–3월 → 4–6월)나 다른 개월 수(예: 3개월 → 12개월) 달력으로 바꿀 때만 사진을 모두 비웁니다.
+export const getPhotoHandling = ({
+  fromKind,
+  toKind,
+  fromId,
+  toId,
+  fromSlotCount,
+  toSlotCount,
+}: {
+  fromKind: LayoutKind;
+  toKind: LayoutKind;
+  fromId?: string;
+  toId?: string;
+  fromSlotCount?: number;
+  toSlotCount?: number;
+}): PhotoHandling => {
+  if (fromKind === "calendar" && toKind === "calendar") {
+    const isSameSlotCount = fromSlotCount === undefined || toSlotCount === undefined || fromSlotCount === toSlotCount;
+    if (isSameSlotCount && isSamePeriodCalendarDesignSwap(fromId, toId)) {
+      return "keep-same-slot";
+    }
+    return "clear-all";
+  }
+  return "keep-same-slot";
+};
+
+// 틀 고르기 판단: 같은 틀이면 편집 화면으로, 빠지는 사진이 없는 같은 종류 틀 전환은 확인 없이 바로 적용하고,
+// 사진이 빠지거나 틀 종류(프레임↔달력)가 바뀔 때는 확인창을 띄웁니다.
 export const getLayoutSelectionDecision = ({
   currentLayout,
   nextLayout,
   hasContent,
+  droppedPhotoCount,
+  fromSlotCount,
+  toSlotCount,
 }: {
   currentLayout: LayoutRef | null;
   nextLayout: LayoutRef;
   hasContent: boolean;
+  droppedPhotoCount?: number;
+  fromSlotCount?: number;
+  toSlotCount?: number;
 }): LayoutSelectionDecision => {
   if (currentLayout?.id === nextLayout.id) {
     return { kind: "activate-editor" };
   }
 
   const photoHandling = currentLayout
-    ? getPhotoHandling({ fromKind: currentLayout.kind, toKind: nextLayout.kind })
+    ? getPhotoHandling({
+      fromKind: currentLayout.kind,
+      toKind: nextLayout.kind,
+      fromId: currentLayout.id,
+      toId: nextLayout.id,
+      fromSlotCount,
+      toSlotCount,
+    })
     : "keep-same-slot";
   if (currentLayout && hasContent) {
+    if (droppedPhotoCount === 0 && photoHandling === "keep-same-slot" && currentLayout.kind === nextLayout.kind) {
+      return { kind: "apply", photoHandling };
+    }
     return { kind: "confirm", photoHandling };
   }
 
@@ -71,17 +126,24 @@ export const getFrameSelectionDecision = ({
   rawFrameType,
   currentLayout,
   hasContent,
+  droppedPhotoCount,
 }: {
   rawFrameType: string | null;
   currentLayout: LayoutRef | null;
   hasContent: boolean;
+  droppedPhotoCount?: number;
 }): FrameSelectionDecision => {
   const frameType = normalizeFrameType(rawFrameType);
   if (!frameType) {
     return { kind: "noop" };
   }
 
-  const decision = getLayoutSelectionDecision({ currentLayout, nextLayout: { id: frameType, kind: "frame" }, hasContent });
+  const decision = getLayoutSelectionDecision({
+    currentLayout,
+    nextLayout: { id: frameType, kind: "frame" },
+    hasContent,
+    droppedPhotoCount,
+  });
   if (decision.kind === "activate-editor") return decision;
   return { ...decision, frameType };
 };
