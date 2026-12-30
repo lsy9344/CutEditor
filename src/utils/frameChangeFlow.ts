@@ -1,4 +1,5 @@
 import type { FrameType } from "../types/frame";
+import type { LayoutOrientation } from "../types/editorLayout";
 
 // 틀은 프레임 하나 또는 달력 장 하나입니다.
 export type LayoutKind = "frame" | "calendar";
@@ -81,8 +82,9 @@ export const getPhotoHandling = ({
   return "keep-same-slot";
 };
 
-// 틀 고르기 판단: 같은 틀이면 편집 화면으로, 빠지는 사진이 없는 같은 종류 틀 전환은 확인 없이 바로 적용하고,
-// 사진이 빠지거나 틀 종류(프레임↔달력)가 바뀔 때는 확인창을 띄웁니다.
+// 틀 고르기 판단: 같은 틀이면 편집 화면으로, 빠지는 사진이 없고 캔버스 방향 전환으로 글씨·스티커가
+// 벗어날 위험이 없는 같은 종류 틀 전환은 확인 없이 바로 적용합니다.
+// 사진이 빠지거나, 틀 종류(프레임↔달력)가 바뀌거나, 글씨·스티커가 있는 채 가로↔세로 방향이 바뀌면 확인창을 띄웁니다.
 export const getLayoutSelectionDecision = ({
   currentLayout,
   nextLayout,
@@ -90,6 +92,9 @@ export const getLayoutSelectionDecision = ({
   droppedPhotoCount,
   fromSlotCount,
   toSlotCount,
+  fromOrientation,
+  toOrientation,
+  hasOverlayItems = false,
 }: {
   currentLayout: LayoutRef | null;
   nextLayout: LayoutRef;
@@ -97,6 +102,9 @@ export const getLayoutSelectionDecision = ({
   droppedPhotoCount?: number;
   fromSlotCount?: number;
   toSlotCount?: number;
+  fromOrientation?: LayoutOrientation;
+  toOrientation?: LayoutOrientation;
+  hasOverlayItems?: boolean;
 }): LayoutSelectionDecision => {
   if (currentLayout?.id === nextLayout.id) {
     return { kind: "activate-editor" };
@@ -112,8 +120,16 @@ export const getLayoutSelectionDecision = ({
       toSlotCount,
     })
     : "keep-same-slot";
+  const hasOrientationSwapWithOverlay = Boolean(
+    hasOverlayItems && fromOrientation && toOrientation && fromOrientation !== toOrientation,
+  );
   if (currentLayout && hasContent) {
-    if (droppedPhotoCount === 0 && photoHandling === "keep-same-slot" && currentLayout.kind === nextLayout.kind) {
+    if (
+      droppedPhotoCount === 0
+      && photoHandling === "keep-same-slot"
+      && currentLayout.kind === nextLayout.kind
+      && !hasOrientationSwapWithOverlay
+    ) {
       return { kind: "apply", photoHandling };
     }
     return { kind: "confirm", photoHandling };
@@ -127,11 +143,17 @@ export const getFrameSelectionDecision = ({
   currentLayout,
   hasContent,
   droppedPhotoCount,
+  fromOrientation,
+  toOrientation,
+  hasOverlayItems,
 }: {
   rawFrameType: string | null;
   currentLayout: LayoutRef | null;
   hasContent: boolean;
   droppedPhotoCount?: number;
+  fromOrientation?: LayoutOrientation;
+  toOrientation?: LayoutOrientation;
+  hasOverlayItems?: boolean;
 }): FrameSelectionDecision => {
   const frameType = normalizeFrameType(rawFrameType);
   if (!frameType) {
@@ -143,6 +165,9 @@ export const getFrameSelectionDecision = ({
     nextLayout: { id: frameType, kind: "frame" },
     hasContent,
     droppedPhotoCount,
+    fromOrientation,
+    toOrientation,
+    hasOverlayItems,
   });
   if (decision.kind === "activate-editor") return decision;
   return { ...decision, frameType };

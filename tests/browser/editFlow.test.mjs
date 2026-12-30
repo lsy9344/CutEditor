@@ -2481,15 +2481,29 @@ test("12/30 개선: 홈 1위(사진에 글씨새기기) 1클릭·글씨 [수정 
   await page.waitFor("RAW 파일 안내", () => document.body.textContent?.includes("카메라 원본(RAW) 파일은 바로 열 수 없어요."));
   await addPhoto(page, 1);
 
-  // 2) 글씨 넣기 후 [수정 끝]을 누르면 중복 생성 없이 선택만 해제된다
+  // 2) 글씨 넣기 후 [수정 끝]을 누르면 중복 생성 없이 선택 해제 + 입력창 초기화로 [글씨 넣기]가 비활성화된다
   await pressButton(page, "글씨");
   await pressButton(page, "평생 함께 해♥");
   await pressButton(page, "글씨 넣기");
   await page.waitFor("글씨 1개 생성", () => (window.Konva.stages.at(-1)?.find("Text").length ?? 0) === 1);
   await pressButton(page, "수정 끝");
-  await page.waitFor("[수정 끝] 후 [글씨 넣기] 복귀", () => [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "글씨 넣기"));
-  const textCountAfterDone = await page.evaluate(() => window.Konva.stages.at(-1)?.find("Text").length ?? 0);
-  assert.equal(textCountAfterDone, 1, "[수정 끝]을 눌러도 글씨가 중복 생성되면 안 됩니다");
+  const afterDoneState = await page.waitFor("[수정 끝] 후 [글씨 넣기] 비활성 복귀", () => {
+    const btn = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "글씨 넣기");
+    if (!btn) return null;
+    return {
+      textCount: window.Konva.stages.at(-1)?.find("Text").length ?? 0,
+      inputValue: document.querySelector("textarea")?.value ?? null,
+      insertDisabled: btn.disabled,
+    };
+  });
+  assert.deepEqual(afterDoneState, { textCount: 1, inputValue: "", insertDisabled: true }, "[수정 끝] 뒤 중복 생성 방지 및 입력창 초기화가 되어야 합니다");
+
+  // 2-1) 글씨가 있는 세로 틀(1l) → 가로 틀(2h) 전환 시 확인창을 유지해 글씨가 캔버스 밖으로 밀리는 사고를 막는다
+  await page.waitFor("[프레임] 열기", clickButton, "프레임");
+  await page.waitFor("2컷 선택", clickButton, "2컷");
+  await page.waitFor("2컷 가로 클릭", clickButton, "2컷 가로");
+  await page.waitFor("세로→가로 방향 전환 확인창", () => document.body.textContent?.includes("프레임을 바꿀까요?"));
+  await pressButton(page, "그대로 두기");
 
   // 3) 같은 기간 12개월 달력 디자인 교체(크레용 → 숲속 수채화): 확인창 없이 사진 유지
   await page.waitFor("[달력] 열기", clickButton, "달력");
@@ -2515,18 +2529,22 @@ test("12/30 개선: 홈 1위(사진에 글씨새기기) 1클릭·글씨 [수정 
     && !document.body.textContent?.includes("달력을 바꿀까요?")
   ));
 
-  // 4) 데스크톱 저장 완료 모달의 [새 작품 만들기] 클릭 시 캔버스 초기화 + 홈 복귀 + work_reset 기록
+  // 4) 데스크톱 저장 완료 모달의 [새 작품 만들기] 클릭 시 캔버스 초기화 + 홈 복귀 + 포커스 복원 + work_reset 기록
   await page.evaluate(() => { window.showSaveFilePicker = undefined; });
   await pressButton(page, "사진 저장");
   await pressButton(page, "빈 칸 그대로 저장하기");
   await page.waitFor("저장 완료 모달의 [새 작품 만들기]", () => [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "새 작품 만들기"));
   await pressButton(page, "새 작품 만들기");
-  await page.waitFor("홈 화면 복귀 및 work_reset 이벤트", () => (
-    document.body.textContent?.includes("이 프레임으로 바로 꾸미기")
-    && (window.dataLayer ?? []).some((item) => item[0] === "event" && item[1] === "work_reset")
-  ));
+  const afterNewWork = await page.waitFor("홈 화면 복귀·포커스 복원·work_reset 이벤트", () => {
+    if (!document.body.textContent?.includes("이 프레임으로 바로 꾸미기")) return null;
+    if (!(window.dataLayer ?? []).some((item) => item[0] === "event" && item[1] === "work_reset")) return null;
+    return {
+      activeFocusAttr: document.activeElement?.getAttribute?.("data-focus-return") ?? null,
+    };
+  });
+  assert.equal(afterNewWork.activeFocusAttr, "first-frame-card", "[새 작품 만들기] 후 포커스가 body로 빠지지 않고 홈 첫 프레임 선택 버튼으로 이동해야 합니다");
 
-  // 5) 모바일에서 스티커 삽입 후 인스펙터의 [다른 모양으로 바꾸기]로 1-탭 교체
+  // 5) 모바일에서 스티커 삽입 후 인스펙터의 [다른 모양으로 바꾸기]로 1-탭 교체, 이후 일반 [스티커] 재열기 시 교체 모드가 남지 않는다
   const mobilePage = await openEditor(SCREENS[1]);
   await mobilePage.waitFor("[스티커] 열기", clickButton, "스티커");
   const [mFirstSrc, mSecondSrc] = await mobilePage.waitFor("모바일 스티커 2종 준비", () => {
@@ -2557,4 +2575,12 @@ test("12/30 개선: 홈 1위(사진에 글씨새기기) 1클릭·글씨 [수정 
     const srcs = window.Konva.stages.at(-1)?.find("Image").map((n) => n.image()?.src ?? "") ?? [];
     return srcs.some((s) => s.includes(expectedSrc)) && !srcs.some((s) => s.includes(prevSrc));
   }, mSecondSrc, mFirstSrc);
+  // 교체 완료 후 일반 [스티커] 버튼을 눌렀을 때 교체 모드가 오동작으로 켜져 있지 않아야 한다
+  await mobilePage.waitFor("교체 완료 후 시트 닫힘", () => !document.querySelector(".app-mobile-sheet"));
+  await mobilePage.waitFor("일반 [스티커] 다시 열기", clickButton, "스티커");
+  const reopenReplaceState = await mobilePage.waitFor("일반 열기 시 교체 모드 OFF 확인", () => {
+    const btn = [...document.querySelectorAll(".app-mobile-sheet button")].find((b) => b.textContent.trim().includes("고른 스티커 바꾸기"));
+    return btn ? btn.getAttribute("aria-pressed") : null;
+  });
+  assert.equal(reopenReplaceState, "false", "일반 [스티커] 열기에서는 교체 모드가 자동으로 켜져 있으면 안 됩니다");
 });

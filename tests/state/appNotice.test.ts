@@ -55,6 +55,8 @@ const RULE_STATUSES: InlineStatus[] = [
   { kind: "batch-upload-info", filledCount: 4 },
   { kind: "batch-upload-info", filledCount: 4, skippedCount: 2 },
   { kind: "batch-upload-partial-invalid", filledCount: 2, skippedCount: 1 },
+  { kind: "batch-upload-partial-raw", filledCount: 2, rawSkippedCount: 1 },
+  { kind: "batch-upload-partial-raw", filledCount: 2, rawSkippedCount: 1, otherSkippedCount: 1 },
   { kind: "batch-upload-invalid" },
   { kind: "unsupported-raw-photo" },
   { kind: "layout-switched", layoutKind: "frame" },
@@ -498,5 +500,12 @@ test("카메라 RAW 파일 판별과 안내는 .cr2·.nef·.arw·.dng를 걸러�
   assert.deepEqual(getInlineStatusView({ kind: "layout-switched", layoutKind: "calendar" }), {
     tone: "info",
     lines: ["달력 디자인을 바꿨어요. 넣은 사진은 그대로 있어요."],
+  });
+  assert.deepEqual(getInlineStatusView({ kind: "batch-upload-partial-raw", filledCount: 2, rawSkippedCount: 1 }), {
+    tone: "warning",
+    lines: [
+      "사진 2장을 넣었어요. 카메라 원본(RAW) 파일 1개는 건너뛰었어요.",
+      "RAW 파일은 JPG나 PNG로 바꾼 뒤 넣어 주세요.",
+    ],
   });
 });

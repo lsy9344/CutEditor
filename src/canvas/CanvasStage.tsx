@@ -85,6 +85,7 @@ import { getDecorImagesState, isFrameColorApplied } from "../state/decorImagesSt
 import type { DecorImagesState, FrameColorResult, FrameLoad } from "../state/decorImagesState";
 import { getPhotoSlotChanges, type PhotoSlotChange } from "./photoSwap";
 import { getSlotButtonLabel, getSlotLabel, getSwatchName } from "../state/editorLabels";
+import { isUnsupportedRawImageFile } from "../state/appNotice";
 import type { StageDisplayTransform } from "../utils/stageExport";
 
 // 끌기 대안(설계 8.2): 한 번 누를 때 20px씩 옮깁니다(방향키 Shift와 같은 값).
@@ -1648,7 +1649,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     if (!onImageUpload) return;
 
     const files = Array.from(e.dataTransfer.files);
-    const imageFile = files.find(file => file.type.startsWith('image/'));
+    const imageFile = files.find((file) => file.type.startsWith('image/') || isUnsupportedRawImageFile(file));
     const slotId = currentSlotIdRef.current;
 
     if (imageFile && slotId) {

@@ -154,6 +154,32 @@ test('같은 종류(프레임→프레임) 전환에서 빠지는 사진이 0장
     }),
     { kind: 'confirm', photoHandling: 'keep-same-slot' },
   );
+  // 글씨·스티커가 있는 채 세로↔가로 방향이 바뀌면 캔버스 밖 이탈·되돌리기 초기화를 막기 위해 확인창을 띄운다
+  assert.deepEqual(
+    getFrameSelectionDecision({
+      rawFrameType: '2h',
+      currentLayout: { id: '1l', kind: 'frame' },
+      hasContent: true,
+      droppedPhotoCount: 0,
+      fromOrientation: 'vertical',
+      toOrientation: 'horizontal',
+      hasOverlayItems: true,
+    }),
+    { kind: 'confirm', frameType: '2h', photoHandling: 'keep-same-slot' },
+  );
+  // 글씨·스티커 없이 사진만 있고 빠지는 사진이 0장이면 방향이 바뀌어도 사진이 새 칸에 맞춰지므로 바로 적용한다
+  assert.deepEqual(
+    getFrameSelectionDecision({
+      rawFrameType: '2h',
+      currentLayout: { id: '1l', kind: 'frame' },
+      hasContent: true,
+      droppedPhotoCount: 0,
+      fromOrientation: 'vertical',
+      toOrientation: 'horizontal',
+      hasOverlayItems: false,
+    }),
+    { kind: 'apply', frameType: '2h', photoHandling: 'keep-same-slot' },
+  );
 });
 
 test('같은 달력 장은 바꾸지 않고 편집 화면으로 간다', () => {

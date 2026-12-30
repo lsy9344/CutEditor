@@ -35,6 +35,7 @@ export type InlineStatus =
   | { kind: "calendar-load-failed" }
   | { kind: "batch-upload-info"; filledCount: number; skippedCount?: number }
   | { kind: "batch-upload-partial-invalid"; filledCount: number; skippedCount: number }
+  | { kind: "batch-upload-partial-raw"; filledCount: number; rawSkippedCount: number; otherSkippedCount?: number }
   | { kind: "batch-upload-invalid" }
   | { kind: "unsupported-raw-photo" }
   | { kind: "layout-switched"; layoutKind: LayoutKind };
@@ -223,6 +224,16 @@ export const getInlineStatusView = (status: InlineStatus, hasPhotoAddButton = fa
       return {
         tone: "warning",
         lines: [`사진 ${status.filledCount}장을 넣었어요. 사진이 아닌 파일 ${status.skippedCount}개는 건너뛰었어요.`],
+      };
+    case "batch-upload-partial-raw":
+      return {
+        tone: "warning",
+        lines: [
+          status.otherSkippedCount && status.otherSkippedCount > 0
+            ? `사진 ${status.filledCount}장을 넣었어요. 카메라 원본(RAW) ${status.rawSkippedCount}개와 지원하지 않는 파일 ${status.otherSkippedCount}개는 건너뛰었어요.`
+            : `사진 ${status.filledCount}장을 넣었어요. 카메라 원본(RAW) 파일 ${status.rawSkippedCount}개는 건너뛰었어요.`,
+          "RAW 파일은 JPG나 PNG로 바꾼 뒤 넣어 주세요.",
+        ],
       };
     case "batch-upload-invalid":
       return { tone: "warning", lines: ["JPG나 PNG 사진을 골라 주세요."] };
