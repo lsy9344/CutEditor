@@ -53,8 +53,10 @@ test("P0-3: 홈 초기 이미지 페이로드를 WebP로 250KB 이하 경량화�
   assert.doesNotMatch(frameGallery, /srcSet=/, "홈 달력 썸네일에서 1200w JPG를 내려받는 srcSet을 제거해야 합니다");
   assert.match(html, /media="print"\s+onload="this\.media='all'"/);
   assert.match(html, /<noscript>/);
+  assert.match(viteConfig, /node_modules\/konva\//);
   assert.match(viteConfig, /vendor-konva/);
-  assert.match(viteConfig, /vendor-react/);
+  assert.doesNotMatch(viteConfig, /vendor-react/, "react/react-dom을 별도 청크로 분리하면 Rollup CJS 순환 참조로 프로덕션 useLayoutEffect 오류가 발생합니다");
+  assert.doesNotMatch(viteConfig, /node_modules\/react-konva['"]?\s*\)/, "react-konva를 konva 청크에 섞으면 React 초기화 전 접근 오류가 발생합니다");
 });
 
 test("P0-4·P0-5: 모바일 저장 오버레이 높이·인앱 안내·새 탭/길게 누르기 계측·GA4 300ms 빠른 로드·pagehide 이탈 구분을 지킨다", () => {
