@@ -48,7 +48,7 @@ export function createCutoutWorkingCanvas(
   source: HTMLImageElement,
   edits: PhotoEdits,
 ): HTMLCanvasElement {
-  const base = renderPhotoBase(source, edits.erase, CUTOUT_WORKING_MAX_SIDE);
+  const base = renderPhotoBase(source, edits.erase, CUTOUT_WORKING_MAX_SIDE, edits.faces);
   return renderAdjustedPhoto(base, edits.adjust);
 }
 

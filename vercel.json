@@ -14,6 +14,14 @@
     {
       "source": "/models/magic_touch.e24338a717c1b7ad.tflite",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    },
+    {
+      "source": "/mediapipe/face/blaze_face_full_range.3698b18f063835bc.tflite",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    },
+    {
+      "source": "/mediapipe/face/face_landmarker.64184e229b263107.task",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
     }
   ]
 }

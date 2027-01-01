@@ -3953,3 +3953,12 @@ button.atelier-step:disabled {
     box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 4.5px #967452 !important;
   }
 }
+
+dialog[aria-labelledby="face-retouch-title"]::backdrop {
+  background: var(--linear-backdrop);
+}
+
+dialog[aria-labelledby="face-retouch-title"] div:has(> input[aria-label="보정 전후 경계"]:focus-visible) {
+  outline: 2px solid var(--atelier-bronze-text);
+  outline-offset: 2px;
+}

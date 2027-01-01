@@ -618,6 +618,7 @@ function App() {
   const [inlineStatus, setInlineStatus] = useState<InlineStatus | null>(null); // 상태 줄 하나(설계 4.6)
   const [isExportInFlight, setIsExportInFlight] = useState(false); // 저장 버튼 잠금 표시용
   const [lockedMobileLayout, setLockedMobileLayout] = useState<boolean | null>(null); // 저장하는 동안 고정한 배치. null이면 지금 화면 폭을 따릅니다(UX4-1)
+  const [faceDialogLayout, setFaceDialogLayout] = useState<boolean | null>(null);
   const retrySaveRef = useRef<SaveRetry<FileSystemFileHandle> | null>(null); // [다시 저장하기]가 쓸 처음 저장의 경로·이름·핸들
   const noticeRef = useRef<HTMLDivElement>(null); // 확인창 배경(app-container의 직계 자식)
   const noticeCardRef = useRef<HTMLDivElement>(null); // 포커스를 받는 카드
@@ -925,8 +926,10 @@ function App() {
       : false
   ));
   const isResponsiveMobile = useMemo(() => {
+    // 얼굴 보정 중에는 배경 편집기만 고정하고, 대화상자 크기는 실제 화면의 미디어 조건을 따릅니다.
+    if (faceDialogLayout !== null) return faceDialogLayout;
     return viewportWidth <= 768 || (hasCoarsePointer && viewportWidth <= 1024);
-  }, [hasCoarsePointer, viewportWidth]);
+  }, [faceDialogLayout, hasCoarsePointer, viewportWidth]);
   // 제어판·캔버스 배치 미디어 조건은 change 이벤트로 따라가 회전 직후 첫 렌더부터 맞는 값을 씁니다(보정표 D-13).
   const [layoutMedia, setLayoutMedia] = useState<LayoutMediaMatches>(readLayoutMediaMatches);
   const [mobilePanel, setMobilePanel] = useState<EditorMenu | null>(null);
@@ -3615,6 +3618,7 @@ function App() {
         compareHeld,
         onCompareHeldChange: setCompareHeld,
         onEditsChange: handlePhotoEditsChange,
+        onFaceDialogLayout: setFaceDialogLayout,
         onEraseStrokeAdd: handlePhotoEraseStrokeAdd,
         onApplyAdjustToAll: handleApplyAdjustToAll,
         toolMode: photoToolMode,

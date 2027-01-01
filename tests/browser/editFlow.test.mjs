@@ -72,9 +72,9 @@ const pressButton = async (page, name) => {
   await page.press(x, y);
 };
 
-const openEditor = async ({ width, height, isTouch, userAgent }, frameName = "4컷 세로 1") => {
+const openEditor = async ({ width, height, isTouch, userAgent }, frameName = "4컷 세로 1", editorBrowser = browser) => {
   const { port } = server.httpServer.address();
-  const page = await browser.openPage({ url: `http://127.0.0.1:${port}/`, width, height, isTouch, userAgent });
+  const page = await editorBrowser.openPage({ url: `http://127.0.0.1:${port}/`, width, height, isTouch, userAgent });
   const tutorialSteps = isTouch ? [] : ["건너뛰기"]; // 휴대폰 배치에서는 튜토리얼이 저절로 뜨지 않습니다
   for (const name of [...tutorialSteps, frameName.slice(0, 2), frameName]) await page.waitFor(`[${name}]`, clickButton, name);
   return page;
@@ -2583,4 +2583,59 @@ test("12/30 개선: 홈 1위(사진에 글씨새기기) 1클릭·글씨 [수정 
     return btn ? btn.getAttribute("aria-pressed") : null;
   });
   assert.equal(reopenReplaceState, "false", "일반 [스티커] 열기에서는 교체 모드가 자동으로 켜져 있으면 안 됩니다");
+});
+
+// 실제 모델로 저장소에 있는 튜토리얼 속 3인 가족을 찾습니다. 개인 사진은 시험 자료에 넣지 않습니다.
+test("가족사진 얼굴 보정을 사람별로 확인한 뒤 한 번에 적용하고 되돌릴 수 있다", { skip }, async (t) => {
+  const faceBrowser = await launchBrowser(browserPath, { webgl: true });
+  t.after(() => faceBrowser.close());
+  const page = await openEditor(SCREENS[0], "1컷 프레임", faceBrowser);
+  await addPhoto(page, 1);
+  const open = async () => {
+    await page.waitFor("얼굴 보정", clickButton, "AI 얼굴 보정");
+    await page.waitFor("얼굴 분석 완료", () => !!document.querySelector("dialog[open]") && !document.querySelector("dialog .linear-progress"));
+    const result = await page.evaluate(() => ({
+      count: document.querySelectorAll("dialog[open] button[aria-label$='번째 얼굴']").length,
+      message: document.querySelector("dialog").innerText,
+    }));
+    assert.equal(result.count, 3, result.message);
+  };
+  await open();
+  await page.waitFor("두 번째 얼굴", clickButton, "2번째 얼굴");
+  await page.waitFor("보정 끄기", clickButton, "보정 끄기");
+  const skin = () => page.evaluate(() => document.querySelector('dialog input[aria-label="피부톤"]').valueAsNumber);
+  assert.equal(await skin(), 0);
+  await page.resize(390, 844);
+  await page.waitFor("좁은 화면", () => window.innerWidth === 390);
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 250)));
+  assert.equal(await skin(), 0);
+  await page.waitFor("첫 번째 얼굴", clickButton, "1번째 얼굴");
+  assert.ok(await skin() > 0);
+  await page.waitFor("적용", clickButton, "사진에 적용");
+  await page.waitFor("보정 적용", () => !document.querySelector("dialog[open]") && document.body.textContent.includes("2명 보정"));
+  await open();
+  await page.waitFor("두 번째 얼굴", clickButton, "2번째 얼굴");
+  assert.equal(await skin(), 0);
+  await page.waitFor("취소", clickButton, "취소");
+  await page.waitFor("되돌리기", clickButton, UNDO);
+  await page.waitFor("적용 전", () => !document.body.textContent.includes("2명 보정") && document.body.textContent.includes("1번 칸 사진 바꾸기"));
+  await page.waitFor("다시 살리기", clickButton, REDO);
+  await page.waitFor("적용 후", () => document.body.textContent.includes("2명 보정"));
+});
+
+test("그래픽 가속을 쓸 수 없어도 안내를 닫고 원본을 편집할 수 있다", { skip }, async () => {
+  const page = await openEditor(SCREENS[0], "1컷 프레임");
+  await addPhoto(page, 1);
+  await page.evaluate(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
+      return kind.startsWith("webgl") ? null : getContext.call(this, kind, ...args);
+    };
+  });
+  await page.waitFor("얼굴 보정", clickButton, "AI 얼굴 보정");
+  const message = await page.waitFor("그래픽 설정 안내", () => document.querySelector("dialog[open]:not(:has(.linear-progress)) [role='status']")?.textContent);
+  assert.match(message, /그래픽 가속/);
+  await page.waitFor("닫기", clickButton, "닫기");
+  await page.waitFor("사진 색 보정", clickButton, "흑백");
+  await page.waitFor("흑백 선택", () => [...document.querySelectorAll("button[aria-pressed=true]")].some((button) => button.textContent.includes("흑백")));
 });

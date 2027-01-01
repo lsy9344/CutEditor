@@ -65,7 +65,7 @@ test("segmentation model paths point to the hashed files", () => {
   }
 });
 
-test("vercel.json sets immutable only on the two hashed model URLs", () => {
+test("vercel.json sets immutable only on hashed segmentation and face model URLs", () => {
   const text = readFileSync("vercel.json", "utf8");
   const config = JSON.parse(text);
   assert.deepEqual(Object.keys(config), ["headers"]);
@@ -77,10 +77,13 @@ test("vercel.json sets immutable only on the two hashed model URLs", () => {
       { key: "Referrer-Policy", value: "strict-origin" },
     ],
   });
-  assert.equal(modelRules.length, 2);
+  const detection = readFileSync("src/photo/faceDetection.ts", "utf8");
+  const facePaths = Array.from(detection.matchAll(/modelAssetPath: "(\/mediapipe\/face\/\w+\.[a-f0-9]{16}\.(?:tflite|task))"/g), (match) => match[1]);
+  assert.equal(facePaths.length, 2);
+  for (const path of facePaths) assert.ok(existsSync(`public${path}`), path);
   assert.deepEqual(
     modelRules.map((rule) => rule.source),
-    readModelPaths(),
+    [...readModelPaths(), ...facePaths],
   );
   for (const rule of modelRules) {
     assert.deepEqual(rule.headers, [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }]);

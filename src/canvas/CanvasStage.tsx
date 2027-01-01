@@ -40,6 +40,7 @@ import {
 import { getAutoFitZoomChange, getEraseZoomView, getPickZoomView, getZoomToFit, PICK_GUIDE_SIDE_SPACE } from "./zoomSizing";
 import { getFreedPointerIds, KONVA_MOUSE_POINTER_ID } from "./pointerCapture";
 import { cleanupTransformer, guardTransformerAnchors } from "./transformerSafety";
+import { FACE_FIELDS, FACE_PRESETS, useFaceRetouch } from "../hooks/useFaceRetouch";
 import { useHoldRepeat } from "../hooks/useHoldRepeat";
 import { getReadableMarkColor } from "../utils/colorContrast";
 import { getStickerAssetCandidates } from "../utils/stickerAssetCandidates";
@@ -57,12 +58,13 @@ import type { PhotoPlacement, StickerFrame } from "../photo/cutoutGeometry";
 import { getCutoutPickButtons, getRestartChanges, isCenterTarget } from "../photo/cutoutCreate";
 import {
   applyPresetToEdits,
+  hasFaceEffect,
   isDefaultPhotoEdits,
   PHOTO_ADJUST_FIELDS,
   PHOTO_PRESETS,
   stepAdjustField,
 } from "../photo/photoEdits";
-import { getEditedPhotoCanvas, pruneEditedPhotoCanvases } from "../photo/photoRenderCache";
+import { getEditedPhotoCanvas, getPhotoEditDisplayKey, pruneEditedPhotoCanvases } from "../photo/photoRenderCache";
 import { getPhotoEditSections, PHOTO_EDIT_FEATURES } from "../photo/photoEditFeatures";
 import type { BrushSize, PhotoToolMode } from "../photo/photoTool";
 import {
@@ -117,6 +119,7 @@ export type CanvasPhotoEditProps = {
   compareHeld: boolean;
   onCompareHeldChange: (held: boolean) => void;
   onEditsChange: (imageId: string, edits: PhotoEdits) => void;
+  onFaceDialogLayout: (mobile: boolean | null) => void;
   onEraseStrokeAdd: (imageId: string, stroke: BrushStroke) => void;
   onApplyAdjustToAll: (sourceImageId: string) => void;
   toolMode: PhotoToolMode;
@@ -285,14 +288,6 @@ type EditedPhotoDisplay = {
   canvas: HTMLCanvasElement | null;
 };
 
-const getPhotoEditDisplayKey = (edits: PhotoEdits, workingMaxSide: number): string => (
-  JSON.stringify({
-    adjust: edits.adjust,
-    erase: edits.erase,
-    workingMaxSide,
-  })
-);
-
 export const CanvasStage: React.FC<CanvasStageProps> = ({
   selection,
   zoom,
@@ -419,6 +414,17 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
   const selectedImage = getSelectedImageFromState({ selection, selectedSlot, userImages });
   const selectedImageId = selectedImage?.id ?? null;
+  const loadedPhoto = selectedImage ? loadedImages.get(selectedImage.id) : null;
+  const faceSource = loadedPhoto && loadedPhoto.url === selectedImage?.url ? loadedPhoto.image : null;
+  const retouch = useFaceRetouch(selectedImage, faceSource, photoEdit.workingMaxSide, photoEdit.onEditsChange);
+  // 화면을 돌려도 대화상자 안에서 조절 중인 값을 잃지 않게 편집기 재마운트를 닫은 뒤로 미룹니다.
+  const { onFaceDialogLayout } = photoEdit;
+  useLayoutEffect(() => {
+    if (!retouch.active) return;
+    onFaceDialogLayout(isTouchEditor);
+    return () => onFaceDialogLayout(null);
+  }, [retouch.active, isTouchEditor, onFaceDialogLayout]);
+  const faceCount = selectedImage?.edits.faces?.filter(hasFaceEffect).length ?? 0;
   const [isAdjustDetailOpen, setIsAdjustDetailOpen] = useState(false);
   const [isPositionDetailOpen, setIsPositionDetailOpen] = useState(false);
   // 사진 지우기 붓 크기는 스티커 붓 크기(photoEdit.brushSize)와 따로 둡니다(SP-3).
@@ -2701,6 +2707,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     && !isCutoutPickMode
     && !isSwapMode
     && photoImagesState.kind !== 'failed';
+  const faceDraft = retouch.draft;
+  const faceTargets = faceDraft
+    ? (retouch.selected === null ? faceDraft.faces : [faceDraft.faces[retouch.selected]])
+    : [];
+  const stacked = isMobilePortraitLayout;
   const inspectorHeading = selectedSticker
     ? (selectedSticker.cutout ? CUTOUT_COPY.sectionTitle : '스티커 편집')
     : selectedImage
@@ -3870,6 +3881,23 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
               {!isPhotoEraseMode && (
                 <>
+                  {selectedImage && photoEditSections.showAdjust && !isCutoutPickMode && (
+                    <button
+                      type="button"
+                      className="linear-button linear-button--secondary"
+                      aria-expanded={retouch.active}
+                      aria-controls={retouch.active ? 'face-retouch-dialog' : undefined}
+                      disabled={!faceSource}
+                      onClick={retouch.open}
+                      style={{ ...PHOTO_PANEL_BUTTON_STYLE, width: '100%', gap: '8px' }}
+                    >
+                      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3M8 9v1m8-1v1m-8 4q4 5 8 0" />
+                      </svg>
+                      AI 얼굴 보정
+                      {faceCount > 0 && <span className="atelier-chip atelier-chip--sage">{faceCount}명 보정</span>}
+                    </button>
+                  )}
                   {selectedImage && photoEditSections.showErase && (
                     <div ref={tutorialAnchorRefs?.erase} style={{ display: 'flex', flexDirection: 'column', gap: '4px', width: '100%', boxSizing: 'border-box' }}>
                       <button
@@ -4655,6 +4683,126 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           )}
         </div>
       </div>
+
+      {retouch.active && (
+        <dialog
+          ref={retouch.dialog}
+          id="face-retouch-dialog"
+          className="linear-card linear-card--static"
+          aria-labelledby="face-retouch-title"
+          onCancel={(event) => { event.preventDefault(); retouch.close(); }}
+          onKeyDown={(event) => {
+            event.stopPropagation();
+            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') event.preventDefault();
+          }}
+          style={{
+            position: 'fixed', margin: 'auto', width: faceDraft ? '920px' : '400px', maxWidth: 'calc(100vw - 20px)',
+            maxHeight: 'calc(100dvh - 20px)', overflow: 'auto', overscrollBehavior: 'contain',
+            padding: stacked || isShortLandscapeLayout ? '12px' : '20px', color: 'var(--atelier-ink)',
+          }}
+        >
+          <div className="atelier-inspector-section-head" style={{ marginBottom: '12px' }}>
+            <h2 id="face-retouch-title" style={{ margin: 0, fontSize: '19px' }}>AI 얼굴 보정</h2>
+            {faceDraft && !retouch.error && (
+              <button
+                type="button"
+                className="linear-button linear-button--secondary linear-button--pill"
+                aria-pressed={retouch.split !== null}
+                onClick={() => retouch.setSplit(retouch.split === null ? 50 : null)}
+                style={{ ...PHOTO_PANEL_BUTTON_STYLE, padding: '0 14px' }}
+              >
+                {retouch.split === null ? '전후 비교' : '보정 후만 보기'}
+              </button>
+            )}
+          </div>
+          {faceDraft && !retouch.error ? (
+            <div style={{ display: 'grid', gap: stacked ? '12px' : '20px', gridTemplateColumns: stacked ? '1fr' : 'minmax(0, 1fr) minmax(275px, 37%)' }}>
+              <div style={{
+                position: 'relative', minWidth: 0, borderRadius: '12px', overflow: 'hidden', background: 'var(--atelier-bg)',
+                height: stacked ? 'clamp(150px, min(40dvh, 100dvh - 460px), 420px)' : 'clamp(250px, 58dvh, 590px)',
+              }}>
+                <canvas ref={retouch.after} aria-label="얼굴 보정 후" style={{ position: 'absolute', width: '100%', height: '100%', objectFit: 'contain' }} />
+                <canvas ref={retouch.before} aria-label="얼굴 보정 전" hidden={retouch.split === null} style={{
+                  position: 'absolute', width: '100%', height: '100%', objectFit: 'contain',
+                  clipPath: `inset(0 ${100 - (retouch.split ?? 0)}% 0 0)`,
+                }} />
+                {retouch.split !== null && (
+                  <>
+                    <span className="atelier-chip" style={{ position: 'absolute', left: 10, top: 10 }}>보정 전</span>
+                    <span className="atelier-chip" style={{ position: 'absolute', right: 10, top: 10 }}>보정 후</span>
+                    <div aria-hidden="true" style={{ position: 'absolute', insetBlock: 0, left: `${retouch.split}%`, width: '2px', background: 'white', boxShadow: '0 0 5px #0006' }}>
+                      <span className="atelier-chip" style={{ position: 'absolute', top: '50%', transform: 'translate(-50%, -50%)', padding: '6px 9px', boxShadow: 'var(--shadow-base)', fontSize: '20px' }}>↔</span>
+                    </div>
+                    <input type="range" aria-label="보정 전후 경계" min="0" max="100" value={retouch.split}
+                      onChange={(event) => retouch.setSplit(event.target.valueAsNumber)}
+                      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'ew-resize', margin: 0, touchAction: 'pan-y' }} />
+                  </>
+                )}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, gap: stacked ? '8px' : '14px' }}>
+                <div className="atelier-inspector-section-head">
+                  <strong style={{ fontSize: '15px' }}>{retouch.selected === null ? `전체 ${faceDraft.faces.length}명` : `${retouch.selected + 1}번째 얼굴`}</strong>
+                  <span style={{ color: 'var(--atelier-muted)', fontSize: '13px' }}>얼굴을 누르면 확대돼요</span>
+                </div>
+                <div role="group" aria-label="보정할 사람" style={{ display: 'flex', alignItems: 'center', gap: '6px', overflowX: 'auto', padding: '3px' }}>
+                  <button type="button" className="linear-button linear-button--secondary" aria-pressed={retouch.selected === null}
+                    onClick={() => retouch.select(null)} style={{ padding: '0 10px', height: '50px', flexShrink: 0, fontSize: '14px' }}>
+                    전체
+                  </button>
+                  {faceDraft.thumbnails.map((src, index) => (
+                    <button type="button" key={index} className="linear-button linear-button--secondary" aria-label={`${index + 1}번째 얼굴`}
+                      aria-pressed={retouch.selected === index} onClick={() => retouch.select(index)}
+                      style={{ padding: '3px', flexShrink: 0, borderWidth: '2px' }}>
+                      <img alt="" src={src} width={40} height={40} style={{ borderRadius: '6px', display: 'block' }} />
+                    </button>
+                  ))}
+                </div>
+                <div role="group" aria-label="추천 보정" style={{ display: 'flex', gap: '5px' }}>
+                  {FACE_PRESETS.map(({ label, settings }) => (
+                    <button type="button" className="linear-button linear-button--secondary" key={label}
+                      aria-pressed={faceTargets.every((face) => FACE_FIELDS.every(({ key }) => face.settings[key] === settings[key]))}
+                      onClick={() => retouch.change(settings)}
+                      style={{ ...PHOTO_PANEL_BUTTON_STYLE, flex: 1, padding: '0 3px', fontSize: '13.5px' }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div style={{ paddingTop: '6px', borderTop: '1px solid var(--atelier-line)' }}>
+                  {FACE_FIELDS.map(({ label, key }) => {
+                    const value = faceTargets[0].settings[key];
+                    const mixed = faceTargets.some((face) => face.settings[key] !== value);
+                    return (
+                      <label key={key} style={{ display: 'flex', alignItems: 'center', gap: '8px', minHeight: '44px', fontSize: '14px' }}>
+                        <span style={{ minWidth: '58px' }}>{label}</span>
+                        <input
+                          type="range" aria-label={label} min="0" max="100" step="1" value={value}
+                          aria-valuetext={mixed ? '사람마다 다름' : String(value)}
+                          onChange={(event) => retouch.change({ [key]: event.target.valueAsNumber })}
+                          style={{ minWidth: 0, flex: 1, height: '44px', margin: 0, accentColor: 'var(--atelier-bronze-text)', cursor: 'pointer' }}
+                        />
+                        <span style={{ width: '30px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{mixed ? '다름' : value}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <div style={{ display: 'flex', gap: '8px', marginTop: 'auto' }}>
+                  <button type="button" className="linear-button linear-button--secondary" onClick={retouch.close} style={{ ...PHOTO_PANEL_BUTTON_STYLE, flex: 1 }}>취소</button>
+                  <button type="button" className="linear-button linear-button--primary" onClick={retouch.apply} style={{ ...PHOTO_PANEL_BUTTON_STYLE, flex: 2 }}>사진에 적용</button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gap: '14px' }}>
+              <p role="status" style={{ margin: 0 }}>{retouch.error || '이 기기에서 얼굴을 찾고 있어요. 처음에는 조금 더 걸릴 수 있어요.'}</p>
+              {!retouch.error && <div className="linear-progress" aria-hidden="true" />}
+              <button type="button" className="linear-button linear-button--secondary" onClick={retouch.close} style={PHOTO_PANEL_BUTTON_STYLE}>
+                {retouch.error ? '닫기' : '취소'}
+              </button>
+            </div>
+          )}
+        </dialog>
+      )}
 
       <div style={{ display: 'none' }}>
         <input

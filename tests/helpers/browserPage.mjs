@@ -19,10 +19,10 @@ export const findBrowser = () => {
   return [process.env.CHROME_PATH, ...SYSTEM_BROWSERS, ...cached].find((path) => path && existsSync(path)) ?? null;
 };
 
-export const launchBrowser = async (browserPath) => {
+export const launchBrowser = async (browserPath, { webgl = false } = {}) => {
   const profileDir = mkdtempSync(join(tmpdir(), "cuteditor-browser-"));
   const child = spawn(browserPath, [
-    "--headless", "--no-sandbox", "--disable-gpu", "--no-first-run", "--remote-debugging-port=0", `--user-data-dir=${profileDir}`,
+    "--headless", "--no-sandbox", webgl ? "--use-angle=swiftshader" : "--disable-gpu", "--no-first-run", "--remote-debugging-port=0", `--user-data-dir=${profileDir}`,
     "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", // 분석 요청을 비롯해 밖으로 나가는 요청을 막습니다
     "about:blank",
   ], { stdio: ["ignore", "ignore", "pipe"] });

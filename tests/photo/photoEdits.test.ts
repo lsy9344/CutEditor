@@ -5,6 +5,7 @@ import {
   PHOTO_ADJUST_FIELDS,
   PHOTO_PRESETS,
   appendEraseStroke,
+  changeFaceSettings,
   applyPresetToEdits,
   copyAdjustToAll,
   createDefaultPhotoEdits,
@@ -237,4 +238,31 @@ test("획 덧붙이기는 없는 사진이면 그대로 돌려준다", () => {
   const images = [{ id: "a", edits: createDefaultPhotoEdits() }];
 
   assert.equal(appendEraseStroke(images, "missing", STROKE_1), images);
+});
+
+test("얼굴만 보정한 사진도 편집 상태이며 다른 칸에 사진 색을 복사해도 얼굴은 옮기지 않는다", () => {
+  const original = createDefaultPhotoEdits();
+  const edited = {
+    ...original,
+    faces: [{ points: [{ x: 0.5, y: 0.25 }], settings: { eyes: 0, contour: 0, skin: 45 } }],
+  };
+  assert.equal(isDefaultPhotoEdits(edited), false);
+  const [source, other] = copyAdjustToAll([{ id: "a", edits: edited }, { id: "b", edits: original }], "a");
+  assert.equal(isDefaultPhotoEdits(other.edits), true);
+  assert.equal(isDefaultPhotoEdits(source.edits), false);
+});
+
+test("가족 중 한 명만 보정을 끌 수 있고 전체 눈 크기를 바꿔도 각자의 피부톤은 유지된다", () => {
+  const original = [{ x: 0.25, y: 0.5 }, { x: 0.75, y: 0.4 }]
+    .map((point) => ({ points: [point], settings: { eyes: 30, contour: 25, skin: 45 } }));
+  const off = { eyes: 0, contour: 0, skin: 0 };
+  const partial = changeFaceSettings(original, 1, off);
+  const all = changeFaceSettings(partial, null, { eyes: 20 });
+  assert.deepEqual(original[1].settings, { eyes: 30, contour: 25, skin: 45 });
+  assert.deepEqual(partial[1].settings, off);
+  assert.deepEqual(all.map((face) => face.settings), [
+    { eyes: 20, contour: 25, skin: 45 },
+    { eyes: 20, contour: 0, skin: 0 },
+  ]);
+  assert.equal(isDefaultPhotoEdits({ ...createDefaultPhotoEdits(), faces: changeFaceSettings(all, null, off) }), true);
 });

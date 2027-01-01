@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import type { BrushStroke } from "../../src/photo/photoEdits.ts";
-import { applyPresetToEdits, createDefaultPhotoEdits } from "../../src/photo/photoEdits.ts";
+import { applyPresetToEdits, changeFaceSettings, createDefaultPhotoEdits } from "../../src/photo/photoEdits.ts";
 import {
   getEditedPhotoCacheStats,
   getEditedPhotoCanvas,
@@ -263,4 +263,91 @@ test("P3-6 제품 캐시는 한 획씩 그린 결과와 한 번에 그린 결과
   assert.equal(sequential.width, 400);
   assert.equal(sequential.height, 300);
   assertSamePixels(sequential.data, atOnce.data);
+});
+
+function familyPhoto() {
+  const width = 360;
+  const height = 180;
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < data.length; i += 4) data.set([205, 156, 125, 255], i);
+  const faces = [90, 270].map((cx) => {
+    const points = Array.from({ length: 478 }, () => ({ x: cx / width, y: 90 / height }));
+    const oval = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377,
+      152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
+    oval.forEach((idx, i) => {
+      const angle = i * Math.PI * 2 / oval.length;
+      points[idx] = { x: (cx + Math.sin(angle) * 50) / width, y: (90 - Math.cos(angle) * 60) / height };
+    });
+    for (const [id, x, y] of [[33,-30,75], [133,-10,75], [362,10,75], [263,30,75], [159,-20,72],
+      [145,-20,78], [386,20,72], [374,20,78], [468,-20,75], [473,20,75], [17,0,110]]) {
+      points[id] = { x: (cx + x) / width, y: y / height };
+    }
+    data.set([15, 12, 12, 255], ((75 * width) + cx - 20) * 4);
+    return { points, settings: { eyes: 0, contour: 0, skin: cx === 90 ? 50 : 0 } };
+  });
+  const source = new FakeImageElement(width, height, data) as unknown as HTMLImageElement;
+  return { source, faces, data };
+}
+
+test("피부 보정은 고른 얼굴에서만 보이고 강도가 바뀌면 새 결과로 저장한다", () => {
+  const { source, faces, data } = familyPhoto();
+  const render = (skin: number) => {
+    const edits = { ...createDefaultPhotoEdits(), faces: changeFaceSettings(faces, 0, { skin }) };
+    const canvas = getEditedPhotoCanvas("family", source, edits, 4096, true) as unknown as FakeCanvas;
+    assert.ok(canvas);
+    return (x: number, y: number) => canvas.data[(y * canvas.width + x) * 4];
+  };
+  const first = render(35);
+  assert.ok(first(61, 101) > 205);
+  assert.equal(first(241, 101), 205);
+  assert.equal(first(70, 75), 15);
+  assert.equal(first(20, 40), 205);
+  assert.ok(render(80)(61, 101) > first(61, 101));
+  assert.equal(data[(101 * 360 + 61) * 4], 205);
+});
+
+test("눈과 얼굴 윤곽은 따로 조절하고 가까운 안경테와 옆 얼굴은 변형하지 않는다", () => {
+  const { source, faces, data } = familyPhoto();
+  for (let y = 0; y < 180; y++) {
+    for (let x = 0; x < 360; x++) {
+      data[(y * 360 + x) * 4] = x % 6 < 3 ? 80 : 185;
+    }
+  }
+  const changed = (eyes: number, contour: number) => {
+    const edits = { ...createDefaultPhotoEdits(), faces: changeFaceSettings(faces, 0, { eyes, contour, skin: 0 }) };
+    const canvas = getEditedPhotoCanvas("warp", source, edits, 4096, true) as unknown as FakeCanvas;
+    return (x: number, y: number) => canvas.data[(y * 360 + x) * 4] !== data[(y * 360 + x) * 4];
+  };
+  const eyes = changed(80, 0);
+  assert.equal(eyes(72, 75), true);
+  assert.equal(eyes(72, 63), false);
+  assert.equal(eyes(48, 110), false);
+  assert.equal(eyes(252, 75), false);
+  const jaw = changed(0, 80);
+  assert.equal(jaw(48, 110), true);
+  assert.equal(jaw(72, 75), false);
+  assert.equal(jaw(90, 101), false);
+  assert.equal(jaw(228, 110), false);
+});
+
+test("턱 아래에 다른 사람의 얼굴이 맞닿아 있으면 아래 사람의 피부는 그대로 둔다", () => {
+  const { source, faces } = familyPhoto();
+  faces[1].points = faces[0].points.map(({ x, y }) => ({ x, y: y + 104 / 180 }));
+  const canvas = getEditedPhotoCanvas("close-family", source,
+    { ...createDefaultPhotoEdits(), faces }, 4096, true) as unknown as FakeCanvas;
+  assert.ok(canvas.data[(101 * 360 + 61) * 4] > 205);
+  assert.equal(canvas.data[(156 * 360 + 90) * 4], 205);
+});
+
+test("큰 얼굴과 겹친 작은 얼굴을 선택하면 작은 얼굴의 볼만 보정한다", () => {
+  const { source, faces } = familyPhoto();
+  faces[1].points = faces[0].points.map(({ x, y }) => ({
+    x: (130 + (x * 360 - 90) * 0.34) / 360,
+    y: (95 + (y * 180 - 90) * 0.34) / 180,
+  }));
+  const smallOnly = changeFaceSettings(changeFaceSettings(faces, 0, { skin: 0 }), 1, { skin: 55 });
+  const canvas = getEditedPhotoCanvas("overlap", source,
+    { ...createDefaultPhotoEdits(), faces: smallOnly }, 4096, true) as unknown as FakeCanvas;
+  assert.ok(canvas.data[(99 * 360 + 122) * 4] > 205);
+  assert.equal(canvas.data[(99 * 360 + 103) * 4], 205);
 });

@@ -12,10 +12,18 @@ export type BrushStroke = {
 
 export type PhotoPresetId = "original" | "bright" | "warm" | "calm" | "mono";
 
+export type FacePoint = { x: number; y: number };
+export type FaceSettings = { eyes: number; contour: number; skin: number };
+export type FaceEdit = {
+  points: FacePoint[]; // 원본 기준 0~1 좌표. 사진을 옮기거나 작업 해상도가 달라져도 그대로 씁니다.
+  settings: FaceSettings;
+};
+
 export type PhotoEdits = {
   adjust: PhotoAdjust;
   presetId: PhotoPresetId | null;
   erase: BrushStroke[];
+  faces?: FaceEdit[];
 };
 
 export type PhotoAdjustField = {
@@ -83,7 +91,21 @@ export function isIdentityAdjust(adjust: PhotoAdjust): boolean {
 }
 
 export function isDefaultPhotoEdits(edits: PhotoEdits): boolean {
-  return isIdentityAdjust(edits.adjust) && edits.erase.length === 0;
+  return isIdentityAdjust(edits.adjust) && edits.erase.length === 0 && !edits.faces?.some(hasFaceEffect);
+}
+
+export function hasFaceEffect({ settings }: FaceEdit): boolean {
+  return settings.eyes > 0 || settings.contour > 0 || settings.skin > 0;
+}
+
+export function changeFaceSettings(
+  faces: FaceEdit[],
+  selected: number | null,
+  change: Partial<FaceSettings>,
+): FaceEdit[] {
+  return faces.map((face, index) => selected === null || selected === index
+    ? { ...face, settings: { ...face.settings, ...change } }
+    : face);
 }
 
 export function applyPresetToEdits(edits: PhotoEdits, presetId: PhotoPresetId): PhotoEdits {

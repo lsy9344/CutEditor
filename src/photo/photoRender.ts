@@ -1,4 +1,5 @@
-import type { BrushStroke, PhotoAdjust } from "./photoEdits.ts";
+import type { BrushStroke, FaceEdit, PhotoAdjust } from "./photoEdits.ts";
+import { applyFaceRetouch } from "./faceRetouch.ts";
 import { applyPhotoAdjust } from "./photoAdjust.ts";
 import { rasterizeStroke } from "./brushMask.ts";
 import { inpaintMasked } from "./inpaint.ts";
@@ -75,6 +76,7 @@ export function renderPhotoBase(
   source: HTMLImageElement | HTMLCanvasElement,
   erase: BrushStroke[],
   maxSide: number,
+  faces?: FaceEdit[],
 ): HTMLCanvasElement {
   const sourceSize = getSourceSize(source);
   const workingSize = getWorkingSize(sourceSize.width, sourceSize.height, maxSide);
@@ -95,6 +97,8 @@ export function renderPhotoBase(
     applyEraseStrokes(imageData.data, workingSize.width, workingSize.height, erase);
     context.putImageData(imageData, 0, 0);
   }
+
+  if (faces) applyFaceRetouch(context, faces);
 
   return canvas;
 }
