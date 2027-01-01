@@ -151,6 +151,7 @@ export const TutorialOverlay: React.FC<Props> = ({ step, targetRefs, onNext, onS
   }, []);
 
   const currentStep = steps[step];
+  const isFaceGuide = currentStep.target === 'face';
   const demoStepIndexes = steps.flatMap((tutorialStep, index) => (
     tutorialStep.showDemo !== false && isTutorialDemoTarget(tutorialStep.target) ? [index] : []
   ));
@@ -169,6 +170,7 @@ export const TutorialOverlay: React.FC<Props> = ({ step, targetRefs, onNext, onS
   const handleTooltipKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Escape') {
       event.preventDefault();
+      event.stopPropagation();
       onSkip();
       return;
     }
@@ -267,7 +269,7 @@ export const TutorialOverlay: React.FC<Props> = ({ step, targetRefs, onNext, onS
   const showStepJump = steps.length > 3 && Boolean(onStepSelect);
   const renderStepText = (stepIndex: number, titleId?: string, isMeasureCopy = false) => (
     <>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '6px' }}>
+      {!isFaceGuide && <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '6px' }}>
         <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--atelier-bronze-text)', letterSpacing: '0.02em', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
           {stepIndex + 1} / {steps.length}
         </div>
@@ -287,7 +289,7 @@ export const TutorialOverlay: React.FC<Props> = ({ step, targetRefs, onNext, onS
             ))}
           </select>
         )}
-      </div>
+      </div>}
       <div id={titleId} style={{ fontFamily: 'var(--atelier-font-display)', fontSize: '15px', fontWeight: 700, color: 'var(--atelier-ink)', lineHeight: 1.35, marginBottom: '6px', letterSpacing: '-0.015em' }}>
         {steps[stepIndex].title}
       </div>
@@ -307,7 +309,7 @@ export const TutorialOverlay: React.FC<Props> = ({ step, targetRefs, onNext, onS
         tabIndex={isMeasureCopy ? -1 : undefined}
         style={{ flex: 1, minHeight: '44px', fontSize: '14px', padding: 0 }}
       >
-        건너뛰기
+        {isFaceGuide ? '닫기' : '건너뛰기'}
       </button>
       <button
         type="button"
@@ -317,7 +319,7 @@ export const TutorialOverlay: React.FC<Props> = ({ step, targetRefs, onNext, onS
         autoFocus={!isMeasureCopy}
         style={{ flex: 1, minHeight: '44px', fontSize: '14px', padding: 0 }}
       >
-        {stepIndex === steps.length - 1 ? '시작하기' : '다음 →'}
+        {isFaceGuide ? '보정해 보기' : stepIndex === steps.length - 1 ? '시작하기' : '다음 →'}
       </button>
     </div>
   );
@@ -326,6 +328,7 @@ export const TutorialOverlay: React.FC<Props> = ({ step, targetRefs, onNext, onS
     <>
       {/* 앱 전체 차단 오버레이 */}
       <div
+        onClick={isFaceGuide ? onSkip : undefined}
         style={{
           position: 'fixed',
           inset: 0,

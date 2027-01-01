@@ -174,6 +174,8 @@ test("휴대폰 세로 카드 단계는 구획 윗변이 말풍선 바로 아래
   assert.equal(getTutorialCardScrollDelta({ placement: "above", rect: { top: 302, height: 100 }, tooltipHeight: 450, visibleBottom: 844 }), -180);
   assert.equal(getTutorialCardScrollDelta({ placement: "above", rect: { top: 626, height: 244 }, tooltipHeight: 450, visibleBottom: 844 }), 144);
   assert.equal(getTutorialCardScrollDelta({ placement: "above", rect: { top: 482, height: 100 }, tooltipHeight: 450, visibleBottom: 844 }), 0);
+  // scrollTop은 정수로 반올림될 수 있어 44px 버튼 윗변이 427px보다 위로 밀리면 말풍선이 버튼을 가립니다.
+  assert.equal(getTutorialCardScrollDelta({ placement: "above", rect: { top: 586.6875, height: 44 }, tooltipHeight: 395, visibleBottom: 844 }), 159);
 });
 
 test("휴대폰 세로 카드 단계는 위에 고정된 캔버스·되돌리기 줄(visibleTop) 아래까지 구획을 내린다", () => {
@@ -239,7 +241,7 @@ test("시연 그림은 ①~⑧ 단계마다 각자의 움직이는 그림을 같
   assert.equal(getTutorialDemoImage({ target: "erase", screen: "phonePortrait", prefersReducedMotion: false, ...ROOMY_DESKTOP })?.src, "/tutorial/erase-demo.webp");
 });
 
-const DEMO_TARGETS = ["frames", "calendar", "text", "sticker", "cutout", "erase", "color", "frameColor"] as const;
+const DEMO_TARGETS = ["frames", "calendar", "text", "sticker", "cutout", "erase", "color", "frameColor", "face"] as const;
 
 test("낮은 가로에서는 왼쪽 메뉴·편집 카드 어느 단계도 시연 그림을 그리지 않는다", () => {
   for (const target of DEMO_TARGETS) {
@@ -248,7 +250,7 @@ test("낮은 가로에서는 왼쪽 메뉴·편집 카드 어느 단계도 시�
   }
 });
 
-test("움직임 줄이기 설정이면 ①~⑧ 시연 그림은 각 단계의 같은 크기 정지 PNG다", () => {
+test("움직임 줄이기 설정이면 얼굴 보정 등 모든 시연 그림은 같은 크기 정지 PNG다", () => {
   for (const target of DEMO_TARGETS) {
     assert.deepEqual(
       getTutorialDemoImage({ target, screen: "phonePortrait", prefersReducedMotion: true, ...ROOMY_DESKTOP }),
@@ -267,7 +269,7 @@ test("시연 그림은 말풍선 내용 폭(224 - 테두리 3×2 - 여백 16×2 
 const ANIMATION_MAX_BYTES = 150 * 1024;
 const STILL_MAX_BYTES = 80 * 1024;
 
-test("①~⑧ 시연 그림 파일(② 달력 포함)이 public/tutorial에 있고 화면 크기의 정확히 2배이며 용량 한도 안이다", () => {
+test("얼굴 보정 등 모든 시연 그림은 public/tutorial에 있고 화면 크기의 정확히 2배이며 용량 한도 안이다", () => {
   for (const target of DEMO_TARGETS) {
     const image = getTutorialDemoImage({ target, screen: "desktop", prefersReducedMotion: false, ...ROOMY_DESKTOP });
     assert.ok(image);
@@ -472,7 +474,7 @@ test("매장 PC 자동 노출 튜토리얼은 3단계 핵심 안내로 압축하
   assert.match(appSource, /const \[tutorialMode, setTutorialMode\] = useState<TutorialMode>\('quick'\);/);
   assert.match(appSource, /trackUsage\('tutorial_open', \{ tutorial_mode: 'full' \}\);/);
   assert.match(appSource, /setTutorialMode\('full'\);\s*setTutorialStep\(0\);/);
-  assert.match(appSource, /const activeTutorialSteps = tutorialMode === 'quick' \? QUICK_TUTORIAL_STEPS : fullTutorialSteps;/);
+  assert.match(appSource, /const activeTutorialSteps = tutorialMode === 'face' \? FACE_TUTORIAL_STEPS\s*: tutorialMode === 'quick' \? QUICK_TUTORIAL_STEPS : fullTutorialSteps;/);
 });
 
 test("데스크톱 편집 카드 내부 구획(placement=left)은 카드 외곽 left를 수평 기준으로 삼아 테두리와 3px 겹치지 않는다", () => {

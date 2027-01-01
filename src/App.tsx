@@ -106,7 +106,7 @@ import { findParentHost, getLocalSaveUrl, isMessageFromHost, isPhotoDataUrl } fr
 import { getAnalyticsScreen, getSafeImageFileType, getStickerAnalyticsId, trackUsage, trackUsageThrottled } from './utils/usageTracking'
 import { getCurrentScreenId, setAnalyticsUserProperties, trackScreen, type AnalyticsParams } from './utils/googleAnalytics'
 import type { TutorialCardTarget, TutorialMenuTarget, TutorialMode, TutorialScreen, TutorialTarget } from './ui/tutorialSteps'
-import { getNextTutorialStep, getQuickTutorialSteps, getTutorialHighlightTargets, getTutorialSteps, isTutorialCardTarget, shouldOpenTutorialOnLoad } from './ui/tutorialSteps'
+import { FACE_TUTORIAL_STEPS, getNextTutorialStep, getQuickTutorialSteps, getTutorialHighlightTargets, getTutorialSteps, isTutorialCardTarget, shouldOpenTutorialOnLoad } from './ui/tutorialSteps'
 import { getInlineStatusView, getNoticeView, isUnsupportedRawImageFile, splitPhotosByLayout, STORE_SAVE_MISSED_LINES } from './state/appNotice'
 import type { AppNotice, ImportRequestSource, InlineStatus, NoticeActionId, NoticeTone } from './state/appNotice'
 import type { FocusReturnOrigin, PickFocusTarget } from './state/modalFocus'
@@ -1039,6 +1039,9 @@ function App() {
     shouldOpenTutorialOnLoad({ isMobileLayout: isResponsiveMobile, isBoothLaunch: parseLaunchContextFromLocation() !== null }) ? 0 : null
   ));
   const [tutorialMode, setTutorialMode] = useState<TutorialMode>('quick');
+  const faceGuideShownRef = useRef(false);
+  const pendingFaceGuideRef = useRef<string[]>([]);
+  const startFaceRetouchRef = useRef(false);
   const railFrameButtonRef = useRef<HTMLButtonElement>(null);
   const railCalendarButtonRef = useRef<HTMLButtonElement>(null);
   const railTextButtonRef = useRef<HTMLButtonElement>(null);
@@ -1053,11 +1056,12 @@ function App() {
   const toolbarSaveButtonRef = useRef<HTMLButtonElement>(null);
   // 튜토리얼 편집 카드 단계가 가리킬 카드와 그 구획(CanvasStage가 채움. 첫 화면 칸 고르기에는 카드가 없어 null)
   const tutorialCardRef = useRef<HTMLDivElement | null>(null);
+  const tutorialFaceRef = useRef<HTMLButtonElement | null>(null);
   const tutorialEraseRef = useRef<HTMLDivElement | null>(null);
   const tutorialColorRef = useRef<HTMLDivElement | null>(null);
   const tutorialFrameColorRef = useRef<HTMLDivElement | null>(null);
   const tutorialAnchorRefs = useMemo(() => ({
-    card: tutorialCardRef, erase: tutorialEraseRef, color: tutorialColorRef, frameColor: tutorialFrameColorRef,
+    card: tutorialCardRef, face: tutorialFaceRef, erase: tutorialEraseRef, color: tutorialColorRef, frameColor: tutorialFrameColorRef,
   }), []);
   const mobileSheetOpenerRef = useRef<HTMLElement | null>(null); // 휴대폰 시트를 연 툴바 버튼
   const mobileSheetRef = useRef<HTMLDivElement>(null); // 시트 배경(app-container의 직계 자식)
@@ -1109,6 +1113,13 @@ function App() {
     const wasOpen = wasTutorialOpenRef.current;
     wasTutorialOpenRef.current = isTutorialOpen;
     if (isTutorialOpen) return;
+    if (wasOpen && tutorialMode === 'face') {
+      // 안내의 inert가 해제된 뒤 실제 버튼으로 돌아가야 보정 창으로 초점이 이어집니다.
+      tutorialFaceRef.current?.focus({ preventScroll: true });
+      if (startFaceRetouchRef.current) tutorialFaceRef.current?.click();
+      startFaceRetouchRef.current = false;
+      return;
+    }
     if (!tutorialOpenerRef.current) {
       if (wasOpen) appContainerRef.current?.focus({ preventScroll: true });
       return;
@@ -1119,7 +1130,7 @@ function App() {
     const returnIndex = pickFocusReturnIndex(candidates.map(describeFocusCandidate));
     // 튜토리얼이 굴린 화면은 닫힐 때 되돌렸으므로 포커스를 돌려줄 때 다시 굴리지 않습니다(휴대폰 툴바 버튼).
     if (returnIndex >= 0) candidates[returnIndex]?.focus({ preventScroll: true });
-  }, [isTutorialOpen]);
+  }, [isTutorialOpen, tutorialMode]);
 
   // 휴대폰 시트가 닫히면 연 툴바 버튼으로 돌아갑니다(배경, '닫기', 컷 수 고르기, 사진·스티커 넣기로 닫힐 때 모두).
   // 시트 '사용법'으로 튜토리얼이 열린 경우에는 튜토리얼이 닫힐 때 위 effect가 돌려줍니다.
@@ -1608,6 +1619,7 @@ function App() {
     setSelectedStickerId(null);
     selectedStickerIdRef.current = null;
     cancelPendingStickerReplace();
+    if (!faceGuideShownRef.current) pendingFaceGuideRef.current = [imageId];
   }, [cancelPendingStickerReplace]);
 
   // 빈 칸 2개 이상일 때 여러 장의 사진을 빈 칸에 차례로 한 번에 채웁니다.
@@ -1641,6 +1653,7 @@ function App() {
       };
     });
     const createdSlotIds = new Set(createdImages.map((image) => image.slotId));
+    if (!faceGuideShownRef.current) pendingFaceGuideRef.current = createdImages.map((image) => image.id);
 
     flushHistory();
     setEditorState((prev) => ({
@@ -3167,6 +3180,8 @@ function App() {
   // 저장 완료 후 [새 작품 만들기]: 현재 편집 내용을 모두 비우고 처음 화면으로 돌아갑니다.
   const handleStartNewWork = () => {
     if (isCutoutLocked()) return;
+    faceGuideShownRef.current = false;
+    pendingFaceGuideRef.current = [];
     trackUsage('work_reset', {
       previous_layout_id: selectedLayout?.id ?? 'none',
       had_saved: hasSavedRef.current,
@@ -3480,10 +3495,40 @@ function App() {
   const fullTutorialSteps = canvasMode !== 'editor' || !selectedLayout?.isFrameColorLocked
     ? TUTORIAL_STEPS
     : selectedCalendarPage ? TUTORIAL_STEPS_CALENDAR : TUTORIAL_STEPS_FRAME_COLOR_LOCKED;
-  const activeTutorialSteps = tutorialMode === 'quick' ? QUICK_TUTORIAL_STEPS : fullTutorialSteps;
+  const activeTutorialSteps = tutorialMode === 'face' ? FACE_TUTORIAL_STEPS
+    : tutorialMode === 'quick' ? QUICK_TUTORIAL_STEPS : fullTutorialSteps;
+
+  // 실제로 불러온 첫 사진만 안내합니다. 선택을 바꾸거나 되돌린 뒤 늦게 온 결과는 무시합니다.
+  useLayoutEffect(() => {
+    if (pendingFaceGuideRef.current[0] !== editorState.selection) pendingFaceGuideRef.current = [];
+  }, [editorState.selection]);
+
+  const handleFacePhotoLoad = useCallback((imageId: string, loaded: boolean) => {
+    if (pendingFaceGuideRef.current[0] !== imageId) return;
+    if (isTutorialOpen || isNoticeOpen || isExportInFlight || exportOverlayOpen || cutoutBusyId
+      || mobilePanel || desktopPanel === 'cutout' || photoToolMode !== 'none' || faceDialogLayout !== null) return;
+    if (!loaded) {
+      // 일괄 추가에서 손상된 파일은 다시 고르기 안내를 남기고 다음 사진을 확인합니다.
+      pendingFaceGuideRef.current.shift();
+      const nextId = pendingFaceGuideRef.current[0];
+      if (nextId) setEditorState((prev) => {
+        const next = prev.userImages.find((image) => image.id === nextId);
+        if (!next || prev.selection !== imageId) return prev;
+        return { ...prev, selection: next.id, selectedSlot: next.slotId };
+      });
+      return;
+    }
+    pendingFaceGuideRef.current = [];
+    faceGuideShownRef.current = true;
+    if (desktopPanel) setIsDesktopInspectorOverride(true);
+    trackUsage('tutorial_open', { tutorial_mode: 'face' });
+    setTutorialMode('face');
+    setTutorialStep(0);
+  }, [isTutorialOpen, isNoticeOpen, isExportInFlight, exportOverlayOpen, cutoutBusyId, mobilePanel, desktopPanel, photoToolMode, faceDialogLayout]);
 
   const handleTutorialNext = () => {
     if (tutorialStep === null) return;
+    if (tutorialMode === 'face') startFaceRetouchRef.current = true;
     const nextStep = getNextTutorialStep({ step: tutorialStep, stepCount: activeTutorialSteps.length });
     trackUsage(nextStep === null ? 'tutorial_complete' : 'tutorial_next', { step: tutorialStep, tutorial_mode: tutorialMode });
     isTutorialOpenRef.current = nextStep !== null;
@@ -3619,6 +3664,8 @@ function App() {
         onCompareHeldChange: setCompareHeld,
         onEditsChange: handlePhotoEditsChange,
         onFaceDialogLayout: setFaceDialogLayout,
+        onFacePhotoLoad: handleFacePhotoLoad,
+        isFaceGuideOpen: isTutorialOpen && tutorialMode === 'face',
         onEraseStrokeAdd: handlePhotoEraseStrokeAdd,
         onApplyAdjustToAll: handleApplyAdjustToAll,
         toolMode: photoToolMode,
@@ -3706,6 +3753,7 @@ function App() {
   }
   // 편집 카드 단계는 그 구획을 먼저, 구획이 없으면(사진을 안 골랐거나 1칸 프레임) 카드 전체를 가리킵니다.
   const cardTutorialRefs: Record<TutorialCardTarget, React.RefObject<HTMLElement>[]> = {
+    face: [tutorialFaceRef, tutorialCardRef],
     erase: [tutorialEraseRef, tutorialCardRef], color: [tutorialColorRef, tutorialCardRef], frameColor: [tutorialFrameColorRef, tutorialCardRef],
   }
   const tutorialTargetRefs = activeTutorialSteps.map((tutorialItem) => {

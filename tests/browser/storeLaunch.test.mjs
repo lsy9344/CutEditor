@@ -303,11 +303,19 @@ describe("매장 실행 주소로 연 편집기", { concurrency: 3 }, () => {
   test("매장 창 안의 [다른 사진으로 바꾸기]: 매장 창에 사진을 부탁하고, 사진이 아닌 값이 오면 원래 사진을 그대로 둔다", { skip }, async () => {
     const page = await openEditor({ launch: LAUNCH, isInStoreWindow: true });
     const countRequests = () => page.evaluate(() => window.received.filter((message) => message.type === "editor.import_requested").length);
+    await page.waitFor("첫 사용법 닫기", clickButton, "건너뛰기");
     for (const name of ["4컷", "4컷 세로 1"]) await page.waitFor(`[${name}]`, clickButton, name);
     await page.evaluate(countFileChoosers);
     await page.evaluate(queueImport, "#d02020");
     await page.waitFor("1번 칸", clickButton, "1번 칸에 사진 넣기");
     await page.waitFor("처음 사진", isFirstSlotColor, [208, 32, 32]);
+    await page.waitFor("매장에서 가져온 첫 사진의 얼굴 보정 안내", () => {
+      const guide = document.querySelector("iframe").contentDocument.querySelector('[aria-labelledby="tutorial-title"]');
+      if (!guide?.textContent.includes("AI 얼굴 보정")) return false;
+      const close = [...guide.querySelectorAll("button")].find((button) => button.textContent === "닫기");
+      close?.click();
+      return !!close;
+    });
     await page.evaluate(queueImport, "#2040d0");
     await page.waitFor("[다른 사진으로 바꾸기]", clickButton, "다른 사진으로 바꾸기");
     await page.waitFor("바꾼 사진", isFirstSlotColor, [32, 64, 208]);

@@ -94,10 +94,23 @@ const openSmallCalendar = async ({ width, height, isTouch }) => {
   return page;
 };
 
-const addPhoto = async (page, slotNumber) => {
+const choosePhoto = async (page, slotNumber) => {
   await page.waitFor(`${slotNumber}번 칸`, clickButton, `${slotNumber}번 칸에 사진 넣기`);
   await page.setFile(SLOT_PHOTO_INPUT, PHOTO);
   await page.waitFor(`${slotNumber}번 칸 사진`, (name) => document.body.textContent.includes(name), `${slotNumber}번 칸 사진 바꾸기`);
+};
+
+const waitForFaceGuide = (page) => page.waitFor("첫 사진 얼굴 보정 안내", () =>
+  document.querySelector("#tutorial-title")?.textContent === "AI 얼굴 보정");
+const waitForGuideClosed = (page) => page.waitFor("안내 닫힘", () => !document.querySelector("#tutorial-title"));
+const guidedPages = new WeakSet();
+const addPhoto = async (page, slotNumber) => {
+  await choosePhoto(page, slotNumber);
+  if (guidedPages.has(page)) return;
+  await waitForFaceGuide(page);
+  await page.key("Escape");
+  await waitForGuideClosed(page);
+  guidedPages.add(page);
 };
 
 const UNDO = "되돌리기";
@@ -2357,6 +2370,9 @@ test("사진 한 번에 넣기는 비이미지 경고·초과분 안내·되돌�
     input.dispatchEvent(new window.Event("change", { bubbles: true }));
   });
   await page.waitFor("4칸 채워짐", () => document.body.textContent.includes("사진 4/4"));
+  await waitForFaceGuide(page);
+  await pressButton(page, "닫기");
+  await waitForGuideClosed(page);
   await page.waitFor("초과분 안내", () => document.body.textContent.includes("빈 칸 4개에 사진을 먼저 넣었어요."));
 
   await pressButton(page, UNDO);
@@ -2364,6 +2380,7 @@ test("사진 한 번에 넣기는 비이미지 경고·초과분 안내·되돌�
 
   await pressButton(page, REDO);
   await page.waitFor("다시 살리기로 4칸 복원", () => document.body.textContent.includes("사진 4/4"));
+  assert.equal(await page.evaluate(() => Boolean(document.querySelector("#tutorial-title"))), false);
 
   // 3) 데스크톱 저장 완료 모달에 완성 사진 미리보기가 정상 디코드되어 표시되고, 닫기 시 모달이 닫힙니다.
   await pressButton(page, "사진 저장");
@@ -2479,6 +2496,7 @@ test("12/30 개선: 홈 1위(사진에 글씨새기기) 1클릭·글씨 [수정 
     input.dispatchEvent(new window.Event("change", { bubbles: true }));
   });
   await page.waitFor("RAW 파일 안내", () => document.body.textContent?.includes("카메라 원본(RAW) 파일은 바로 열 수 없어요."));
+  assert.equal(await page.evaluate(() => !!document.querySelector("#tutorial-title")), false);
   await addPhoto(page, 1);
 
   // 2) 글씨 넣기 후 [수정 끝]을 누르면 중복 생성 없이 선택 해제 + 입력창 초기화로 [글씨 넣기]가 비활성화된다
@@ -2543,6 +2561,11 @@ test("12/30 개선: 홈 1위(사진에 글씨새기기) 1클릭·글씨 [수정 
     };
   });
   assert.equal(afterNewWork.activeFocusAttr, "first-frame-card", "[새 작품 만들기] 후 포커스가 body로 빠지지 않고 홈 첫 프레임 선택 버튼으로 이동해야 합니다");
+  await page.waitFor("새 작품 1컷", clickButton, "사진에 글씨새기기");
+  await choosePhoto(page, 1);
+  await waitForFaceGuide(page);
+  await page.key("Escape");
+  await waitForGuideClosed(page);
 
   // 5) 모바일에서 스티커 삽입 후 인스펙터의 [다른 모양으로 바꾸기]로 1-탭 교체, 이후 일반 [스티커] 재열기 시 교체 모드가 남지 않는다
   const mobilePage = await openEditor(SCREENS[1]);
@@ -2565,11 +2588,13 @@ test("12/30 개선: 홈 1위(사진에 글씨새기기) 1클릭·글씨 [수정 
       (b) => b.textContent.trim().includes("고른 스티커 바꾸기") && b.getAttribute("aria-pressed") === "true",
     )
   ));
-  await mobilePage.evaluate((targetSrc) => {
+  await mobilePage.waitFor("바꿀 스티커가 준비되면 한 번 누르기", (targetSrc) => {
     const target = [...document.querySelectorAll('.app-mobile-sheet img[alt^="기본 스티커 스티커"]')]
       .map((img) => ({ img, button: img.closest("button") }))
       .find(({ img, button }) => button && !button.disabled && img.getAttribute("src") === targetSrc);
-    target?.button.click();
+    if (!target) return false;
+    target.button.click();
+    return true;
   }, mSecondSrc);
   await mobilePage.waitFor("1-탭 스티커 교체 완료", (expectedSrc, prevSrc) => {
     const srcs = window.Konva.stages.at(-1)?.find("Image").map((n) => n.image()?.src ?? "") ?? [];
@@ -2585,14 +2610,71 @@ test("12/30 개선: 홈 1위(사진에 글씨새기기) 1클릭·글씨 [수정 
   assert.equal(reopenReplaceState, "false", "일반 [스티커] 열기에서는 교체 모드가 자동으로 켜져 있으면 안 됩니다");
 });
 
+test("여러 장 중 첫 사진이 손상돼도 처음 읽을 수 있는 사진으로 보정을 안내한다", { skip }, async () => {
+  const page = await openEditor(SCREENS[0]);
+  await page.evaluate(async () => {
+    const input = document.querySelector('input[type="file"][multiple]');
+    const files = new window.DataTransfer();
+    const picture = await (await window.fetch("/tutorial/sticker-demo-still.png")).blob();
+    files.items.add(new window.File(["broken"], "bad.png", { type: "image/png" }));
+    files.items.add(new window.File([picture], "family.png", { type: "image/png" }));
+    input.files = files.files;
+    input.dispatchEvent(new window.Event("change", { bubbles: true }));
+  });
+  await page.waitFor("첫 칸 다시 고르기", () => document.body.innerText.includes("1번 칸 사진 다시 고르기"));
+  await waitForFaceGuide(page);
+  assert.equal(await page.evaluate(() => document.querySelector("button.tutorial-highlight")?.disabled), false);
+  await page.key("Escape");
+  await waitForGuideClosed(page);
+});
+
+for (const [index, screen] of SCREENS.entries()) {
+  test(`${screen.name}: 첫 사진의 얼굴 보정 안내는 즉시 닫히고 다음 사진에는 반복되지 않는다`, { skip }, async () => {
+    const page = await openEditor(screen);
+    assert.equal(await page.evaluate(() => !!document.querySelector("#tutorial-title")), false);
+    await choosePhoto(page, 1);
+    await waitForFaceGuide(page);
+    const details = await page.waitFor("안내 위치와 시연", (landscape) => {
+      const guide = document.querySelector('[aria-labelledby="tutorial-title"]');
+      const img = guide?.querySelector("img");
+      if (!guide || (!landscape && !img?.naturalWidth)) return null;
+      const rect = guide.getBoundingClientRect();
+      const highlight = document.querySelector("button.tutorial-highlight");
+      const target = highlight?.getBoundingClientRect();
+      if (!target) return null;
+      return {
+        fits: rect.top >= 0 && rect.bottom <= window.innerHeight && rect.left >= 0 && rect.right <= window.innerWidth,
+        clear: rect.right <= target.left || rect.bottom <= target.top,
+        image: img?.getAttribute("src") ?? null,
+        highlight: highlight.textContent.trim(),
+        focused: guide.contains(document.activeElement),
+        analyzed: window.performance.getEntriesByType("resource").some((entry) => entry.name.includes("/mediapipe/face/")),
+      };
+    }, screen.height < 500);
+    assert.deepEqual(details, {
+      fits: true, clear: true, image: screen.height < 500 ? null : "/tutorial/face-demo.webp",
+      highlight: "AI 얼굴 보정", focused: true, analyzed: false,
+    });
+    if (index === 0) await page.key("Escape");
+    else if (index === 1) await page.press(5, 5);
+    else await pressButton(page, "닫기");
+    await waitForGuideClosed(page);
+    await choosePhoto(page, 2);
+    await page.waitFor("둘째 사진 준비", () => [...document.querySelectorAll("button")].some((button) =>
+      !button.disabled && button.textContent.trim() === "AI 얼굴 보정"));
+    assert.equal(await page.evaluate(() => !!document.querySelector("#tutorial-title")), false);
+  });
+}
+
 // 실제 모델로 저장소에 있는 튜토리얼 속 3인 가족을 찾습니다. 개인 사진은 시험 자료에 넣지 않습니다.
 test("가족사진 얼굴 보정을 사람별로 확인한 뒤 한 번에 적용하고 되돌릴 수 있다", { skip }, async (t) => {
   const faceBrowser = await launchBrowser(browserPath, { webgl: true });
   t.after(() => faceBrowser.close());
   const page = await openEditor(SCREENS[0], "1컷 프레임", faceBrowser);
-  await addPhoto(page, 1);
-  const open = async () => {
-    await page.waitFor("얼굴 보정", clickButton, "AI 얼굴 보정");
+  await choosePhoto(page, 1);
+  await waitForFaceGuide(page);
+  const open = async (label) => {
+    await page.waitFor("얼굴 보정 열기", clickButton, label);
     await page.waitFor("얼굴 분석 완료", () => !!document.querySelector("dialog[open]") && !document.querySelector("dialog .linear-progress"));
     const result = await page.evaluate(() => ({
       count: document.querySelectorAll("dialog[open] button[aria-label$='번째 얼굴']").length,
@@ -2600,7 +2682,7 @@ test("가족사진 얼굴 보정을 사람별로 확인한 뒤 한 번에 적용
     }));
     assert.equal(result.count, 3, result.message);
   };
-  await open();
+  await open("보정해 보기");
   await page.waitFor("두 번째 얼굴", clickButton, "2번째 얼굴");
   await page.waitFor("보정 끄기", clickButton, "보정 끄기");
   const skin = () => page.evaluate(() => document.querySelector('dialog input[aria-label="피부톤"]').valueAsNumber);
@@ -2613,7 +2695,7 @@ test("가족사진 얼굴 보정을 사람별로 확인한 뒤 한 번에 적용
   assert.ok(await skin() > 0);
   await page.waitFor("적용", clickButton, "사진에 적용");
   await page.waitFor("보정 적용", () => !document.querySelector("dialog[open]") && document.body.textContent.includes("2명 보정"));
-  await open();
+  await open("AI 얼굴 보정");
   await page.waitFor("두 번째 얼굴", clickButton, "2번째 얼굴");
   assert.equal(await skin(), 0);
   await page.waitFor("취소", clickButton, "취소");

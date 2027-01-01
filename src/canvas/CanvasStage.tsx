@@ -120,6 +120,8 @@ export type CanvasPhotoEditProps = {
   onCompareHeldChange: (held: boolean) => void;
   onEditsChange: (imageId: string, edits: PhotoEdits) => void;
   onFaceDialogLayout: (mobile: boolean | null) => void;
+  onFacePhotoLoad: (imageId: string, loaded: boolean) => void;
+  isFaceGuideOpen: boolean;
   onEraseStrokeAdd: (imageId: string, stroke: BrushStroke) => void;
   onApplyAdjustToAll: (sourceImageId: string) => void;
   toolMode: PhotoToolMode;
@@ -146,6 +148,7 @@ export type CanvasCutoutEditProps = {
 // 튜토리얼이 가리킬 편집 카드와 그 구획(카드 내용과 동작은 바꾸지 않고 자리만 알려 줌). 구획이 없으면 null입니다.
 export type CanvasTutorialAnchorRefs = {
   card: React.MutableRefObject<HTMLDivElement | null>;
+  face: React.MutableRefObject<HTMLButtonElement | null>;
   erase: React.MutableRefObject<HTMLDivElement | null>;
   color: React.MutableRefObject<HTMLDivElement | null>;
   frameColor: React.MutableRefObject<HTMLDivElement | null>;
@@ -415,10 +418,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const selectedImage = getSelectedImageFromState({ selection, selectedSlot, userImages });
   const selectedImageId = selectedImage?.id ?? null;
   const loadedPhoto = selectedImage ? loadedImages.get(selectedImage.id) : null;
-  const faceSource = loadedPhoto && loadedPhoto.url === selectedImage?.url ? loadedPhoto.image : null;
+  const currentPhoto = loadedPhoto && loadedPhoto.url === selectedImage?.url ? loadedPhoto : null;
+  const faceSource = currentPhoto?.image ?? null;
   const retouch = useFaceRetouch(selectedImage, faceSource, photoEdit.workingMaxSide, photoEdit.onEditsChange);
+  const { onFaceDialogLayout, onFacePhotoLoad } = photoEdit;
+  useEffect(() => {
+    if (currentPhoto && selectedImageId && PHOTO_EDIT_FEATURES.adjust) onFacePhotoLoad(selectedImageId, currentPhoto.image !== null);
+  }, [currentPhoto, selectedImageId, onFacePhotoLoad]);
   // 화면을 돌려도 대화상자 안에서 조절 중인 값을 잃지 않게 편집기 재마운트를 닫은 뒤로 미룹니다.
-  const { onFaceDialogLayout } = photoEdit;
   useLayoutEffect(() => {
     if (!retouch.active) return;
     onFaceDialogLayout(isTouchEditor);
@@ -3883,8 +3890,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 <>
                   {selectedImage && photoEditSections.showAdjust && !isCutoutPickMode && (
                     <button
+                      ref={tutorialAnchorRefs?.face}
                       type="button"
-                      className="linear-button linear-button--secondary"
+                      className={`linear-button linear-button--secondary${photoEdit.isFaceGuideOpen ? ' tutorial-highlight' : ''}`}
                       aria-expanded={retouch.active}
                       aria-controls={retouch.active ? 'face-retouch-dialog' : undefined}
                       disabled={!faceSource}

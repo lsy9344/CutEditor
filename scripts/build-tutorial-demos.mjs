@@ -5,6 +5,8 @@
 //   node scripts/build-tutorial-demos.mjs <가족사진> <오린 아이 PNG> <오린 가족 PNG> <전신 가족사진> [출력 폴더]
 //   출력 폴더를 빼면 public/tutorial/에 단계마다 <단계>-demo.webp(반복 애니메이션)와 <단계>-demo-still.png(정지 한 장)를
 //   씁니다. 단계는 frames, calendar, text, sticker, cutout, erase, color, frameColor입니다(16개 파일).
+//   얼굴 보정 시연 두 파일만 만들기: node scripts/build-tutorial-demos.mjs --face <가족사진> [출력 폴더]
+//   가족사진은 위쪽 ①~⑤ 시연에 쓰인 family-9x16.png를 사용합니다.
 //   ffmpeg(libwebp_anim, drawtext 포함)와 ffprobe가 PATH에 있어야 합니다. 예: sudo apt install ffmpeg / brew install ffmpeg
 //
 // 지금 들어 있는 시연 사진(원본은 저장소에 넣지 않음)
@@ -1234,6 +1236,115 @@ const buildColorDemo = (assets) => {
   return { total, loopFadeFrames, render, cursorRestFrame: keys[keys.length - 1][0], still: render(total - loopFadeFrames - 1, { cursor: false }) };
 };
 
+// ---- AI 얼굴 보정 ----
+// 기존 AI 합성 가족사진의 세 얼굴에 검출 위치를 표시해 사용 순서를 보여 줍니다.
+// 사진 화소에는 가상의 보정을 하지 않습니다. 아래 좌표는 family-9x16.png(941×1672)의 얼굴 위치입니다.
+const FACE_GUIDE_BOXES = [
+  [102, 625, 216, 245],
+  [397, 743, 186, 212],
+  [642, 591, 225, 253],
+];
+const FACE_OPEN = { ...CARD_BUTTON, y: PANEL_INNER.y + 10, height: 54 };
+const FACE_NATURAL = { ...CARD_BUTTON, y: PANEL_INNER.y + 118, height: 38 };
+const FACE_BRIGHT = { ...CARD_BUTTON, y: PANEL_INNER.y + 170, height: 38 };
+const FACE_APPLY = { ...CARD_BUTTON, y: PANEL_INNER.y + 272, height: 54 };
+
+const drawFaceGuideBox = (image, box) => {
+  const [sourceX, sourceY, sourceWidth, sourceHeight] = box;
+  const x = PRINT_INNER.x + sourceX * PRINT.width / 941;
+  const y = PRINT_INNER.y + sourceY * PRINT.height / 1672;
+  const right = x + sourceWidth * PRINT.width / 941;
+  const bottom = y + sourceHeight * PRINT.height / 1672;
+  const corner = 10;
+  const corners = [
+    [[x, y + corner], [x, y], [x + corner, y]],
+    [[right - corner, y], [right, y], [right, y + corner]],
+    [[right, bottom - corner], [right, bottom], [right - corner, bottom]],
+    [[x + corner, bottom], [x, bottom], [x, bottom - corner]],
+  ];
+  for (const points of corners) {
+    drawPolyline(image, points, 5, COLORS.ink);
+    drawPolyline(image, points, 3, COLORS.selected);
+  }
+};
+
+const loadFaceGuideAssets = (photoPath, workDir) => {
+  const size = readSize(photoPath);
+  if (size.width !== 941 || size.height !== 1672) fail('--face 모드는 시연 가족사진 family-9x16.png(941×1672)를 사용해 주세요.');
+  const renderLabel = createLabelRenderer(workDir);
+  return {
+    photo: readRgba(photoPath, PRINT.width, PRINT.height),
+    cursor: createCursorSprite(),
+    labels: {
+      open: [renderLabel('AI 얼굴', LABEL_SIZE), renderLabel('보정', LABEL_SIZE)],
+      finding: renderLabel('얼굴 찾는 중', 17),
+      count: renderLabel('전체 3명', LABEL_SIZE),
+      natural: renderLabel('자연스럽게', 19),
+      bright: renderLabel('화사하게', LABEL_SIZE),
+      apply: [renderLabel('사진에', LABEL_SIZE), renderLabel('적용', LABEL_SIZE)],
+      applied: renderLabel('적용 완료', LABEL_SIZE),
+    },
+  };
+};
+
+const buildFaceDemo = (assets) => {
+  const openPress = 12;
+  const detectedAt = 24;
+  const naturalPress = 39;
+  const applyPress = 57;
+  const total = 82;
+  const open = buttonCenter(FACE_OPEN);
+  const natural = buttonCenter(FACE_NATURAL);
+  const apply = buttonCenter(FACE_APPLY);
+  const keys = [
+    [0, CURSOR_REST], [3, CURSOR_REST], [openPress - 1, open], [openPress + 4, open],
+    [naturalPress - 1, natural], [naturalPress + 4, natural],
+    [applyPress - 1, apply], [applyPress + 4, apply], [73, CURSOR_REST],
+  ];
+  const isPressed = (frame, pressFrame) => frame >= pressFrame && frame < pressFrame + 3;
+  const drawTwoLines = (image, sprites, center) => {
+    drawCentered(image, sprites[0], center.x, center.y - 12);
+    drawCentered(image, sprites[1], center.x, center.y + 12);
+  };
+  const card = createPrintCard(assets);
+  const render = (frame, { cursor = true } = {}) => {
+    const image = createStage();
+    drawPanel(image);
+    drawPrintCard(image, card);
+    const opened = frame > openPress;
+    const applied = frame > applyPress + 3;
+    const openCenter = drawButton(image, FACE_OPEN, opened && !applied ? COLORS.selected : PRIMARY_FILL, isPressed(frame, openPress));
+    drawTwoLines(image, assets.labels.open, openCenter);
+    if (opened && frame < detectedAt + 4) {
+      drawCentered(image, assets.labels.finding, PANEL_CENTER_X, PANEL_INNER.y + 94);
+    }
+    if (frame >= detectedAt + 4 && !applied) {
+      drawCentered(image, assets.labels.count, PANEL_CENTER_X, PANEL_INNER.y + 94);
+      const naturalCenter = drawButton(image, FACE_NATURAL, frame > naturalPress ? COLORS.selected : SECONDARY_FILL, isPressed(frame, naturalPress));
+      drawCentered(image, assets.labels.natural, naturalCenter.x, naturalCenter.y);
+      const brightCenter = drawButton(image, FACE_BRIGHT, SECONDARY_FILL);
+      drawCentered(image, assets.labels.bright, brightCenter.x, brightCenter.y);
+      const applyCenter = drawButton(image, FACE_APPLY, PRIMARY_FILL, isPressed(frame, applyPress));
+      drawTwoLines(image, assets.labels.apply, applyCenter);
+    }
+    if (!applied) {
+      FACE_GUIDE_BOXES.forEach((box, index) => {
+        if (frame >= detectedAt + index * 2) drawFaceGuideBox(image, box);
+      });
+    } else {
+      drawCentered(image, assets.labels.applied, PANEL_CENTER_X, PANEL_INNER.y + 94);
+    }
+    if (cursor) {
+      drawRipple(image, open, frame, openPress);
+      drawRipple(image, natural, frame, naturalPress);
+      drawRipple(image, apply, frame, applyPress);
+      drawCursor(image, assets, pathAt(keys, frame));
+    }
+    return image;
+  };
+  return { total, render, cursorRestFrame: 73, still: render(applyPress - 1, { cursor: false }) };
+};
+
 // ---- ⑧ 프레임 색 ----
 
 // 앱의 기본 프레임 색 목록(public/config/frame_palette.json)과 같은 순서입니다. 흰색에서 분홍, 민트를 차례로 누릅니다.
@@ -1576,6 +1687,20 @@ const publishDemos = (files, outDir) => {
 };
 
 const main = () => {
+  if (process.argv[2] === '--face') {
+    const [photoArg, outArg] = process.argv.slice(3);
+    if (!photoArg) fail('사용법: node scripts/build-tutorial-demos.mjs --face <가족사진> [출력 폴더]');
+    const outDir = resolve(outArg ?? join(REPO, 'public', 'tutorial'));
+    checkFfmpeg();
+    const workDir = mkdtempSync(join(tmpdir(), 'tutorial-face-demo-'));
+    try {
+      const assets = loadFaceGuideAssets(resolve(photoArg), workDir);
+      publishDemos(encodeDemo('face', buildFaceDemo(assets), workDir), outDir);
+    } finally {
+      rmSync(workDir, { recursive: true, force: true });
+    }
+    return;
+  }
   const [photoArg, kidArg, familyArg, fullbodyArg, outArg] = process.argv.slice(2);
   if (!photoArg || !kidArg || !familyArg || !fullbodyArg) fail('사용법: node scripts/build-tutorial-demos.mjs <가족사진> <오린 아이 PNG> <오린 가족 PNG> <전신 가족사진> [출력 폴더]');
   const outDir = resolve(outArg ?? join(REPO, 'public', 'tutorial'));

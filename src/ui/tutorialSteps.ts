@@ -2,7 +2,7 @@ import type { PhotoEditSections } from "../photo/photoEditFeatures";
 
 // 왼쪽 메뉴(데스크톱 레일·휴대폰 툴바) 버튼을 가리키는 단계와 오른쪽 편집 카드를 가리키는 단계
 export type TutorialMenuTarget = "frames" | "calendar" | "text" | "sticker" | "cutout" | "save";
-export type TutorialCardTarget = "erase" | "color" | "frameColor";
+export type TutorialCardTarget = "face" | "erase" | "color" | "frameColor";
 export type TutorialTarget = TutorialMenuTarget | TutorialCardTarget;
 export type TutorialStep = {
   target: TutorialTarget;
@@ -11,7 +11,14 @@ export type TutorialStep = {
   title: string;
   description: string;
 };
-export type TutorialMode = "quick" | "full";
+export type TutorialMode = "quick" | "full" | "face";
+
+// 작품에 첫 사진을 넣었을 때만 여는 한 장 안내입니다. 기존 사용법 단계 수는 유지합니다.
+export const FACE_TUTORIAL_STEPS: TutorialStep[] = [{
+  target: "face",
+  title: "AI 얼굴 보정",
+  description: "가족 모두를 한 번에 보정해요.\n얼굴을 누르면 그 사람만 따로 조절할 수 있어요.",
+}];
 
 const STEP_NUMBERS = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨"];
 
@@ -141,11 +148,11 @@ export type TutorialDemoImage = { src: string; width: number; height: number };
 // 시연 그림이 있는 단계(scripts/build-tutorial-demos.mjs로 만듦). 저장은 글만 둡니다.
 // 표의 키가 대상 이름과 정확히 같아야 해서(빠지거나 남으면 tsc 오류) 대상이 늘어도 목록이 어긋나지 않습니다.
 const DEMO_TARGETS: Record<Exclude<TutorialTarget, "save">, true> = {
-  frames: true, calendar: true, text: true, sticker: true, cutout: true, erase: true, color: true, frameColor: true,
+  frames: true, calendar: true, text: true, sticker: true, cutout: true, face: true, erase: true, color: true, frameColor: true,
 };
 export const isTutorialDemoTarget = (target: TutorialTarget): boolean => Object.prototype.hasOwnProperty.call(DEMO_TARGETS, target);
 
-const CARD_TARGETS: Record<TutorialCardTarget, true> = { erase: true, color: true, frameColor: true };
+const CARD_TARGETS: Record<TutorialCardTarget, true> = { face: true, erase: true, color: true, frameColor: true };
 export const isTutorialCardTarget = (target: TutorialTarget): target is TutorialCardTarget => Object.prototype.hasOwnProperty.call(CARD_TARGETS, target);
 
 // 단계별 말풍선 자리. 왼쪽 메뉴 단계는 화면마다 메뉴 버튼 옆(데스크톱 레일 오른쪽, 휴대폰 세로 툴바 위, 낮은 가로 툴바 왼쪽)이고,
@@ -177,7 +184,8 @@ export const getTutorialCardScrollDelta = ({ placement, rect, tooltipHeight, vis
   visibleTop?: number;
   visibleBottom: number;
 }): number => {
-  if (placement === "above") return rect.top - getCardVisibleTop(tooltipHeight, visibleTop);
+  // 정수로 반올림되는 scrollTop 때문에 버튼 윗변이 가려지지 않도록 아래쪽에 맞춥니다.
+  if (placement === "above") return Math.floor(rect.top - getCardVisibleTop(tooltipHeight, visibleTop));
   if (rect.top < visibleTop) return rect.top - visibleTop - TUTORIAL_TOOLTIP_MARGIN;
   const bottom = rect.top + rect.height;
   if (bottom > visibleBottom) return Math.min(bottom - visibleBottom + TUTORIAL_TOOLTIP_MARGIN, rect.top - visibleTop - TUTORIAL_TOOLTIP_MARGIN);
