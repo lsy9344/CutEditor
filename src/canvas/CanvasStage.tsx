@@ -40,7 +40,7 @@ import {
 import { getAutoFitZoomChange, getEraseZoomView, getPickZoomView, getZoomToFit, PICK_GUIDE_SIDE_SPACE } from "./zoomSizing";
 import { getFreedPointerIds, KONVA_MOUSE_POINTER_ID } from "./pointerCapture";
 import { cleanupTransformer, guardTransformerAnchors } from "./transformerSafety";
-import { FACE_FIELDS, FACE_PRESETS, useFaceRetouch } from "../hooks/useFaceRetouch";
+import { FACE_FIELDS, FACE_PRESETS, useFaceRetouch, type FaceRetouchAnalytics, type FaceRetouchApplySummary } from "../hooks/useFaceRetouch";
 import { useHoldRepeat } from "../hooks/useHoldRepeat";
 import { getReadableMarkColor } from "../utils/colorContrast";
 import { getStickerAssetCandidates } from "../utils/stickerAssetCandidates";
@@ -119,6 +119,8 @@ export type CanvasPhotoEditProps = {
   compareHeld: boolean;
   onCompareHeldChange: (held: boolean) => void;
   onEditsChange: (imageId: string, edits: PhotoEdits) => void;
+  onFaceApply: (imageId: string, edits: PhotoEdits, summary: FaceRetouchApplySummary) => void;
+  faceAnalytics?: FaceRetouchAnalytics;
   onFaceDialogLayout: (mobile: boolean | null) => void;
   onFacePhotoLoad: (imageId: string, loaded: boolean) => void;
   isFaceGuideOpen: boolean;
@@ -420,7 +422,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const loadedPhoto = selectedImage ? loadedImages.get(selectedImage.id) : null;
   const currentPhoto = loadedPhoto && loadedPhoto.url === selectedImage?.url ? loadedPhoto : null;
   const faceSource = currentPhoto?.image ?? null;
-  const retouch = useFaceRetouch(selectedImage, faceSource, photoEdit.workingMaxSide, photoEdit.onEditsChange);
+  const retouch = useFaceRetouch(selectedImage, faceSource, photoEdit.workingMaxSide, photoEdit.onFaceApply, photoEdit.faceAnalytics);
   const { onFaceDialogLayout, onFacePhotoLoad } = photoEdit;
   useEffect(() => {
     if (currentPhoto && selectedImageId && PHOTO_EDIT_FEATURES.adjust) onFacePhotoLoad(selectedImageId, currentPhoto.image !== null);
