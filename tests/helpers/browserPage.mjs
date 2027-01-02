@@ -1,7 +1,8 @@
 /* global document -- closeFeatureIntro는 브라우저 안에서 돕니다 */
 // 화면 배치(실제로 보이고 눌리는 자리)를 재는 시험용. 새 의존성 없이 설치된 Chromium을 DevTools 프로토콜로 엽니다.
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -145,7 +146,7 @@ export const launchBrowser = async (browserPath, { webgl = false } = {}) => {
       clearTimeout(timeout);
       socket.close();
     }
-    rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    await rm(profileDir, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
   };
   return { openPage, close };
 };
