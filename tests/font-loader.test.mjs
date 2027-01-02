@@ -49,16 +49,16 @@ test("폰트 목록을 등록해도 폰트 파일은 받지 않는다", async ()
   const fontLoader = createFontLoader(browserFonts);
 
   fontLoader.register([
-    { name: "Aritaburi", path: "/font/Aritaburi.ttf" },
-    { name: "온글잎 박다현체", path: "/font/온글잎 박다현체.ttf" },
+    { name: "Aritaburi", path: "/font/Aritaburi.woff2" },
+    { name: "온글잎 박다현체", path: "/font/온글잎 박다현체.woff2" },
   ]);
 
   assert.deepEqual(browserFonts.loadCalls, []);
   assert.deepEqual(
     browserFonts.added.map((face) => [face.family, face.url]),
     [
-      ["Aritaburi", "/font/Aritaburi.ttf"],
-      ["온글잎 박다현체", "/font/온글잎 박다현체.ttf"],
+      ["Aritaburi", "/font/Aritaburi.woff2"],
+      ["온글잎 박다현체", "/font/온글잎 박다현체.woff2"],
     ],
   );
   assert.equal(fontLoader.isReady("Aritaburi"), false);
@@ -69,8 +69,8 @@ test("같은 폰트를 여러 번 요청해도 한 번만 받고, 받은 뒤 준
   const browserFonts = createFakeBrowserFonts();
   const fontLoader = createFontLoader(browserFonts);
   fontLoader.register([
-    { name: "Aritaburi", path: "/font/Aritaburi.ttf" },
-    { name: "DungGeunMo", path: "/font/DungGeunMo.ttf" },
+    { name: "Aritaburi", path: "/font/Aritaburi.woff2" },
+    { name: "DungGeunMo", path: "/font/DungGeunMo.woff2" },
   ]);
 
   const first = fontLoader.ensureLoaded(["Aritaburi"]);
@@ -113,7 +113,7 @@ test("폰트 받기에 실패하면 기다림은 끝나지만 준비된 것으�
     addFace: () => {},
     removeFace: () => {},
   });
-  fontLoader.register([{ name: "Aritaburi", path: "/font/Aritaburi.ttf" }]);
+  fontLoader.register([{ name: "Aritaburi", path: "/font/Aritaburi.woff2" }]);
 
   const failedFontFamilies = await fontLoader.ensureLoaded(["Aritaburi"]);
 
@@ -143,15 +143,15 @@ test("받기에 실패한 폰트는 다음 요청 때 새로 받는다", async (
     addFace: () => {},
     removeFace: (face) => removed.push(face.status),
   });
-  fontLoader.register([{ name: "Aritaburi", path: "/font/Aritaburi.ttf" }]);
+  fontLoader.register([{ name: "Aritaburi", path: "/font/Aritaburi.woff2" }]);
 
   await fontLoader.ensureLoaded(["Aritaburi"]);
   shouldFail = false;
   await fontLoader.ensureLoaded(["Aritaburi"]);
 
   assert.deepEqual(attempts, [
-    ["Aritaburi", "/font/Aritaburi.ttf"],
-    ["Aritaburi", "/font/Aritaburi.ttf"],
+    ["Aritaburi", "/font/Aritaburi.woff2"],
+    ["Aritaburi", "/font/Aritaburi.woff2"],
   ]);
   assert.deepEqual(removed, ["error"]);
   assert.equal(fontLoader.isReady("Aritaburi"), true);
@@ -206,7 +206,7 @@ test("화면이 먼저 받다가 실패한 폰트도 요청하면 새로 받는�
     addFace: () => {},
     removeFace: () => {},
   });
-  fontLoader.register([{ name: "Aritaburi", path: "/font/Aritaburi.ttf" }]);
+  fontLoader.register([{ name: "Aritaburi", path: "/font/Aritaburi.woff2" }]);
   created[0].status = "error";
 
   await fontLoader.ensureLoaded(["Aritaburi"]);
@@ -233,7 +233,7 @@ test("폰트 받기에 실패하는 동안 기준 폭을 남기고, 다시 받�
     addFace: () => {},
     removeFace: () => {},
   });
-  fontLoader.register([{ name: "Aritaburi", path: "/font/Aritaburi.ttf" }]);
+  fontLoader.register([{ name: "Aritaburi", path: "/font/Aritaburi.woff2" }]);
   // 대체 폰트로 잰 312px가 들어가 있고, 받기 전 기준 폭은 0(최소 폭만 사용)이다.
   const textsWithFallbackWidth = [{ fontFamily: "Aritaburi", boxWidth: 312, boxWidthBeforeFontLoad: 0 }];
   const measureWithCurrentFont = () => (fontLoader.isReady("Aritaburi") ? 305 : 312);
@@ -270,8 +270,8 @@ test("받기에 실패한 폰트는 실패로 표시해, 화면이 글자를 고
     removeFace: () => {},
   });
   fontLoader.register([
-    { name: "Aritaburi", path: "/font/Aritaburi.ttf" },
-    { name: "DungGeunMo", path: "/font/DungGeunMo.ttf" },
+    { name: "Aritaburi", path: "/font/Aritaburi.woff2" },
+    { name: "DungGeunMo", path: "/font/DungGeunMo.woff2" },
   ]);
 
   assert.equal(fontLoader.hasFailed("Aritaburi"), false);
@@ -316,10 +316,10 @@ test("목록을 받기 전에 등록한 기본 글꼴은 저장 대기가 파일
   const browserFonts = createFakeBrowserFonts();
   const fontLoader = createFontLoader(browserFonts);
 
-  assert.deepEqual(DEFAULT_FONT, { name: "Aritaburi", path: "/font/Aritaburi.ttf" });
+  assert.deepEqual(DEFAULT_FONT, { name: "Aritaburi", path: "/font/Aritaburi.woff2" });
   fontLoader.register([DEFAULT_FONT]);
 
-  // 등록만 하고 받지는 않는다(편집 화면 진입 때 .ttf 0건).
+  // 등록만 하고 받지는 않는다(편집 화면 진입 때 .woff2 0건).
   assert.deepEqual(browserFonts.loadCalls, []);
   assert.equal(fontLoader.isReady("Aritaburi"), false);
 
@@ -333,8 +333,8 @@ test("목록을 받기 전에 등록한 기본 글꼴은 저장 대기가 파일
   assert.equal(waitFinished, false);
 
   fontLoader.register([
-    { name: "Aritaburi", path: "/font/Aritaburi.ttf" },
-    { name: "DungGeunMo", path: "/font/DungGeunMo.ttf" },
+    { name: "Aritaburi", path: "/font/Aritaburi.woff2" },
+    { name: "DungGeunMo", path: "/font/DungGeunMo.woff2" },
   ]);
   assert.deepEqual(
     browserFonts.added.map((face) => face.family),
@@ -348,7 +348,7 @@ test("목록을 받기 전에 등록한 기본 글꼴은 저장 대기가 파일
 
 test("많이 고른 글씨체를 정한 순서대로 맨 앞에 두고 나머지는 원래 순서를 지킨다", async () => {
   const { orderPopularFontsFirst, POPULAR_FONT_NAMES } = await loadTsModule("src/utils/fontLoader.ts");
-  const manifest = JSON.parse(readFileSync("public/font/fonts.json", "utf8")).map((fileName) => ({ name: fileName.replace(/\.ttf$/i, "") }));
+  const manifest = JSON.parse(readFileSync("public/font/fonts.json", "utf8")).map((fileName) => ({ name: fileName.replace(/\.woff2$/i, "") }));
   const ordered = orderPopularFontsFirst(manifest).map((font) => font.name);
 
   assert.deepEqual(ordered.slice(0, POPULAR_FONT_NAMES.length), POPULAR_FONT_NAMES, "많이 고른 글씨체는 모두 실제 목록에 있어야 합니다");

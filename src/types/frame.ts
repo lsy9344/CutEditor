@@ -95,13 +95,16 @@ const normalizeFrameLayout = (layout: FrameLayout): FrameLayout => {
   };
 };
 
+// 같은 흰색 오버레이를 사용하는 프레임은 이미지 파일 하나를 공유한다.
+const SHARED_FRAME_IMAGE = "/frame/4_v_1.png";
+
 const RAW_FRAME_LAYOUTS: Record<FrameType, FrameLayout> = {
 
   // 1컷
   "1l": {
     id: "1l",
     name: "1컷 레터링",
-    imagePath: "/frame/1_l.png",
+    imagePath: SHARED_FRAME_IMAGE,
     canvasWidth: VERTICAL.width,
     canvasHeight: VERTICAL.height,
     frameColor: "#ffffff",
@@ -113,7 +116,7 @@ const RAW_FRAME_LAYOUTS: Record<FrameType, FrameLayout> = {
   "1f": {
     id: "1f",
     name: "1컷 프레임",
-    imagePath: "/frame/1_v.png",
+    imagePath: SHARED_FRAME_IMAGE,
     canvasWidth: VERTICAL.width,
     canvasHeight: VERTICAL.height,
     frameColor: "#ffffff",
@@ -138,7 +141,7 @@ const RAW_FRAME_LAYOUTS: Record<FrameType, FrameLayout> = {
   "2v_1": {
     id: "2v_1",
     name: "2컷 세로 1",
-    imagePath: "/frame/2_v.png",
+    imagePath: SHARED_FRAME_IMAGE,
     canvasWidth: VERTICAL.width,
     canvasHeight: VERTICAL.height,
     frameColor: "#ffffff",
@@ -152,7 +155,7 @@ const RAW_FRAME_LAYOUTS: Record<FrameType, FrameLayout> = {
   /*  "4h": {
       id: "4h",
       name: "4컷 가로",
-      imagePath: "/frame/9_v.png",
+      imagePath: SHARED_FRAME_IMAGE,
       canvasWidth: HORIZONTAL.width,
       canvasHeight: HORIZONTAL.height,
       frameColor: "#ffffff",
@@ -168,7 +171,7 @@ const RAW_FRAME_LAYOUTS: Record<FrameType, FrameLayout> = {
   /*"6h": {
     id: "6h",
     name: "6컷 가로",
-    imagePath: "/frame/9_v.png",
+    imagePath: SHARED_FRAME_IMAGE,
     canvasWidth: HORIZONTAL.width,
     canvasHeight: HORIZONTAL.height,
     frameColor: "#ffffff",
@@ -186,7 +189,7 @@ const RAW_FRAME_LAYOUTS: Record<FrameType, FrameLayout> = {
   /*"9h": {
     id: "9h",
     name: "9컷 가로",
-    imagePath: "/frame/9_v.png",
+    imagePath: SHARED_FRAME_IMAGE,
     canvasWidth: HORIZONTAL.width,
     canvasHeight: HORIZONTAL.height,
     frameColor: "#ffffff",
@@ -204,7 +207,7 @@ const RAW_FRAME_LAYOUTS: Record<FrameType, FrameLayout> = {
   },*/
   // 9컷 (기존)
   "9v_1": {
-    id: "9v_1", name: "9컷 세로 1", imagePath: "/frame/9_v.png", canvasWidth: VERTICAL.width, canvasHeight: VERTICAL.height, frameColor: "#ffffff",
+    id: "9v_1", name: "9컷 세로 1", imagePath: SHARED_FRAME_IMAGE, canvasWidth: VERTICAL.width, canvasHeight: VERTICAL.height, frameColor: "#ffffff",
     slots: [
       { id: "slot-1", x: 20, y: 60, width: 140, height: 180 }, { id: "slot-2", x: 172, y: 60, width: 140, height: 180 }, { id: "slot-3", x: 324, y: 60, width: 140, height: 180 },
       { id: "slot-4", x: 20, y: 252, width: 140, height: 180 }, { id: "slot-5", x: 172, y: 252, width: 140, height: 180 }, { id: "slot-6", x: 324, y: 252, width: 140, height: 180 },
@@ -231,7 +234,7 @@ const RAW_FRAME_LAYOUTS: Record<FrameType, FrameLayout> = {
   "4v_1": {
     id: "4v_1",
     name: "4컷 세로 1",
-    imagePath: "/frame/4_v_1.png",
+    imagePath: SHARED_FRAME_IMAGE,
     canvasWidth: VERTICAL.width,
     canvasHeight: VERTICAL.height,
     frameColor: "#ffffff",
@@ -319,7 +322,7 @@ const RAW_FRAME_LAYOUTS: Record<FrameType, FrameLayout> = {
   "6v_1": {
     id: "6v_1",
     name: "6컷 세로 1",
-    imagePath: "/frame/6_v_1.png",
+    imagePath: SHARED_FRAME_IMAGE,
     canvasWidth: VERTICAL.width,
     canvasHeight: VERTICAL.height,
     frameColor: "#ffffff",

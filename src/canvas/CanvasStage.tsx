@@ -1,6 +1,13 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
-import { Stage, Layer, Image as KonvaImage, Rect, Group, Text, Line, Circle, Transformer } from "react-konva";
-import Konva from "konva";
+import { Stage, Layer, Image as KonvaImage, Rect, Group, Text, Line, Circle, Transformer } from "react-konva/es/ReactKonvaCore";
+import type Konva from "konva";
+import KonvaCore from "konva/lib/Core";
+import "konva/lib/shapes/Image";
+import "konva/lib/shapes/Rect";
+import "konva/lib/shapes/Text";
+import "konva/lib/shapes/Line";
+import "konva/lib/shapes/Circle";
+import "konva/lib/shapes/Transformer";
 import type { Template } from "../state/types";
 import type { UserImage } from "../types/frame";
 import type { EditorLayout } from "../types/editorLayout";
@@ -40,7 +47,7 @@ import {
 import { getAutoFitZoomChange, getEraseZoomView, getPickZoomView, getZoomToFit, PICK_GUIDE_SIDE_SPACE } from "./zoomSizing";
 import { getFreedPointerIds, KONVA_MOUSE_POINTER_ID } from "./pointerCapture";
 import { cleanupTransformer, guardTransformerAnchors } from "./transformerSafety";
-import { FACE_FIELDS, FACE_PRESETS, useFaceRetouch } from "../hooks/useFaceRetouch";
+import { FACE_FIELDS, FACE_PRESETS, useFaceRetouch, type FaceRetouchAnalytics, type FaceRetouchApplySummary } from "../hooks/useFaceRetouch";
 import { useHoldRepeat } from "../hooks/useHoldRepeat";
 import { getReadableMarkColor } from "../utils/colorContrast";
 import { getStickerAssetCandidates } from "../utils/stickerAssetCandidates";
@@ -104,8 +111,8 @@ const PHOTO_DETAIL_BUTTON_STYLE = { ...DETAIL_BUTTON_STYLE, minHeight: '44px' } 
 const PHOTO_PANEL_BUTTON_STYLE = { minHeight: '44px', fontSize: '14px' } as const;
 
 // 모바일에서 드래그 중에도 동일 노드가 터치 이벤트를 계속 받도록 유지한다.
-Konva.hitOnDragEnabled = true;
-Konva.capturePointerEventsEnabled = true;
+KonvaCore.hitOnDragEnabled = true;
+KonvaCore.capturePointerEventsEnabled = true;
 
 export type CanvasHistoryControls = {
   canUndo: boolean;
@@ -119,6 +126,8 @@ export type CanvasPhotoEditProps = {
   compareHeld: boolean;
   onCompareHeldChange: (held: boolean) => void;
   onEditsChange: (imageId: string, edits: PhotoEdits) => void;
+  onFaceApply: (imageId: string, edits: PhotoEdits, summary: FaceRetouchApplySummary) => void;
+  faceAnalytics?: FaceRetouchAnalytics;
   onFaceDialogLayout: (mobile: boolean | null) => void;
   onFacePhotoLoad: (imageId: string, loaded: boolean) => void;
   isFaceGuideOpen: boolean;
@@ -420,7 +429,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const loadedPhoto = selectedImage ? loadedImages.get(selectedImage.id) : null;
   const currentPhoto = loadedPhoto && loadedPhoto.url === selectedImage?.url ? loadedPhoto : null;
   const faceSource = currentPhoto?.image ?? null;
-  const retouch = useFaceRetouch(selectedImage, faceSource, photoEdit.workingMaxSide, photoEdit.onEditsChange);
+  const retouch = useFaceRetouch(selectedImage, faceSource, photoEdit.workingMaxSide, photoEdit.onFaceApply, photoEdit.faceAnalytics);
   const { onFaceDialogLayout, onFacePhotoLoad } = photoEdit;
   useEffect(() => {
     if (currentPhoto && selectedImageId && PHOTO_EDIT_FEATURES.adjust) onFacePhotoLoad(selectedImageId, currentPhoto.image !== null);

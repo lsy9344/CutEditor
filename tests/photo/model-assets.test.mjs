@@ -68,7 +68,7 @@ test("segmentation model paths point to the hashed files", () => {
 test("vercel.json sets immutable only on hashed segmentation and face model URLs", () => {
   const text = readFileSync("vercel.json", "utf8");
   const config = JSON.parse(text);
-  assert.deepEqual(Object.keys(config), ["headers"]);
+  assert.deepEqual(Object.keys(config).sort(), ["headers", "rewrites"]);
   const [commonRule, ...modelRules] = config.headers;
   assert.deepEqual(commonRule, {
     source: "/(.*)",

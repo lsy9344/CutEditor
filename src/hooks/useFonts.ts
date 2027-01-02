@@ -13,19 +13,19 @@ export const useFonts = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // public/font 에서 .ttf 목록을 동적으로 가져오기
-  const getPublicTtfList = async (): Promise<string[]> => {
+  // public/font의 manifest에는 글꼴별로 파일 한 개만 들어간다.
+  const getPublicFontList = async (): Promise<string[]> => {
     // 1) manifest 우선: /public/font/fonts.json -> /font/fonts.json 으로 제공됨
     try {
       const res = await fetch('/font/fonts.json', { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data)) {
-          // ["A.ttf", "B.ttf"] 형태
-          return data.filter((f) => /\.ttf$/i.test(f));
+          // ["A.woff2", "B.woff2"] 형태
+          return data.filter((f) => /\.(?:woff2|ttf)$/i.test(f));
         }
         if (data && typeof data === 'object' && Array.isArray((data as { files?: string[] }).files)) {
-          return (data as { files: string[] }).files.filter((f: string) => /\\.ttf$/.test(f));
+          return (data as { files: string[] }).files.filter((f: string) => /\.(?:woff2|ttf)$/i.test(f));
         }
       }
     } catch {
@@ -37,7 +37,7 @@ export const useFonts = () => {
       const res = await fetch('/font/', { cache: 'no-store' });
       if (res.ok) {
         const html = await res.text();
-        const matches = Array.from(html.matchAll(/href\s*=\s*"([^"]+\.ttf)"/gi));
+        const matches = Array.from(html.matchAll(/href\s*=\s*"([^"]+\.(?:woff2|ttf))"/gi));
         const files = matches
           .map((m) => m[1])
           .map((href) => href.split('/').pop() as string)
@@ -49,17 +49,17 @@ export const useFonts = () => {
     }
 
     // 3) 마지막 폴백: 알려진 파일명 (프로젝트에 포함된 기본 폰트)
-    return ['GowunBatang-Regular.ttf', 'NanumSquareL.ttf'];
+    return ['Aritaburi.woff2', 'GowunBatang-Regular.woff2'];
   };
 
   // 이름 목록만 만든다. 폰트 파일은 fontLoader가 필요할 때만 받는다.
   const loadFontsFromDirectory = async (): Promise<FontInfo[]> => {
     try {
-      const ttfFiles = await getPublicTtfList();
-      const fontInfos = ttfFiles
-        .filter((fileName) => /\.ttf$/i.test(fileName))
+      const fontFiles = await getPublicFontList();
+      const fontInfos = fontFiles
+        .filter((fileName) => /\.(?:woff2|ttf)$/i.test(fileName))
         .map((fileName) => {
-          const fontName = fileName.replace(/\.ttf$/i, '');
+          const fontName = fileName.replace(/\.(?:woff2|ttf)$/i, '');
           return {
             name: fontName,
             displayName: getFontDisplayName(fontName),

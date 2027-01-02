@@ -7,13 +7,18 @@ const MANIFEST_PATH = join(FONT_DIR, 'fonts.json');
 async function main() {
   try {
     const entries = await readdir(FONT_DIR, { withFileTypes: true });
-    const ttfFiles = entries
-      .filter((e) => e.isFile() && /\.ttf$/i.test(e.name))
-      .map((e) => e.name)
-      .sort((a, b) => a.localeCompare(b));
+    const byFamily = new Map();
+    for (const entry of entries) {
+      if (!entry.isFile() || !/\.(woff2|ttf)$/i.test(entry.name)) continue;
+      const family = entry.name.replace(/\.(woff2|ttf)$/i, '');
+      if (!byFamily.has(family) || /\.woff2$/i.test(entry.name)) {
+        byFamily.set(family, entry.name);
+      }
+    }
+    const fontFiles = [...byFamily.values()].sort((a, b) => a.localeCompare(b, 'en'));
 
-    await writeFile(MANIFEST_PATH, JSON.stringify(ttfFiles, null, 2) + '\n', 'utf8');
-    console.log(`Generated fonts.json with ${ttfFiles.length} entries.`);
+    await writeFile(MANIFEST_PATH, JSON.stringify(fontFiles, null, 2) + '\n', 'utf8');
+    console.log(`Generated fonts.json with ${fontFiles.length} entries.`);
   } catch (err) {
     console.error('Failed to generate fonts.json:', err);
     process.exitCode = 1;

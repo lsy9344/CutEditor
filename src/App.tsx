@@ -58,7 +58,8 @@ import { fontLoader, resolveWithinTimeout } from './utils/fontLoader'
 import { getCategorySelectionOutcome, getFrameSelectionDecision, getLayoutSelectionDecision, getPhotoHandling, hasLayoutContent, normalizeFrameType, type LayoutRef, type PhotoHandling } from './utils/frameChangeFlow'
 import { createLatestRequest } from './utils/latestRequest'
 import type { BrushStroke, PhotoEdits } from './photo/photoEdits'
-import { appendEraseStroke, copyAdjustToAll, createDefaultPhotoEdits } from './photo/photoEdits'
+import { appendEraseStroke, copyAdjustToAll, createDefaultPhotoEdits, hasFaceEffect } from './photo/photoEdits'
+import type { FaceRetouchApplySummary, FaceRetouchCancelStage, FaceRetouchFailReason } from './hooks/useFaceRetouch'
 import type { BrushSize, LayoutMediaMatches, PhotoToolMode } from './photo/photoTool'
 import { LAYOUT_MEDIA_QUERIES, shouldEndPhotoEraseOnLayoutChange, shouldKeepCutoutPickMode, shouldKeepPhotoEraseMode } from './photo/photoTool'
 import { PHOTO_WORKING_MAX_SIDE } from './photo/photoRender'
@@ -1880,6 +1881,44 @@ function App() {
     }));
   }
 
+  const handleFaceRetouchApply = (imageId: string, edits: PhotoEdits, summary: FaceRetouchApplySummary) => {
+    trackUsage('face_retouch_apply', {
+      face_count: summary.faceCount,
+      retouched_face_count: summary.retouchedFaceCount,
+      face_preset: summary.presetId,
+      edited_individual: summary.editedIndividual,
+      used_compare: summary.usedCompare,
+    });
+    setEditorState((previous) => ({
+      ...previous,
+      userImages: previous.userImages.map((image) => (image.id === imageId ? { ...image, edits } : image)),
+    }));
+  }
+
+  const handleFaceRetouchOpen = ({ hasExistingRetouch }: { hasExistingRetouch: boolean }) => {
+    trackUsage('face_retouch_open', { has_existing_retouch: hasExistingRetouch });
+  }
+
+  const handleFaceRetouchReady = ({ faceCount, durationMs, fromCache }: { faceCount: number; durationMs: number; fromCache: boolean }) => {
+    trackUsage('face_retouch_ready', { face_count: faceCount, duration_ms: durationMs, from_cache: fromCache });
+  }
+
+  const handleFaceRetouchCancel = ({ stage, faceCount }: { stage: FaceRetouchCancelStage; faceCount?: number }) => {
+    trackUsage('face_retouch_cancel', { stage, face_count: faceCount });
+  }
+
+  const handleFaceRetouchFailed = ({ failReason }: { failReason: FaceRetouchFailReason }) => {
+    trackUsage('face_retouch_failed', { fail_reason: failReason });
+  }
+
+  const handleCalendarMonthsPick = (monthsPerPage: number, place: 'panel' | 'lightbox') => {
+    trackUsage('calendar_months_pick', { months_per_page: monthsPerPage, place });
+  }
+
+  const handleCalendarPreviewOpen = (designId: string, monthsPerPage: number) => {
+    trackUsage('calendar_preview_open', { design_id: designId, months_per_page: monthsPerPage });
+  }
+
   const selectedPhotoId = getSelectedImageFromState({
     selection: editorState.selection,
     selectedSlot: editorState.selectedSlot,
@@ -3438,6 +3477,7 @@ function App() {
     isFeatureIntroOpen,
     isTutorialOpen,
     isExportOverlayOpen: exportOverlayOpen,
+    isFaceRetouchOpen: faceDialogLayout !== null,
     openPanel: isMobileEditor ? mobilePanel : desktopPanel,
     canvasMode,
   });
@@ -3454,10 +3494,13 @@ function App() {
   const analyticsDocumentRef = useRef<AnalyticsParams>({});
   analyticsDocumentRef.current = {
     photo_count: editorState.userImages.length,
+    face_retouch_count: editorState.userImages.filter((image) => image.edits.faces?.some(hasFaceEffect)).length,
     text_count: texts.length,
     sticker_count: stickers.length,
     layout_kind: selectedCalendarPage ? 'calendar' : (editorState.selectedFrame ? 'frame' : 'none'),
     layout_id: selectedLayout?.id ?? 'none',
+    design_id: selectedCalendarPage?.page.designId,
+    months_per_page: selectedCalendarPage?.page.monthsPerPage,
   };
   const hasSavedRef = useRef(false);
   const hasSavePreviewRef = useRef(false); // 휴대폰 '사진이 준비됐어요' 화면까지 갔는지(직접 저장은 끝을 알 수 없음)
@@ -3709,6 +3752,13 @@ function App() {
         compareHeld,
         onCompareHeldChange: setCompareHeld,
         onEditsChange: handlePhotoEditsChange,
+        onFaceApply: handleFaceRetouchApply,
+        faceAnalytics: {
+          onOpen: handleFaceRetouchOpen,
+          onReady: handleFaceRetouchReady,
+          onCancel: handleFaceRetouchCancel,
+          onFailed: handleFaceRetouchFailed,
+        },
         onFaceDialogLayout: setFaceDialogLayout,
         onFacePhotoLoad: handleFacePhotoLoad,
         isFaceGuideOpen: isTutorialOpen && tutorialStep !== null && activeTutorialSteps[tutorialStep]?.target === 'face',
@@ -4001,6 +4051,8 @@ function App() {
                 onCalendarCatalogRetry={() => setIsCalendarCatalogFailed(false)}
                 selectedCalendarPage={selectedCalendarPage?.page ?? null}
                 onCalendarPageSelect={(page, isKeyboardFocused) => { void handleCalendarPageSelect(page, isKeyboardFocused); }}
+                onCalendarMonthsPick={handleCalendarMonthsPick}
+                onCalendarPreviewOpen={handleCalendarPreviewOpen}
                 isCalendarShowcase={isDesktopCalendarShowcase}
                 backButtonLabel={selectedLayout ? '← 편집 화면' : '← 처음 화면'}
                 onClosePanel={() => {
@@ -4227,6 +4279,8 @@ function App() {
                   onCalendarCatalogRetry={() => setIsCalendarCatalogFailed(false)}
                   selectedCalendarPage={selectedCalendarPage?.page ?? null}
                   onCalendarPageSelect={(page, isKeyboardFocused) => { void handleCalendarPageSelect(page, isKeyboardFocused); }}
+                  onCalendarMonthsPick={handleCalendarMonthsPick}
+                  onCalendarPreviewOpen={handleCalendarPreviewOpen}
                   isMobileSheet
                 />
               ) : (

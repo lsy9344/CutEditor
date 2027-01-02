@@ -324,7 +324,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   }, [fontsLoading, fonts, selectedText]);
 
   useEffect(() => {
-    if (!fontsLoading && fonts.length === 0) console.warn('public/font 폴더에 사용할 .ttf 글꼴이 없습니다.');
+    if (!fontsLoading && fonts.length === 0) console.warn('public/font 폴더에 사용할 글꼴이 없습니다.');
   }, [fontsLoading, fonts.length]);
 
   // 선택된 텍스트가 변경될 때 입력창에 동기화

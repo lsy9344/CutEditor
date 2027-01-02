@@ -8,6 +8,7 @@ import {
   createThrottle,
   createUsageTracker,
   getAnalyticsScreen,
+  getFaceRetouchPresetId,
   getMenuOpenPath,
   getSafeImageFileType,
   getStickerAnalyticsId,
@@ -87,6 +88,10 @@ test("Vercel 경로는 모두 GA 이벤트에서 나온다(경로 이름은 그�
   assert.equal(getVercelUsagePath("photo_add", {}), "/photo/add");
   assert.equal(getVercelUsagePath("save_preview", {}), "/save/preview");
   assert.equal(getVercelUsagePath("save_long_press", {}), "/save/long-press");
+  // AI 얼굴 보정 열기·적용 경로(보정 끄기는 Vercel 적용 세션에서 뺀다)
+  assert.equal(getVercelUsagePath("face_retouch_open", {}), "/open/face");
+  assert.equal(getVercelUsagePath("face_retouch_apply", { face_preset: "natural" }), "/f/face");
+  assert.equal(getVercelUsagePath("face_retouch_apply", { face_preset: "off" }), null);
 });
 
 test("App은 모든 GA 이벤트를 실제 기능 자리에서 보낸다", () => {
@@ -111,6 +116,12 @@ test("App은 모든 GA 이벤트를 실제 기능 자리에서 보낸다", () =>
   assert.equal(appSource.split("if (!isStickerExportPreview) trackSaveDone(").length - 1, 2);
   // 글 내용은 보내지 않는다(글자 수만).
   assert.doesNotMatch(appSource, /trackUsage\([^;]*textData\.text(?![A-Za-z.])/);
+  // AI 얼굴 보정 적용은 사진 색 보정(photo_adjust)을 거치지 않고 전용 핸들러로 분리돼 있다.
+  assert.match(appSource, /onFaceApply:\s*handleFaceRetouchApply/);
+  // 저장·이탈 공통 문서 지표에 달력 디자인·개월 수·AI 얼굴 보정 적용 사진 수가 함께 실린다.
+  assert.match(appSource, /face_retouch_count:/);
+  assert.match(appSource, /design_id:\s*selectedCalendarPage\?\.page\.designId/);
+  assert.match(appSource, /months_per_page:\s*selectedCalendarPage\?\.page\.monthsPerPage/);
 });
 
 test("같은 열쇠의 잇단 편집은 정한 시간에 한 번만 센다", () => {
@@ -134,14 +145,31 @@ test("스티커는 파일 이름과 묶음만 보내고 사진에서 만든 것�
   assert.deepEqual(getStickerAnalyticsId("data:image/png;base64,AAAA"), { sticker_id: "custom", sticker_group: "custom" });
 });
 
-test("화면 이름은 새 기능 소개 > 사용법 > 저장 화면 > 열린 패널 > 틀 고르기·편집 순이다", () => {
-  const base = { isFeatureIntroOpen: false, isTutorialOpen: false, isExportOverlayOpen: false, openPanel: null, canvasMode: "editor" } as const;
+test("화면 이름은 새 기능 소개 > 사용법 > 저장 화면 > AI 얼굴 보정 > 열린 패널 > 틀 고르기·편집 순이다", () => {
+  const base = { isFeatureIntroOpen: false, isTutorialOpen: false, isExportOverlayOpen: false, isFaceRetouchOpen: false, openPanel: null, canvasMode: "editor" } as const;
   assert.deepEqual(getAnalyticsScreen({ ...base, isFeatureIntroOpen: true, isTutorialOpen: true, canvasMode: "gallery" }), { id: "feature-intro", title: "새 기능 소개" });
   assert.equal(getAnalyticsScreen({ ...base, isTutorialOpen: true, openPanel: "text" }).id, "tutorial");
-  assert.equal(getAnalyticsScreen({ ...base, isExportOverlayOpen: true, openPanel: "text" }).id, "save-sheet");
+  assert.equal(getAnalyticsScreen({ ...base, isExportOverlayOpen: true, isFaceRetouchOpen: true, openPanel: "text" }).id, "save-sheet");
+  assert.deepEqual(getAnalyticsScreen({ ...base, isFaceRetouchOpen: true, openPanel: "text" }), { id: "face-retouch", title: "AI 얼굴 보정" });
   assert.deepEqual(getAnalyticsScreen({ ...base, openPanel: "cutout" }), { id: "panel/cutout", title: "내 사진 스티커 패널" });
   assert.equal(getAnalyticsScreen({ ...base, canvasMode: "gallery" }).id, "gallery");
   assert.equal(getAnalyticsScreen(base).id, "editor");
+});
+
+test("AI 얼굴 보정 프리셋 ID는 모든 얼굴이 같으면 프리셋을, 다르면 custom을 반환한다", () => {
+  const pt = [{ x: 0.5, y: 0.5 }];
+  assert.equal(getFaceRetouchPresetId([]), "off");
+  assert.equal(getFaceRetouchPresetId([{ points: pt, settings: { eyes: 0, contour: 0, skin: 0 } }]), "off");
+  assert.equal(getFaceRetouchPresetId([
+    { points: pt, settings: { eyes: 32, contour: 28, skin: 48 } },
+    { points: pt, settings: { eyes: 32, contour: 28, skin: 48 } },
+  ]), "natural");
+  assert.equal(getFaceRetouchPresetId([{ points: pt, settings: { eyes: 46, contour: 40, skin: 68 } }]), "bright");
+  assert.equal(getFaceRetouchPresetId([
+    { points: pt, settings: { eyes: 32, contour: 28, skin: 48 } },
+    { points: pt, settings: { eyes: 46, contour: 40, skin: 68 } },
+  ]), "custom");
+  assert.equal(getFaceRetouchPresetId([{ points: pt, settings: { eyes: 10, contour: 0, skin: 50 } }]), "custom");
 });
 
 test("사진 파일 종류는 이미지 종류만 남기고 붙어 온 파일 이름은 버린다", () => {
