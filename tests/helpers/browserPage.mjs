@@ -132,9 +132,19 @@ export const launchBrowser = async (browserPath, { webgl = false } = {}) => {
   };
 
   const close = async () => {
-    socket.close();
-    child.kill();
-    await exited;
+    // Windows에서 강제 종료하면 렌더러가 프로필을 계속 잠글 수 있다.
+    const timeout = setTimeout(() => child.kill(), 5_000);
+    try {
+      if (socket.readyState === WebSocket.OPEN) {
+        void send("Browser.close").catch(() => child.kill());
+      } else {
+        child.kill();
+      }
+      await exited;
+    } finally {
+      clearTimeout(timeout);
+      socket.close();
+    }
     rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   };
   return { openPage, close };

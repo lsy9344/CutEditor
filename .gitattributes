@@ -1,0 +1,5 @@
+# Source assertions in the browser and layout tests use LF on all platforms.
+src/**/*.tsx text eol=lf
+src/**/*.ts text eol=lf
+src/**/*.css text eol=lf
+public/font/fonts.json text eol=lf
