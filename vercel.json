@@ -1,4 +1,7 @@
 {
+  "rewrites": [
+    { "source": "/font/:family.ttf", "destination": "/font/:family.woff2" }
+  ],
   "headers": [
     {
       "source": "/(.*)",

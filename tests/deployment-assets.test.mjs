@@ -6,6 +6,17 @@ import { DEFAULT_FONT } from "../src/utils/fontLoader.ts";
 import { FRAME_LAYOUTS } from "../src/types/frame.ts";
 import { STICKER_ASSET_AUDIT } from "../src/utils/stickerAssetCandidates.ts";
 
+test("배포 전에 열린 편집기의 TTF 요청도 같은 글꼴로 연결된다", () => {
+  const { rewrites } = JSON.parse(readFileSync("vercel.json", "utf8"));
+  const legacy = rewrites?.find(rule => rule.source === "/font/:family.ttf");
+  assert.ok(legacy, "기존 편집기의 TTF 주소가 필요합니다");
+  for (const file of JSON.parse(readFileSync("public/font/fonts.json", "utf8"))) {
+    const family = file.replace(/\.woff2$/, "");
+    assert.equal(legacy.destination.replace(":family", family), `/font/${file}`);
+    assert.ok(existsSync(`public/font/${file}`));
+  }
+});
+
 test("편집용 글꼴은 중복 없이 목록에 있고 기본 글꼴을 바로 받을 수 있다", () => {
   const names = JSON.parse(readFileSync("public/font/fonts.json", "utf8"));
   assert.equal(names.length, 18);
