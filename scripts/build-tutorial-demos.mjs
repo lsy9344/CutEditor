@@ -1,11 +1,11 @@
-// 튜토리얼 ①프레임 ②달력 ③글씨 ④스티커 ⑤내 사진 스티커 단계와 오른쪽 편집 카드의 ⑥바닥 얼룩 지우기 ⑦사진 색 ⑧프레임 색
+// 튜토리얼 ①프레임 ②달력 ③글씨 ④스티커 ⑤내 사진 스티커 단계와 오른쪽 편집 카드의 ⑥AI 얼굴 보정 ⑦바닥 얼룩 지우기 ⑧사진 색 ⑨프레임 색
 // 단계의 시연 그림을 만듭니다(사람이 필요할 때 직접 돌리는 스크립트, 빌드에 연결하지 않음).
 //
 // 사용법
 //   node scripts/build-tutorial-demos.mjs <가족사진> <오린 아이 PNG> <오린 가족 PNG> <전신 가족사진> [출력 폴더]
 //   출력 폴더를 빼면 public/tutorial/에 단계마다 <단계>-demo.webp(반복 애니메이션)와 <단계>-demo-still.png(정지 한 장)를
 //   씁니다. 단계는 frames, calendar, text, sticker, cutout, erase, color, frameColor입니다(16개 파일).
-//   얼굴 보정 시연 두 파일만 만들기: node scripts/build-tutorial-demos.mjs --face <가족사진> [출력 폴더]
+//   ⑥ 얼굴 보정 시연 두 파일(face-demo.webp, face-demo-still.png)만 만들기: node scripts/build-tutorial-demos.mjs --face <가족사진> [출력 폴더]
 //   가족사진은 위쪽 ①~⑤ 시연에 쓰인 family-9x16.png를 사용합니다.
 //   ffmpeg(libwebp_anim, drawtext 포함)와 ffprobe가 PATH에 있어야 합니다. 예: sudo apt install ffmpeg / brew install ffmpeg
 //
@@ -15,8 +15,8 @@
 //   '이 스티커만 저장'으로 받은 그대로입니다. ①·②에 크게 넣는 얼굴 자리를 찾는 데만 씁니다.
 //   오린 가족 PNG(⑤)는 같은 사진을 처음 그대로 '사람'으로 오려(사진 속 사람을 모두 오림) 받은 그대로입니다. 손님이 [오리기]를
 //   눌렀을 때 실제로 나오는 결과와 같아야 하므로, 한 사람만 오린 PNG를 ⑤에 쓰지 않습니다.
-//   전신 가족사진(⑥~⑧): AI로 만든 실사풍 전신 가족사진입니다(Codex image_gen, 2026-11-24 생성). 실존 인물이 아닙니다.
-//   세로 9:16, 941×1672, 바닥이 깨끗한 사진입니다. ⑥의 얼룩은 이 스크립트가 그려 넣습니다(STAINS).
+//   전신 가족사진(⑦~⑨): AI로 만든 실사풍 전신 가족사진입니다(Codex image_gen, 2026-11-24 생성). 실존 인물이 아닙니다.
+//   세로 9:16, 941×1672, 바닥이 깨끗한 사진입니다. ⑦의 얼룩은 이 스크립트가 그려 넣습니다(STAINS).
 //
 // 매장 사진으로 바꾸는 방법
 //   1. 세로 9:16 사진을 고릅니다. 위쪽 1/3쯤은 글씨·스티커가 들어갈 단순한 여백이면 좋습니다.
@@ -26,19 +26,19 @@
 //      ①의 아래 칸과 ②의 동그라미 칸에 크게 넣는 얼굴도 그 자리(오린 사람의 얼굴 둘레)에서 잘라 냅니다.
 //      ③의 글씨를 바꾸려면 아래 DEMO_TEXT를 고칩니다.
 //   4. 전신 사진은 발 아래 바닥이 깨끗한 세로 9:16 사진을 씁니다. 발 앞 빈 바닥에 얼룩이 오도록 STAINS와 붓길
-//      ERASE_STROKE를 옮기고(붓이 얼룩을 다 덮지 못하면 스크립트가 멈추고 알려 줌), ⑧의 두 칸에 넣을 자리는
+//      ERASE_STROKE를 옮기고(붓이 얼룩을 다 덮지 못하면 스크립트가 멈추고 알려 줌), ⑨의 두 칸에 넣을 자리는
 //      FRAME_FILL_CROPS로 고릅니다.
 //   5. public/tutorial/의 열여섯 파일을 눈으로 확인하고 커밋합니다(각 WebP 150KB, PNG 80KB 이하. 스크립트가 넣기 전에,
 //      tests/ui/tutorialSteps.test.ts가 커밋 전에 확인). 열여섯 개가 다 만들어지고 한도 안일 때만 폴더를 바꿉니다.
 //
 // 그림 속 글자: ③의 DEMO_TEXT와, ② 왼쪽 판의 앱 메뉴·버튼 이름(프레임, 달력, 3개월, 6개월, 12개월, 크레용, 숲속 수채화),
-// ⑤ 사진 카드의 '오리기'와 앱의 작업 중 안내 '만드는 중…', ⑥~⑧ 왼쪽 판의 앱 버튼 이름(얼룩/지우기, 따뜻하게, 자세히, 밝기, 선명하게, 색감, 따뜻함, 숫자 0·5·10·15·30, 프레임 색/바꾸기)입니다.
+// ⑤ 사진 카드의 '오리기'와 앱의 작업 중 안내 '만드는 중…', ⑦~⑨ 왼쪽 판의 앱 버튼 이름(얼룩/지우기, 따뜻하게, 자세히, 밝기, 선명하게, 색감, 따뜻함, 숫자 0·5·10·15·30, 프레임 색/바꾸기)입니다.
 // ②의 달력 장·디자인 썸네일은 앱의 달력 그림(public/templates/calendar) 그대로입니다.
 // 글꼴은 public/font/NotoSansKR-Light.ttf입니다. 파일의 이름 표(name ID 13)에 'SIL Open Font License, Version 1.1'이 적혀 있어 상업 이용과 그림으로 넣기가 됩니다. ♥(U+2665)도 이 글꼴에 있습니다.
 //
 // 만드는 방법: 장면 합성은 이 스크립트가 RGBA 화소로 직접 합니다(마우스 화살표의 이동·누름 물결·끌기·'톡'을 장마다 계산해야
 // 해서 FFmpeg 필터 식으로는 지나치게 복잡해짐). FFmpeg는 사진·스티커 읽기와 크기 조정, 글자 그리기, 인코딩을 맡습니다.
-// ⑥의 색 바꾸기는 앱의 색 보정 계산(src/photo/photoAdjust.ts)을 그대로 불러 씁니다(Node가 .ts를 바로 읽음, Node 23.6 이상).
+// ⑧의 색 바꾸기는 앱의 색 보정 계산(src/photo/photoAdjust.ts)을 그대로 불러 씁니다(Node가 .ts를 바로 읽음, Node 23.6 이상).
 // 인코딩은 반드시 libwebp_anim입니다(일반 libwebp는 장면 사이 중복을 못 줄여 열 배 넘게 커짐). 손실 인코딩은 앞 장과 차이가
 // 작은 8×8 칸을 그대로 두므로, 사진 전체가 여러 장에 걸쳐 조금씩 바뀌는 장면은 만들지 않습니다(네모 얼룩이 남음).
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -542,7 +542,7 @@ const CALENDAR_CARD = { x: PRINT_CARD.x, y: PRINT_CARD.y + (PRINT.height - CALEN
 const onCalendarPrint = (x, y) => ({ x: CALENDAR_CARD.x + BORDER + x, y: CALENDAR_CARD.y + BORDER + y });
 const CALENDAR_FILLED_SLOTS = [0, 1]; // 네모 칸에 가족사진, 동그라미 칸에 아이 얼굴
 
-// 왼쪽 패널 버튼과 디자인 카드(2배 기준 px). 버튼은 앱의 linear-button 모양이고 폭은 ⑥~⑧ 패널 버튼(CARD_BUTTON)과 같습니다.
+// 왼쪽 패널 버튼과 디자인 카드(2배 기준 px). 버튼은 앱의 linear-button 모양이고 폭은 ⑦~⑨ 패널 버튼(CARD_BUTTON)과 같습니다.
 // CARD_BUTTON이 아래(오른쪽 편집 카드 절)에 있어 배치는 그림을 만들 때 계산합니다.
 const CALENDAR_BUTTON_HEIGHT = 44;
 const calendarButtonColumn = (count) => {
@@ -663,7 +663,7 @@ const buildCalendarDemo = (assets) => {
     }
     return image;
   };
-  // 끝에서 처음(빈 인화지)으로 겹쳐 돌아가는 장도 잔글씨가 모두 바뀌므로 ⑦처럼 2장으로 줄입니다.
+  // 끝에서 처음(빈 인화지)으로 겹쳐 돌아가는 장도 잔글씨가 모두 바뀌므로 ⑧처럼 2장으로 줄입니다.
   const loopFadeFrames = 2;
   return { total, loopFadeFrames, render, cursorRestFrame: keys[keys.length - 1][0], still: render(total - loopFadeFrames - 1, { cursor: false }) };
 };
@@ -915,13 +915,13 @@ const buildCutoutDemo = (assets) => {
   return { total: placed.total, render, cursorRestFrame: placed.restFrame, still: render(placed.total - LOOP_FADE_FRAMES - 1, { cursor: false }) };
 };
 
-// ---- 오른쪽 편집 카드: ⑥ 바닥 얼룩 지우기 ⑦ 사진 색 ⑧ 프레임 색 ----
+// ---- 오른쪽 편집 카드: ⑦ 바닥 얼룩 지우기 ⑧ 사진 색 ⑨ 프레임 색 ----
 // 세 시연은 전신 가족사진을 씁니다. 왼쪽 목록 자리에는 앱의 오른쪽 편집 카드를 닮은 패널과 그 안의 버튼을 그립니다.
 // 그림 속 버튼 이름은 손님이 실제 화면에서 찾아야 하는 것만 넣습니다(얼룩 지우기, 따뜻하게, 자세히, 밝기·선명하게·색감·따뜻함,
 // 프레임 색 바꾸기).
 
 const LABEL_SIZE = 20; // 버튼 이름 글자 크기(2배 기준. 화면에서는 10px)
-const VALUE_SIZE = 18; // ⑦ 보정 값 숫자
+const VALUE_SIZE = 18; // ⑧ 보정 값 숫자
 const CARD_BUTTON = { x: PANEL_INNER.x + 4, width: PANEL_INNER.width - 8 - ITEM_BORDER * 2 - ITEM_SHADOW }; // 패널 안 버튼(안쪽 폭)
 const PRIMARY_FILL = COLORS.primary; // 앱의 linear-button--primary 바탕
 const SECONDARY_FILL = COLORS.white; // 앱의 linear-button--secondary 바탕
@@ -975,7 +975,7 @@ const smoothstep = (edge0, edge1, value) => {
   return t * t * (3 - 2 * t);
 };
 
-// ---- ⑥ 바닥 얼룩 지우기 ----
+// ---- ⑦ 바닥 얼룩 지우기 ----
 
 // 깨끗한 바닥에 그려 넣는 얼룩(인화지 비율 좌표). 신발에 끌린 회색 긁힘 하나와 작은 자국 하나입니다.
 // 매장 사진으로 바꾸면 발 앞 빈 바닥에 오도록 이 값과 ERASE_STROKE를 옮깁니다.
@@ -1096,7 +1096,7 @@ const buildEraseDemo = (assets) => {
   if (missed.length > 0) {
     const xs = missed.map(([x]) => x);
     const ys = missed.map(([, y]) => y);
-    fail(`⑥ 붓질이 얼룩 ${missed.length}화소(인화지 x ${Math.min(...xs)}~${Math.max(...xs)}, y ${Math.min(...ys)}~${Math.max(...ys)})를 덮지 못합니다. ERASE_STROKE나 STAINS를 고쳐 주세요.`);
+    fail(`⑦ 붓질이 얼룩 ${missed.length}화소(인화지 x ${Math.min(...xs)}~${Math.max(...xs)}, y ${Math.min(...ys)}~${Math.max(...ys)})를 덮지 못합니다. ERASE_STROKE나 STAINS를 고쳐 주세요.`);
   }
   const maskAt = (frame) => masks[Math.min(frame, paintEnd)] ?? null;
   const render = (frame, { cursor = true } = {}) => {
@@ -1139,7 +1139,7 @@ const buildEraseDemo = (assets) => {
   return { total, render, cursorRestFrame: keys[keys.length - 1][0], still: render(stillFrame, { cursor: false }) };
 };
 
-// ---- ⑦ 사진 색 ----
+// ---- ⑧ 사진 색 ----
 
 // 앱의 '따뜻하게' 묶음과 밝기 [+]는 앱과 같은 값(src/photo/photoEdits.ts)을 앱과 같은 색 보정 계산(src/photo/photoAdjust.ts)으로
 // 사진에 씁니다. 화면에 보이는 숫자와 사진이 앱에서 그 숫자일 때와 같습니다.
@@ -1345,7 +1345,7 @@ const buildFaceDemo = (assets) => {
   return { total, render, cursorRestFrame: 73, still: render(applyPress - 1, { cursor: false }) };
 };
 
-// ---- ⑧ 프레임 색 ----
+// ---- ⑨ 프레임 색 ----
 
 // 앱의 기본 프레임 색 목록(public/config/frame_palette.json)과 같은 순서입니다. 흰색에서 분홍, 민트를 차례로 누릅니다.
 const FRAME_SWATCHES = ['#FFFFFF', '#000000', '#DCDCDC', '#fe9fb3', '#ffe4c4', '#C8F7DC', '#C6E2FF', '#ffc1cc'];
@@ -1540,11 +1540,11 @@ const createLabelRenderer = (workDir) => {
   };
 };
 
-// ⑧ 두 칸에 넣을 전신 사진 부분(사진 비율 좌표: 가운데 x·y와 폭). 위 칸은 세 사람의 얼굴과 윗몸, 아래 칸은 아이입니다.
+// ⑨ 두 칸에 넣을 전신 사진 부분(사진 비율 좌표: 가운데 x·y와 폭). 위 칸은 세 사람의 얼굴과 윗몸, 아래 칸은 아이입니다.
 // 매장 사진으로 바꾸면 이 값을 그 사진의 사람 자리에 맞춥니다.
 const FRAME_FILL_CROPS = [{ x: 0.5, y: 0.28, width: 0.75 }, { x: 0.49, y: 0.37, width: 0.36 }];
 
-// ⑥~⑧ 재료: 인화지에 꽉 찬 전신 사진(⑥ 얼룩을 그려 넣은 것과 깨끗한 것, ⑦ 색을 바꾼 것들), ⑧ 칸 사진, 버튼 이름
+// ⑦~⑨ 재료: 인화지에 꽉 찬 전신 사진(⑦ 얼룩을 그려 넣은 것과 깨끗한 것, ⑧ 색을 바꾼 것들), ⑨ 칸 사진, 버튼 이름
 const loadCardAssets = (fullbodyPath, renderLabel) => {
   const natural = readSize(fullbodyPath);
   const scale = Math.max(PRINT.width / natural.width, PRINT.height / natural.height);

@@ -22,67 +22,71 @@ import { CUTOUT_COPY } from "../../src/photo/cutoutCopy.ts";
 
 const ALL_SECTIONS = { showErase: true, showAdjust: true };
 
-test("누끼 메뉴가 있으면 튜토리얼은 아홉 단계이고 ① 프레임 다음 ② 달력, 왼쪽 메뉴 ③~⑤ 뒤에 오른쪽 편집 카드 ⑥~⑧, 마지막이 ⑨ 저장이다", () => {
+test("누끼 메뉴가 있으면 튜토리얼은 열 단계이고 ① 프레임 다음 ② 달력, 왼쪽 메뉴 ③~⑤ 뒤에 오른쪽 편집 카드 ⑥~⑨(카드에 놓인 순서, ⑥ AI 얼굴 보정), 마지막이 ⑩ 저장이다", () => {
   const steps = getTutorialSteps({ hasCutoutMenu: true, photoEditSections: ALL_SECTIONS });
-  assert.deepEqual(steps.map((step) => step.target), ["frames", "calendar", "text", "sticker", "cutout", "erase", "color", "frameColor", "save"]);
+  assert.deepEqual(steps.map((step) => step.target), ["frames", "calendar", "text", "sticker", "cutout", "face", "erase", "color", "frameColor", "save"]);
   assert.deepEqual(steps.map((step) => step.title), [
     "① 프레임 고르기", "② 달력 만들기", "③ 글씨 넣기", "④ 스티커 붙이기", "⑤ 내 사진 스티커 만들기",
-    "⑥ 바닥 얼룩 지우기", "⑦ 사진 색", "⑧ 프레임 색", "⑨ 저장",
+    "⑥ AI 얼굴 보정", "⑦ 바닥 얼룩 지우기", "⑧ 사진 색", "⑨ 프레임 색", "⑩ 저장",
   ]);
+  assert.equal(steps[5].description, "사진 칸을 고르면 나오는 편집 카드에서 [AI 얼굴 보정]을 눌러요.\n가족 모두 한 번에, 얼굴을 누르면 그 사람만 보정해요.");
   assert.equal(steps[1].description, "몇 개월짜리를 고르고 디자인을 골라요.\n빈 칸을 누르면 사진을 넣을 수 있어요.");
   assert.equal(steps[3].description, "스티커를 누르면 사진에 붙어요.\n끌어서 옮기고 [작게]·[크게]로 크기를 바꿔요.");
   assert.equal(steps[4].description, "사진을 누르면 오려서 스티커로 붙여요.\n끌어서 옮기고 크기를 바꿔요.");
-  assert.equal(steps[8].description, "다 꾸몄으면 [저장]을 눌러요.");
+  assert.equal(steps[9].description, "다 꾸몄으면 [저장]을 눌러요.");
   assert.equal(steps[0].description.includes("\n"), true);
   // 카드 단계 글은 기기와 무관하게 '사진 칸을 고르면 나오는 편집 카드'로 어디서 찾는지 알려 줍니다.
-  assert.ok(steps[5].description.includes("사진 칸을 고르면 나오는 편집 카드"));
-  assert.ok(steps[5].description.includes("[바닥 얼룩 지우기]"));
-  assert.ok(steps[6].description.includes("[자세히]"));
-  for (const name of ["밝기", "선명하게", "색감", "따뜻함"]) assert.ok(steps[6].description.includes(name), name);
-  assert.ok(steps[7].description.includes("[프레임 색 바꾸기]"));
+  assert.ok(steps[6].description.includes("사진 칸을 고르면 나오는 편집 카드"));
+  assert.ok(steps[6].description.includes("[바닥 얼룩 지우기]"));
+  assert.ok(steps[7].description.includes("[자세히]"));
+  for (const name of ["밝기", "선명하게", "색감", "따뜻함"]) assert.ok(steps[7].description.includes(name), name);
+  assert.ok(steps[8].description.includes("[프레임 색 바꾸기]"));
 });
 
-test("편집 카드 단계 글은 기능마다 나타나는 조건을 밝힌다(⑦ 사진 칸을 고르면, ⑧ 프레임을 고르면)", () => {
+test("편집 카드 단계 글은 기능마다 나타나는 조건을 밝힌다(AI 얼굴 보정·사진 색은 사진 칸을 고르면, 프레임 색은 프레임을 고르면)", () => {
   const steps = getTutorialSteps({ hasCutoutMenu: true, photoEditSections: { showErase: false, showAdjust: true } });
-  // ⑥이 꺼진 구성에서도 ⑦이 사진 칸을 골라야 한다는 것을 스스로 알려 줌
-  assert.equal(steps[5].target, "color");
+  // 바닥 얼룩 지우기가 꺼진 구성에서도 사진 칸을 골라야 한다는 것을 단계마다 스스로 알려 줌
+  assert.equal(steps[5].target, "face");
   assert.ok(steps[5].description.startsWith("사진 칸을 고르면 나오는 편집 카드"), steps[5].description);
-  assert.equal(steps[6].target, "frameColor");
-  assert.ok(steps[6].description.startsWith("프레임을 고르면"), steps[6].description);
+  assert.equal(steps[6].target, "color");
+  assert.ok(steps[6].description.startsWith("사진 칸을 고르면 나오는 편집 카드"), steps[6].description);
+  assert.equal(steps[7].target, "frameColor");
+  assert.ok(steps[7].description.startsWith("프레임을 고르면"), steps[7].description);
 });
 
-test("색을 바꿀 수 없는 프레임(1컷 사진에 글씨새기기)에서 ⑧은 단계를 그대로 두고 바꿀 수 없다고 알려 준다", () => {
+test("색을 바꿀 수 없는 프레임(1컷 사진에 글씨새기기)에서 ⑨ 프레임 색은 단계를 그대로 두고 바꿀 수 없다고 알려 준다", () => {
   const steps = getTutorialSteps({ hasCutoutMenu: true, photoEditSections: ALL_SECTIONS, frameColorLock: "frame" });
   const usual = getTutorialSteps({ hasCutoutMenu: true, photoEditSections: ALL_SECTIONS });
   assert.deepEqual(steps.map((step) => step.title), usual.map((step) => step.title));
-  assert.equal(steps[7].target, "frameColor");
-  assert.equal(steps[7].description, "이 프레임은 색을 바꿀 수 없어요.\n다른 프레임에서는 [프레임 색 바꾸기]로 바꿔요.");
-  assert.notEqual(steps[7].description, usual[7].description);
+  assert.equal(steps[8].target, "frameColor");
+  assert.equal(steps[8].description, "이 프레임은 색을 바꿀 수 없어요.\n다른 프레임에서는 [프레임 색 바꾸기]로 바꿔요.");
+  assert.notEqual(steps[8].description, usual[8].description);
 });
 
-test("달력이 열려 있으면 ⑧ 프레임 색은 단계를 그대로 두고 이 달력은 색을 바꿀 수 없다고 알려 준다", () => {
+test("달력이 열려 있으면 ⑨ 프레임 색은 단계를 그대로 두고 이 달력은 색을 바꿀 수 없다고 알려 준다", () => {
   const steps = getTutorialSteps({ hasCutoutMenu: true, photoEditSections: ALL_SECTIONS, frameColorLock: "calendar" });
   const usual = getTutorialSteps({ hasCutoutMenu: true, photoEditSections: ALL_SECTIONS });
   assert.deepEqual(steps.map((step) => step.title), usual.map((step) => step.title));
-  assert.equal(steps[7].target, "frameColor");
-  assert.equal(steps[7].description, "이 달력은 색을 바꿀 수 없어요.\n다른 프레임에서는 [프레임 색 바꾸기]로 바꿔요.");
+  assert.equal(steps[8].target, "frameColor");
+  assert.equal(steps[8].description, "이 달력은 색을 바꿀 수 없어요.\n다른 프레임에서는 [프레임 색 바꾸기]로 바꿔요.");
   // 다른 단계 글은 그대로
   assert.deepEqual(steps.filter((step) => step.target !== "frameColor"), usual.filter((step) => step.target !== "frameColor"));
 });
 
-test("누끼 메뉴가 없으면 번호를 하나씩 당겨 여덟 단계이고 ② 달력은 그대로, 마지막이 ⑧ 저장이다", () => {
+test("누끼 메뉴가 없으면 번호를 하나씩 당겨 아홉 단계이고 ② 달력은 그대로, 마지막이 ⑨ 저장이다", () => {
   const steps = getTutorialSteps({ hasCutoutMenu: false, photoEditSections: ALL_SECTIONS });
-  assert.deepEqual(steps.map((step) => step.target), ["frames", "calendar", "text", "sticker", "erase", "color", "frameColor", "save"]);
-  assert.deepEqual(steps.map((step) => step.title.slice(0, 1)), ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧"]);
+  assert.deepEqual(steps.map((step) => step.target), ["frames", "calendar", "text", "sticker", "face", "erase", "color", "frameColor", "save"]);
+  assert.deepEqual(steps.map((step) => step.title.slice(0, 1)), ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨"]);
   assert.equal(steps[1].title, "② 달력 만들기");
-  assert.equal(steps[4].title, "⑤ 바닥 얼룩 지우기");
-  assert.equal(steps[7].title, "⑧ 저장");
+  assert.equal(steps[4].title, "⑤ AI 얼굴 보정");
+  assert.equal(steps[8].title, "⑨ 저장");
 });
 
-test("바닥 얼룩 지우기나 사진 색 구획이 꺼진 구성은 그 단계를 빼고 번호를 당긴다", () => {
+test("바닥 얼룩 지우기나 사진 색 구획이 꺼진 구성은 그 단계를 빼고 번호를 당긴다(AI 얼굴 보정은 사진 색 구획과 같이 빠진다)", () => {
   const noErase = getTutorialSteps({ hasCutoutMenu: true, photoEditSections: { showErase: false, showAdjust: true } });
-  assert.deepEqual(noErase.map((step) => step.target), ["frames", "calendar", "text", "sticker", "cutout", "color", "frameColor", "save"]);
-  assert.equal(noErase[5].title, "⑥ 사진 색");
+  assert.deepEqual(noErase.map((step) => step.target), ["frames", "calendar", "text", "sticker", "cutout", "face", "color", "frameColor", "save"]);
+  assert.equal(noErase[5].title, "⑥ AI 얼굴 보정");
+  assert.equal(noErase[6].title, "⑦ 사진 색");
   const noAdjust = getTutorialSteps({ hasCutoutMenu: true, photoEditSections: { showErase: true, showAdjust: false } });
   assert.deepEqual(noAdjust.map((step) => step.target), ["frames", "calendar", "text", "sticker", "cutout", "erase", "frameColor", "save"]);
   const neither = getTutorialSteps({ hasCutoutMenu: false, photoEditSections: { showErase: false, showAdjust: false } });
@@ -222,9 +226,9 @@ test("편집 카드 단계는 카드가 있으면 데스크톱·낮은 가로는
 });
 
 // 넉넉한 데스크톱(시연 단계 말풍선을 그림 없이 잰 높이가 모두 195px, 창 높이 1080px)
-const ROOMY_DESKTOP = { demoTooltipHeights: [195, 195, 195, 195, 195, 195, 195, 195], viewportHeight: 1080 };
+const ROOMY_DESKTOP = { demoTooltipHeights: [195, 195, 195, 195, 195, 195, 195, 195, 195], viewportHeight: 1080 };
 
-test("시연 그림은 ①~⑧ 단계마다 각자의 움직이는 그림을 같은 크기로 그리고 ⑨ 저장에는 없다", () => {
+test("시연 그림은 ①~⑨ 단계마다 각자의 움직이는 그림을 같은 크기로 그리고 ⑩ 저장에는 없다", () => {
   const steps = getTutorialSteps({ hasCutoutMenu: true, photoEditSections: ALL_SECTIONS });
   const images = steps.map((step) => getTutorialDemoImage({ target: step.target, screen: "desktop", prefersReducedMotion: false, ...ROOMY_DESKTOP }));
   assert.deepEqual(images, [
@@ -233,6 +237,7 @@ test("시연 그림은 ①~⑧ 단계마다 각자의 움직이는 그림을 같
     { src: "/tutorial/text-demo.webp", width: 186, height: 196 },
     { src: "/tutorial/sticker-demo.webp", width: 186, height: 196 },
     { src: "/tutorial/cutout-demo.webp", width: 186, height: 196 },
+    { src: "/tutorial/face-demo.webp", width: 186, height: 196 },
     { src: "/tutorial/erase-demo.webp", width: 186, height: 196 },
     { src: "/tutorial/color-demo.webp", width: 186, height: 196 },
     { src: "/tutorial/frameColor-demo.webp", width: 186, height: 196 },
@@ -241,7 +246,7 @@ test("시연 그림은 ①~⑧ 단계마다 각자의 움직이는 그림을 같
   assert.equal(getTutorialDemoImage({ target: "erase", screen: "phonePortrait", prefersReducedMotion: false, ...ROOMY_DESKTOP })?.src, "/tutorial/erase-demo.webp");
 });
 
-const DEMO_TARGETS = ["frames", "calendar", "text", "sticker", "cutout", "erase", "color", "frameColor", "face"] as const;
+const DEMO_TARGETS = ["frames", "calendar", "text", "sticker", "cutout", "face", "erase", "color", "frameColor"] as const;
 
 test("낮은 가로에서는 왼쪽 메뉴·편집 카드 어느 단계도 시연 그림을 그리지 않는다", () => {
   for (const target of DEMO_TARGETS) {
@@ -295,7 +300,7 @@ test("⑤ 시연은 앱의 '사람' 결과(사진 속 사람 모두)와 앱의 �
   assert.doesNotMatch(cutoutAssets, /kidPath/); // 한 사람만 오린 PNG를 붙이지 않음
 });
 
-test("①~⑧ 말풍선이 그림을 넣고도 화면 안(위아래 16px 여백)에 다 들어갈 때만 그림을 그린다", () => {
+test("①~⑨ 말풍선이 그림을 넣고도 화면 안(위아래 16px 여백)에 다 들어갈 때만 그림을 그린다", () => {
   // 그림 자리는 196px + 아래 여백 14px = 210px. 그림 없는 말풍선 195px이면 195 + 210 + 16×2 = 437px 창부터 들어갑니다.
   for (const target of DEMO_TARGETS) {
     const right = { target, screen: "desktop", prefersReducedMotion: false, demoTooltipHeights: [195] } as const;
@@ -321,11 +326,12 @@ test("그림을 넣고 들어간다고 판단한 높이면 배치 계산도 말�
   assert.equal(437 - (layout.top + 405), 16);
 });
 
-test("①~⑧ 그림은 가장 높은 말풍선 하나로 정해 여덟 단계가 같이 보이거나 같이 숨는다(가운데 말풍선 포함, 넘길 때 출렁이지 않게)", () => {
-  // 브라우저(1280·360 폭)에서 잰 그림 없는 높이(2026-11-24 빌드): ⑥ 바닥 얼룩 지우기·⑦ 사진 색(가운데 말풍선일 수 있음) 240px이
+test("①~⑨ 그림은 가장 높은 말풍선 하나로 정해 아홉 단계가 같이 보이거나 같이 숨는다(가운데 말풍선 포함, 넘길 때 출렁이지 않게)", () => {
+  // 브라우저(1280·360 폭)에서 잰 그림 없는 높이(2026-11-24 빌드): 바닥 얼룩 지우기·사진 색(가운데 말풍선일 수 있음) 240px이
   // 가장 높습니다. 240 + 그림 자리 210 + 위아래 16×2 = 482px 창부터 모두 그림이 들어갑니다.
-  // ③(173px)만 보면 415px 창에도 들어가지만, ⑥⑦과 다르게 보였다 숨으면 단계마다 말풍선 높이가 크게 바뀝니다.
-  const demoTooltipHeights = [218, 218, 173, 195, 195, 240, 240, 195];
+  // ③(173px)만 보면 415px 창에도 들어가지만, 카드 단계와 다르게 보였다 숨으면 단계마다 말풍선 높이가 크게 바뀝니다.
+  // ⑥ AI 얼굴 보정 글은 가장 높은 사진 색 말풍선을 넘지 않는 줄 수로 맞췄습니다(2027-01-02 같은 브라우저에서 잼).
+  const demoTooltipHeights = [218, 218, 173, 195, 195, 240, 240, 240, 195];
   const shownAt = (viewportHeight: number) => DEMO_TARGETS.map((target) =>
     getTutorialDemoImage({ target, screen: "phonePortrait", prefersReducedMotion: false, demoTooltipHeights, viewportHeight }) !== null);
   assert.deepEqual(shownAt(481), DEMO_TARGETS.map(() => false));
@@ -333,9 +339,9 @@ test("①~⑧ 그림은 가장 높은 말풍선 하나로 정해 여덟 단계�
   assert.deepEqual(shownAt(482), DEMO_TARGETS.map(() => true));
 });
 
-test("휴대폰 세로 편집기에서는 카드 구획이 툴바 위로 보일 자리(bottomReserve)까지 남을 때만 ①~⑧ 그림을 그린다", () => {
+test("휴대폰 세로 편집기에서는 카드 구획이 툴바 위로 보일 자리(bottomReserve)까지 남을 때만 ①~⑨ 그림을 그린다", () => {
   // 그림 넣은 말풍선 450px + 위아래 16×2 + 아래에 남길 자리(툴바 106 + 구획 48 = 154) = 636px 창부터 그림
-  const demoTooltipHeights = [218, 218, 173, 195, 195, 240, 240, 195];
+  const demoTooltipHeights = [218, 218, 173, 195, 195, 240, 240, 240, 195];
   const shownAt = (viewportHeight: number, bottomReserve: number) => DEMO_TARGETS.map((target) =>
     getTutorialDemoImage({ target, screen: "phonePortrait", prefersReducedMotion: false, demoTooltipHeights, viewportHeight, bottomReserve }) !== null);
   assert.deepEqual(shownAt(636, 154), DEMO_TARGETS.map(() => true));
@@ -344,10 +350,10 @@ test("휴대폰 세로 편집기에서는 카드 구획이 툴바 위로 보일 
   assert.deepEqual(shownAt(560, 0), DEMO_TARGETS.map(() => true));
 });
 
-test("시연 그림이 있는 단계는 ①~⑧이고 ⑨ 저장은 아니다(말풍선이 그림 없는 높이를 재는 단계)", () => {
+test("시연 그림이 있는 단계는 ①~⑨이고 ⑩ 저장은 아니다(말풍선이 그림 없는 높이를 재는 단계)", () => {
   assert.deepEqual(
     getTutorialSteps({ hasCutoutMenu: true, photoEditSections: ALL_SECTIONS }).map((step) => isTutorialDemoTarget(step.target)),
-    [true, true, true, true, true, true, true, true, false],
+    [true, true, true, true, true, true, true, true, true, false],
   );
 });
 
@@ -364,7 +370,7 @@ test("말풍선은 단계를 넘길 때만 0.25초 옮겨 가고, 그림이 보�
   assert.equal(transition({ isStepChanged: false }), "none");
 });
 
-test("말풍선 높이를 아직 재지 않았으면 ①~⑧ 그림을 그리지 않는다(재고 나서 들어갈 때만 받음)", () => {
+test("말풍선 높이를 아직 재지 않았으면 ①~⑨ 그림을 그리지 않는다(재고 나서 들어갈 때만 받음)", () => {
   for (const target of DEMO_TARGETS) {
     assert.equal(
       getTutorialDemoImage({ target, screen: "desktop", prefersReducedMotion: false, demoTooltipHeights: null, viewportHeight: 1080 }),
@@ -475,6 +481,16 @@ test("매장 PC 자동 노출 튜토리얼은 3단계 핵심 안내로 압축하
   assert.match(appSource, /trackUsage\('tutorial_open', \{ tutorial_mode: 'full' \}\);/);
   assert.match(appSource, /setTutorialMode\('full'\);\s*setTutorialStep\(0\);/);
   assert.match(appSource, /const activeTutorialSteps = tutorialMode === 'face' \? FACE_TUTORIAL_STEPS\s*: tutorialMode === 'quick' \? QUICK_TUTORIAL_STEPS : fullTutorialSteps;/);
+});
+
+test("[사용법] 전체 안내의 AI 얼굴 보정 단계는 다른 단계와 같은 모양이고, 첫 사진 한 장 안내만 [닫기]·[보정해 보기]로 바뀐다", () => {
+  const overlaySource = readFileSync("src/ui/TutorialOverlay.tsx", "utf8");
+  // 단계 대상(face)이 아니라 한 장 안내 목록인지로 가릅니다. 대상으로 가르면 전체 안내 ⑥에서 단계 표시와 [다음 →]이 사라집니다.
+  assert.match(overlaySource, /const isFaceGuide = steps === FACE_TUTORIAL_STEPS;/);
+  assert.doesNotMatch(overlaySource, /currentStep\.target === 'face'/);
+  // 얼굴 보정 버튼 강조는 두 안내 모두 지금 단계가 그 버튼을 가리킬 때 켭니다.
+  const appSource = readFileSync("src/App.tsx", "utf8");
+  assert.match(appSource, /isFaceGuideOpen: isTutorialOpen && tutorialStep !== null && activeTutorialSteps\[tutorialStep\]\?\.target === 'face',/);
 });
 
 test("데스크톱 편집 카드 내부 구획(placement=left)은 카드 외곽 left를 수평 기준으로 삼아 테두리와 3px 겹치지 않는다", () => {

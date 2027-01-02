@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getWrappedFocusIndex } from '../state/modalFocus';
 import {
+  FACE_TUTORIAL_STEPS,
   getTutorialCardScrollDelta,
   getTutorialCardTooltipRect,
   getTutorialDemoImage,
@@ -151,7 +152,8 @@ export const TutorialOverlay: React.FC<Props> = ({ step, targetRefs, onNext, onS
   }, []);
 
   const currentStep = steps[step];
-  const isFaceGuide = currentStep.target === 'face';
+  // 첫 사진을 넣었을 때의 한 장 안내만 [닫기]·[보정해 보기]로 바뀝니다. [사용법] 전체 안내의 AI 얼굴 보정 단계는 다른 단계와 같습니다.
+  const isFaceGuide = steps === FACE_TUTORIAL_STEPS;
   const demoStepIndexes = steps.flatMap((tutorialStep, index) => (
     tutorialStep.showDemo !== false && isTutorialDemoTarget(tutorialStep.target) ? [index] : []
   ));

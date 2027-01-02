@@ -238,7 +238,7 @@ const BOOTHY_HOST_SAVE_TIMEOUT_MS = 30_000;
 const TUTORIAL_STEP_OPTIONS = { hasCutoutMenu: PHOTO_EDIT_FEATURES.cutout, photoEditSections: getPhotoEditSections(PHOTO_EDIT_FEATURES) }
 const QUICK_TUTORIAL_STEPS = getQuickTutorialSteps(TUTORIAL_STEP_OPTIONS)
 const TUTORIAL_STEPS = getTutorialSteps(TUTORIAL_STEP_OPTIONS)
-// 프레임 색을 바꿀 수 없는 틀(1컷 '사진에 글씨새기기', 달력 장)은 ⑧ 글만 다릅니다(단계 수·순서는 같음)
+// 프레임 색을 바꿀 수 없는 틀(1컷 '사진에 글씨새기기', 달력 장)은 ⑨ 프레임 색 글만 다릅니다(단계 수·순서는 같음)
 const TUTORIAL_STEPS_FRAME_COLOR_LOCKED = getTutorialSteps({ ...TUTORIAL_STEP_OPTIONS, frameColorLock: 'frame' })
 const TUTORIAL_STEPS_CALENDAR = getTutorialSteps({ ...TUTORIAL_STEP_OPTIONS, frameColorLock: 'calendar' })
 // 저장 버튼이 막혔을 때 알려 주는 문구(스펙 '편집기의 고른 틀')
@@ -3711,7 +3711,7 @@ function App() {
         onEditsChange: handlePhotoEditsChange,
         onFaceDialogLayout: setFaceDialogLayout,
         onFacePhotoLoad: handleFacePhotoLoad,
-        isFaceGuideOpen: isTutorialOpen && tutorialMode === 'face',
+        isFaceGuideOpen: isTutorialOpen && tutorialStep !== null && activeTutorialSteps[tutorialStep]?.target === 'face',
         onEraseStrokeAdd: handlePhotoEraseStrokeAdd,
         onApplyAdjustToAll: handleApplyAdjustToAll,
         toolMode: photoToolMode,

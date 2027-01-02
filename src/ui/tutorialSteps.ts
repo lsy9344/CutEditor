@@ -13,21 +13,21 @@ export type TutorialStep = {
 };
 export type TutorialMode = "quick" | "full" | "face";
 
-// 작품에 첫 사진을 넣었을 때만 여는 한 장 안내입니다. 기존 사용법 단계 수는 유지합니다.
+// 작품에 첫 사진을 넣었을 때만 여는 한 장 안내입니다. [사용법] 전체 안내의 AI 얼굴 보정 단계(getTutorialSteps)와는 따로입니다.
 export const FACE_TUTORIAL_STEPS: TutorialStep[] = [{
   target: "face",
   title: "AI 얼굴 보정",
   description: "가족 모두를 한 번에 보정해요.\n얼굴을 누르면 그 사람만 따로 조절할 수 있어요.",
 }];
 
-const STEP_NUMBERS = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨"];
+const STEP_NUMBERS = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩"];
 
 export const getTutorialHighlightTargets = (step: TutorialStep | null | undefined): readonly TutorialTarget[] =>
   step ? (step.highlightTargets ?? [step.target]) : [];
 
 // 첫 진입용 3단계 핵심 안내(2026-12-24~26 사용 기록: 9단계 1장 이탈 69.5% 해소).
 // 여러 기능을 묶어 설명하므로 단일 기능 시연 그림은 숨기고(showDemo: false), 기기 배치에 따라 메뉴 위치가 달라 방향 표현("왼쪽")을 쓰지 않습니다.
-// 자세한 안내가 필요한 손님은 [사용법]에서 전체 9단계를 열어 볼 수 있습니다.
+// 자세한 안내가 필요한 손님은 [사용법]에서 전체 10단계를 열어 볼 수 있습니다.
 export const getQuickTutorialSteps = ({
   hasCutoutMenu = true,
   photoEditSections = { showErase: true, showAdjust: true },
@@ -73,7 +73,8 @@ export const getQuickTutorialSteps = ({
 };
 
 // 튜토리얼 단계(설계 8장). 왼쪽 메뉴 ①~⑤(① 프레임 다음 ② 달력) 뒤에 오른쪽 편집 카드 단계가 오고, 다 꾸민 뒤 누르는 저장이 맨 끝입니다.
-// 누끼 메뉴나 바닥 얼룩 지우기·사진 색 구획이 꺼진 구성은 그 단계를 빼고 번호를 당깁니다.
+// 편집 카드 단계는 카드에 놓인 순서(AI 얼굴 보정 → 바닥 얼룩 지우기 → 사진 색 → 프레임 색)를 따릅니다.
+// 누끼 메뉴나 바닥 얼룩 지우기·사진 색 구획이 꺼진 구성은 그 단계를 빼고 번호를 당깁니다([AI 얼굴 보정] 버튼은 사진 색 구획과 같이 켜집니다).
 // 카드 단계 글은 기기와 무관하게 그 기능이 나타나는 조건('사진 칸을 고르면', '프레임을 고르면')을 알려 줍니다.
 // 첫 화면(칸 고르기)에는 카드가 없습니다. frameColorLock은 지금 틀이 색을 바꿀 수 없는 경우로, 'frame'은 1컷 '사진에 글씨새기기',
 // 'calendar'는 달력 장입니다. 단계 수·순서는 같고 프레임 색 단계 글만 다릅니다.
@@ -88,6 +89,11 @@ export const getTutorialSteps = ({ hasCutoutMenu, photoEditSections, frameColorL
     { target: "text", name: "글씨 넣기", description: "사진 위에 글씨를 쓸 수 있어요." },
     { target: "sticker", name: "스티커 붙이기", description: "스티커를 누르면 사진에 붙어요.\n끌어서 옮기고 [작게]·[크게]로 크기를 바꿔요." },
     ...(hasCutoutMenu ? [{ target: "cutout" as const, name: "내 사진 스티커 만들기", description: "사진을 누르면 오려서 스티커로 붙여요.\n끌어서 옮기고 크기를 바꿔요." }] : []),
+    ...(photoEditSections.showAdjust ? [{
+      target: "face" as const,
+      name: "AI 얼굴 보정",
+      description: "사진 칸을 고르면 나오는 편집 카드에서 [AI 얼굴 보정]을 눌러요.\n가족 모두 한 번에, 얼굴을 누르면 그 사람만 보정해요.",
+    }] : []),
     ...(photoEditSections.showErase ? [{
       target: "erase" as const,
       name: "바닥 얼룩 지우기",

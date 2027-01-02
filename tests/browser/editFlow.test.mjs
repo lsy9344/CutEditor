@@ -661,7 +661,7 @@ test("휴대폰: 저장 화면을 열었다 닫기만 하면 저장한 것으로
   await assertLeaveWarning(page, false, "앞서 저장한 모습으로 되돌림");
 });
 
-test("매장 PC: 처음 자동 튜토리얼은 3단계(1 / 3)로 뜨고, 왼쪽 [사용법]을 누르면 전체 9단계(1 / 9)가 열린다", { skip }, async () => {
+test("매장 PC: 처음 자동 튜토리얼은 3단계(1 / 3)로 뜨고, 왼쪽 [사용법]을 누르면 전체 10단계(1 / 10)가 열린다", { skip }, async () => {
   const { port } = server.httpServer.address();
   const page = await browser.openPage({ url: `http://127.0.0.1:${port}/?ga_debug=1`, width: 1920, height: 1080, isTouch: false });
 
@@ -690,7 +690,7 @@ test("매장 PC: 처음 자동 튜토리얼은 3단계(1 / 3)로 뜨고, 왼쪽 
   await page.waitFor("튜토리얼 닫힘", () => !document.body.textContent.includes("3 / 3"));
 
   await page.waitFor("[사용법] 열기", clickButton, "사용법");
-  await page.waitFor("전체 9단계 튜토리얼", () => document.body.textContent.includes("1 / 9") && document.body.textContent.includes("① 프레임 고르기"));
+  await page.waitFor("전체 10단계 튜토리얼", () => document.body.textContent.includes("1 / 10") && document.body.textContent.includes("① 프레임 고르기"));
   const fullState = await page.waitFor("전체 튜토리얼 시연 그림과 이벤트", () => {
     const img = document.querySelector('[role="dialog"] img');
     const openEvent = (window.dataLayer ?? []).find((item) => item[0] === "event" && item[1] === "tutorial_open");
@@ -1525,7 +1525,7 @@ for (const viewport of [
   { name: "데스크톱 FHD(1920×1080)", width: 1920, height: 1080 },
   { name: "데스크톱 HD(1280×720)", width: 1280, height: 720 },
 ]) {
-  test(`${viewport.name}: quick(3단계)·full(9단계) 튜토리얼 말풍선과 화살표가 왼쪽 레일·강조 버튼과 겹치지 않고, 가로 전용 리사이즈에도 갱신된다`, { skip }, async () => {
+  test(`${viewport.name}: quick(3단계)·full(10단계) 튜토리얼 말풍선과 화살표가 왼쪽 레일·강조 버튼과 겹치지 않고, 가로 전용 리사이즈에도 갱신된다`, { skip }, async () => {
     const { port } = server.httpServer.address();
     const page = await browser.openPage({ url: `http://127.0.0.1:${port}/`, width: viewport.width, height: viewport.height, isTouch: false });
 
@@ -1569,11 +1569,11 @@ for (const viewport of [
     }
     await page.waitFor("quick 닫힘", () => !document.querySelector('[role="dialog"]'));
 
-    // 2) full 9단계 전 단계 검증(첫 화면: 6~8단계는 가운데 배치이므로 가로 전용 리사이즈 검증도 함께 수행)
+    // 2) full 10단계 전 단계 검증(첫 화면: 6~9단계는 가운데 배치이므로 가로 전용 리사이즈 검증도 함께 수행)
     await page.waitFor("[사용법] 열기", clickButton, "사용법");
-    await page.waitFor("full 1 / 9", () => document.body.textContent.includes("1 / 9"));
-    for (let stepIndex = 0; stepIndex < 9; stepIndex += 1) {
-      const metrics = await assertNoOverlap(`full ${stepIndex + 1}/9`);
+    await page.waitFor("full 1 / 10", () => document.body.textContent.includes("1 / 10"));
+    for (let stepIndex = 0; stepIndex < 10; stepIndex += 1) {
+      const metrics = await assertNoOverlap(`full ${stepIndex + 1}/10`);
       if (stepIndex === 5) {
         // 6단계(가운데 배치)에서 높이는 그대로 두고 가로 폭만 줄였을 때 말풍선 left가 즉시 다시 계산되어야 합니다(Low #10).
         const narrowedWidth = viewport.width - 200;
@@ -1588,7 +1588,7 @@ for (const viewport of [
           Math.round(document.querySelector('[role="dialog"]').getBoundingClientRect().left) === expectedLeft
         ), metrics.left);
       }
-      await pressButton(page, stepIndex === 8 ? "시작하기" : "다음 →");
+      await pressButton(page, stepIndex === 9 ? "시작하기" : "다음 →");
     }
   });
 }
@@ -1825,17 +1825,17 @@ for (const viewport of [
   { name: "데스크톱 편집 화면 FHD(1920×1080)", width: 1920, height: 1080 },
   { name: "데스크톱 편집 화면 HD(1280×720)", width: 1280, height: 720 },
 ]) {
-  test(`${viewport.name}: 오른쪽 편집 카드가 열린 상태에서 full 튜토리얼 6~8단계(카드 왼쪽 배치)가 가로 전용 리사이즈를 즉시 추적한다`, { skip }, async () => {
+  test(`${viewport.name}: 오른쪽 편집 카드가 열린 상태에서 full 튜토리얼 6~9단계(카드 왼쪽 배치)가 가로 전용 리사이즈를 즉시 추적한다`, { skip }, async () => {
     const page = await openEditor({ ...viewport, isTouch: false });
     await page.waitFor("[사용법] 열기", clickButton, "사용법");
-    await page.waitFor("full 1 / 9", () => document.body.textContent.includes("1 / 9"));
+    await page.waitFor("full 1 / 10", () => document.body.textContent.includes("1 / 10"));
 
     for (let stepIndex = 0; stepIndex < 5; stepIndex += 1) {
       await pressButton(page, "다음 →");
     }
-    await page.waitFor("full 6 / 9", () => document.body.textContent.includes("6 / 9"));
+    await page.waitFor("full 6 / 10", () => document.body.textContent.includes("6 / 10"));
 
-    for (let stepIndex = 5; stepIndex <= 7; stepIndex += 1) {
+    for (let stepIndex = 5; stepIndex <= 8; stepIndex += 1) {
       await new Promise((resolve) => { setTimeout(resolve, 280); });
       const before = await page.evaluate(() => {
         const dialog = document.querySelector('[role="dialog"]');
@@ -1846,7 +1846,7 @@ for (const viewport of [
           outOfBounds: dr.top < 0 || dr.left < 0 || dr.bottom > window.innerHeight || dr.right > window.innerWidth,
         };
       });
-      assert.equal(before.outOfBounds, false, `${viewport.name} ${stepIndex + 1}/9 화면 이탈`);
+      assert.equal(before.outOfBounds, false, `${viewport.name} ${stepIndex + 1}/10 화면 이탈`);
 
       if (stepIndex === 5) {
         const narrowedWidth = viewport.width - 180;
@@ -1948,7 +1948,7 @@ test("스티커 비동기 교체 중 확인창(empty-slots)·튜토리얼·사�
   // 2) 튜토리얼 열림 중 지연 교체 무효화
   await ensureReplaceModeAndTrigger();
   await page.waitFor("[사용법] 열기", clickButton, "사용법");
-  await page.waitFor("튜토리얼 열림", () => document.body.textContent.includes("1 / 9"));
+  await page.waitFor("튜토리얼 열림", () => document.body.textContent.includes("1 / 10"));
   await flushAndAssertFirstOnly("튜토리얼이 열렸을 때 지연 교체가 스티커를 덮어쓰면 안 됩니다");
   await pressButton(page, "건너뛰기");
   await page.waitFor("튜토리얼 닫힘", () => !document.querySelector('[role="dialog"]'));
@@ -2298,9 +2298,9 @@ for (const scenario of [
   { name: "1025×720(사이드 패널 닫힘)", width: 1025, height: 720, openSidePanel: false },
   { name: "1025×720(사이드 패널 열림)", width: 1025, height: 720, openSidePanel: true },
 ]) {
-  test(`데스크톱 ${scenario.name}: full 튜토리얼 6~8단계(카드 내부 구획) 말풍선이 .canvas-control-panel 외곽과 겹치지 않고 버튼이 화면 안에 있다`, { skip }, async () => {
+  test(`데스크톱 ${scenario.name}: full 튜토리얼 6~9단계(카드 내부 구획) 말풍선이 .canvas-control-panel 외곽과 겹치지 않고 버튼이 화면 안에 있다`, { skip }, async () => {
     const page = await openEditor({ width: scenario.width, height: scenario.height, isTouch: false });
-    // 사진을 넣어 6단계(erase)·7단계(color)·8단계(frameColor) 내부 구획이 모두 렌더되게 합니다.
+    // 사진을 넣어 6단계(face)·7단계(erase)·8단계(color)·9단계(frameColor) 내부 구획이 모두 렌더되게 합니다.
     await addPhoto(page, 1);
     if (scenario.openSidePanel) {
       await pressButton(page, "글씨");
@@ -2308,13 +2308,13 @@ for (const scenario of [
     }
 
     await page.waitFor("[사용법] 열기", clickButton, "사용법");
-    await page.waitFor("full 1 / 9", () => document.body.textContent.includes("1 / 9"));
+    await page.waitFor("full 1 / 10", () => document.body.textContent.includes("1 / 10"));
     for (let stepIndex = 0; stepIndex < 5; stepIndex += 1) {
       await pressButton(page, "다음 →");
     }
-    await page.waitFor("full 6 / 9", () => document.body.textContent.includes("6 / 9"));
+    await page.waitFor("full 6 / 10", () => document.body.textContent.includes("6 / 10"));
 
-    for (let stepIndex = 5; stepIndex <= 7; stepIndex += 1) {
+    for (let stepIndex = 5; stepIndex <= 8; stepIndex += 1) {
       await new Promise((resolve) => { setTimeout(resolve, 320); });
       const metrics = await page.evaluate(() => {
         const dialog = document.querySelector('[role="dialog"]');
@@ -2333,12 +2333,27 @@ for (const scenario of [
           panelLeft: Math.round(pr.left),
           oob: dr.top < 0 || dr.left < 0 || dr.bottom > window.innerHeight || dr.right > window.innerWidth,
           btnsInView,
+          stepText: dialog.textContent.match(/\d+ \/ \d+/)?.[0] ?? "",
+          buttonNames: buttons.map((btn) => btn.textContent.trim()),
+          demoSrc: dialog.querySelector("img")?.getAttribute("src") ?? "",
+          highlighted: [...document.querySelectorAll(".tutorial-highlight")].map((el) => el.textContent.trim()),
         };
       });
-      assert.ok(metrics.dRight <= metrics.panelLeft, `${scenario.name} ${stepIndex + 1}/9 dRight(${metrics.dRight}) <= panelLeft(${metrics.panelLeft}): ${JSON.stringify(metrics)}`);
-      assert.ok(metrics.arrowRight <= metrics.panelLeft, `${scenario.name} ${stepIndex + 1}/9 화살표 끝(${metrics.arrowRight}) <= panelLeft(${metrics.panelLeft}): ${JSON.stringify(metrics)}`);
-      assert.equal(metrics.oob, false, `${scenario.name} ${stepIndex + 1}/9 화면 이탈: ${JSON.stringify(metrics)}`);
-      assert.equal(metrics.btnsInView, true, `${scenario.name} ${stepIndex + 1}/9 버튼 화면 이탈: ${JSON.stringify(metrics)}`);
+      if (stepIndex === 5) {
+        // [사용법] 전체 안내의 ⑥은 첫 사진 한 장 안내와 달리 단계 표시·[건너뛰기]·[다음 →]을 그대로 두고, 가리키는 버튼을 강조합니다.
+        assert.deepEqual(
+          { title: metrics.title, stepText: metrics.stepText, buttonNames: metrics.buttonNames, highlighted: metrics.highlighted },
+          { title: "⑥ AI 얼굴 보정", stepText: "6 / 10", buttonNames: ["건너뛰기", "다음 →"], highlighted: ["AI 얼굴 보정"] },
+          scenario.name,
+        );
+        assert.match(metrics.demoSrc, /^\/tutorial\/face-demo\./, scenario.name);
+      } else {
+        assert.deepEqual(metrics.highlighted, [], `${scenario.name} ${stepIndex + 1}/10 얼굴 보정 버튼 강조는 ⑥에서만`);
+      }
+      assert.ok(metrics.dRight <= metrics.panelLeft, `${scenario.name} ${stepIndex + 1}/10 dRight(${metrics.dRight}) <= panelLeft(${metrics.panelLeft}): ${JSON.stringify(metrics)}`);
+      assert.ok(metrics.arrowRight <= metrics.panelLeft, `${scenario.name} ${stepIndex + 1}/10 화살표 끝(${metrics.arrowRight}) <= panelLeft(${metrics.panelLeft}): ${JSON.stringify(metrics)}`);
+      assert.equal(metrics.oob, false, `${scenario.name} ${stepIndex + 1}/10 화면 이탈: ${JSON.stringify(metrics)}`);
+      assert.equal(metrics.btnsInView, true, `${scenario.name} ${stepIndex + 1}/10 버튼 화면 이탈: ${JSON.stringify(metrics)}`);
       await pressButton(page, "다음 →");
     }
   });
