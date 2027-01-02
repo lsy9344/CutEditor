@@ -1,5 +1,17 @@
 {
   "rewrites": [
+    {
+      "source": "/font/MBC%201961%20M.:ext(ttf|woff2)",
+      "destination": "https://cdn.jsdelivr.net/gh/lsy9344/CutEditor@abdeeee2d8a81417d857c99728286aad227386ba/public/font/MBC%201961%20M.woff2"
+    },
+    {
+      "source": "/font/NanumSquareNeo-aLt.:ext(ttf|woff2)",
+      "destination": "https://cdn.jsdelivr.net/gh/lsy9344/CutEditor@abdeeee2d8a81417d857c99728286aad227386ba/public/font/NanumSquareNeo-aLt.woff2"
+    },
+    {
+      "source": "/font/:family(NotoSansKR-Light|NotoSansKR-Thin).ttf",
+      "destination": "https://cdn.jsdelivr.net/gh/lsy9344/CutEditor@da35c0a54243a443635a216d579b6e8761d36076/public/font/:family.ttf"
+    },
     { "source": "/font/:family.ttf", "destination": "/font/:family.woff2" }
   ],
   "headers": [

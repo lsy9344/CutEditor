@@ -17,9 +17,25 @@ test("배포 전에 열린 편집기의 TTF 요청도 같은 글꼴로 연결된
   }
 });
 
+test("목록에서 빠진 글꼴도 이전 편집기의 주소로 같은 버전을 받을 수 있다", () => {
+  const { rewrites } = JSON.parse(readFileSync("vercel.json", "utf8"));
+  const legacyIndex = rewrites.findIndex(rule => rule.source === "/font/:family.ttf");
+  const archive = rewrites.slice(0, legacyIndex);
+  const names = JSON.parse(readFileSync("public/font/fonts.json", "utf8"));
+  const cdn = "https://cdn.jsdelivr.net/gh/lsy9344/CutEditor@";
+  for (const family of ["MBC 1961 M", "NanumSquareNeo-aLt"]) {
+    const path = `/font/${encodeURIComponent(family)}`;
+    const rule = archive.find(item => item.source === `${path}.:ext(ttf|woff2)`);
+    assert.equal(rule?.destination, `${cdn}abdeeee2d8a81417d857c99728286aad227386ba/public${path}.woff2`);
+    assert.ok(!names.includes(`${family}.woff2`));
+  }
+  const noto = archive.find(item => item.source === "/font/:family(NotoSansKR-Light|NotoSansKR-Thin).ttf");
+  assert.equal(noto?.destination, `${cdn}da35c0a54243a443635a216d579b6e8761d36076/public/font/:family.ttf`);
+});
+
 test("편집용 글꼴은 중복 없이 목록에 있고 기본 글꼴을 바로 받을 수 있다", () => {
   const names = JSON.parse(readFileSync("public/font/fonts.json", "utf8"));
-  assert.equal(names.length, 18);
+  assert.equal(names.length, 16);
   assert.ok(names.includes(`${DEFAULT_FONT.name}.woff2`));
   assert.ok(names.includes("NotoSansKR-VariableFont_wght.woff2"));
   assert.deepEqual(names.slice().sort(), readdirSync("public/font").filter(name => /\.(ttf|otf|woff2)$/i.test(name)).sort());
