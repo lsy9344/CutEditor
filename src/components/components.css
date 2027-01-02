@@ -3962,3 +3962,40 @@ dialog[aria-labelledby="face-retouch-title"] div:has(> input[aria-label="보정 
   outline: 2px solid var(--atelier-bronze-text);
   outline-offset: 2px;
 }
+
+/* 새 기능 소개 팝업의 전후 그림. 화면이 낮으면 그림을 줄여 글과 버튼이 함께 보이게 하고(340px = 그림 말고 나머지 높이),
+   아주 낮은 가로 화면에서는 그림을 뺍니다. */
+[aria-labelledby="feature-intro-title"] [data-feature-intro="picture"] {
+  width: min(100%, calc((100vh - 340px) * 640 / 548));
+  width: min(100%, calc((100dvh - 340px) * 640 / 548));
+}
+
+@media (max-height: 460px) {
+  [aria-labelledby="feature-intro-title"] [data-feature-intro="picture-block"] {
+    display: none !important;
+  }
+}
+
+/* 경계가 가운데에서 떠나 보정 전 → 보정 후를 차례로 보여 주고 가운데로 돌아옵니다. 세 번 돌고 멈춥니다.
+   움직임을 줄인 손님에게는 돌지 않아 처음부터 가운데에 멈춘 모습(인라인 값)으로 보입니다. */
+@keyframes feature-intro-before {
+  0%, 100% { clip-path: inset(0 50% 0 0); }
+  18%, 32% { clip-path: inset(0 3% 0 0); }
+  62%, 80% { clip-path: inset(0 97% 0 0); }
+}
+
+@keyframes feature-intro-divider {
+  0%, 100% { transform: translateX(50%); }
+  18%, 32% { transform: translateX(97%); }
+  62%, 80% { transform: translateX(3%); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [aria-labelledby="feature-intro-title"] [data-feature-intro="before"] {
+    animation: feature-intro-before 5s ease-in-out 3;
+  }
+
+  [aria-labelledby="feature-intro-title"] [data-feature-intro="divider"] {
+    animation: feature-intro-divider 5s ease-in-out 3;
+  }
+}

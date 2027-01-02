@@ -1,3 +1,4 @@
+/* global document -- closeFeatureIntro는 브라우저 안에서 돕니다 */
 // 화면 배치(실제로 보이고 눌리는 자리)를 재는 시험용. 새 의존성 없이 설치된 Chromium을 DevTools 프로토콜로 엽니다.
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
@@ -7,6 +8,16 @@ import { join } from "node:path";
 const SYSTEM_BROWSERS = ["/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"];
 const PLAYWRIGHT_CACHE = join(homedir(), ".cache", "ms-playwright");
 const WAIT_LIMIT_MS = 15_000;
+
+// 앱이 그려졌는지 보고, 들어오자마자 뜨는 새 기능 소개가 있으면 손님처럼 [시작하기]를 눌러 닫습니다.
+// 앱이 그려졌고 소개가 없으면 참. 앱은 이 화면이거나 그 안의 iframe(매장 창)입니다.
+const closeFeatureIntro = () => {
+  const editorDocument = document.querySelector("iframe")?.contentDocument ?? document;
+  if (!editorDocument.querySelector(".app-container")) return false;
+  const featureIntro = editorDocument.querySelector('[aria-labelledby="feature-intro-title"]');
+  featureIntro?.querySelector("button.linear-button--primary").click();
+  return !featureIntro;
+};
 
 // CHROME_PATH → 시스템 브라우저 → Playwright가 받아 둔 것(최신) 순서. 없으면 null이고, 시험은 이유를 남기고 건너뜁니다.
 export const findBrowser = () => {
@@ -57,7 +68,8 @@ export const launchBrowser = async (browserPath, { webgl = false } = {}) => {
   });
 
   // userAgent를 주면 그 브라우저인 척합니다(휴대폰 종류에 따라 갈리는 저장 흐름 시험용).
-  const openPage = async ({ url, width, height, isTouch, userAgent }) => {
+  // 새 기능 소개는 닫고 시작합니다. 소개 자체를 보는 시험만 keepFeatureIntro로 남겨 둡니다.
+  const openPage = async ({ url, width, height, isTouch, userAgent, keepFeatureIntro = false }) => {
     const { browserContextId } = await send("Target.createBrowserContext");
     const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
@@ -115,6 +127,7 @@ export const launchBrowser = async (browserPath, { webgl = false } = {}) => {
     const resize = (nextWidth, nextHeight) => call("Emulation.setDeviceMetricsOverride", {
       width: nextWidth, height: nextHeight, deviceScaleFactor: isTouch ? 2 : 1, mobile: isTouch,
     });
+    if (!keepFeatureIntro) await waitFor("새 기능 소개 닫기", closeFeatureIntro);
     return { evaluate, waitFor, setFile, mouse, press, key, resize };
   };
 

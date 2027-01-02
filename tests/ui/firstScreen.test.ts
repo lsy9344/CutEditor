@@ -35,7 +35,11 @@ test("첫 화면·칸 라벨·튜토리얼 파일에 옛 문구가 남아 있지
   }
 });
 
-test("src 아래 코드는 브라우저 저장소를 쓰지 않는다", () => {
+// 새 기능 소개만 예외입니다. 개인 휴대폰에서 한 번만 보이려고 본 판(손님 정보 아님)만 남기고,
+// 손님이 바뀌는 매장 화면에는 남기지 않습니다(tests/ui/featureIntro.test.ts가 지킵니다).
+const ALLOWED_STORAGE: Record<string, readonly string[]> = { "src/ui/featureIntro.ts": ["localStorage"] };
+
+test("src 아래 코드는 새 기능 소개가 본 판을 남기는 한 곳 말고는 브라우저 저장소를 쓰지 않는다", () => {
   const storageNames = ["localStorage", "sessionStorage", "indexedDB", "document.cookie"];
   const sourcePaths = (readdirSync("src", { recursive: true }) as string[])
     .filter((relativePath) => /\.tsx?$/.test(relativePath))
@@ -45,6 +49,7 @@ test("src 아래 코드는 브라우저 저장소를 쓰지 않는다", () => {
   for (const sourcePath of sourcePaths) {
     const source = readFileSync(sourcePath, "utf8");
     for (const storageName of storageNames) {
+      if (ALLOWED_STORAGE[sourcePath]?.includes(storageName)) continue;
       assert.ok(!source.includes(storageName), `${sourcePath}에서 브라우저 저장소를 씁니다: ${storageName}`);
     }
   }

@@ -6,6 +6,7 @@ import react from "@vitejs/plugin-react";
 import { createServer } from "vite";
 
 import { findBrowser, launchBrowser } from "../helpers/browserPage.mjs";
+import { FEATURE_INTRO_ID, FEATURE_INTRO_SEEN_VALUE, FEATURE_INTRO_STORAGE_KEY, FEATURE_INTRO_VERSION } from "../../src/ui/featureIntro.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const PHOTO = fileURLToPath(new URL("../../public/tutorial/sticker-demo-still.png", import.meta.url));
@@ -2720,4 +2721,85 @@ test("그래픽 가속을 쓸 수 없어도 안내를 닫고 원본을 편집할
   await page.waitFor("닫기", clickButton, "닫기");
   await page.waitFor("사진 색 보정", clickButton, "흑백");
   await page.waitFor("흑백 선택", () => [...document.querySelectorAll("button[aria-pressed=true]")].some((button) => button.textContent.includes("흑백")));
+});
+
+// 새 기능 소개: 앱에 들어오면 한 장으로 먼저 뜹니다. 다른 시험은 도우미가 이 소개를 닫고 시작합니다.
+// 그림이 다 오고 초점이 창 안으로 들어온 뒤의 모습을 읽습니다.
+const readFeatureIntro = () => {
+  const card = document.querySelector('[role="dialog"][aria-modal="true"][aria-labelledby="feature-intro-title"]');
+  if (!card || document.activeElement !== card) return null;
+  if ([...card.querySelectorAll("img")].some((image) => !image.complete || image.naturalWidth !== 640)) return null;
+  const cardBox = card.getBoundingClientRect();
+  return {
+    title: document.getElementById("feature-intro-title").textContent,
+    buttons: [...card.querySelectorAll("button")].map((button) => button.getAttribute("aria-label") ?? button.textContent.trim()),
+    fits: cardBox.left >= 0 && cardBox.top >= 0 && cardBox.right <= window.innerWidth && cardBox.bottom <= window.innerHeight
+      && card.scrollHeight <= card.clientHeight + 1 && document.documentElement.scrollWidth <= window.innerWidth,
+    hasGuide: Boolean(document.querySelector("#tutorial-title")),
+    highlightCount: document.querySelectorAll(".tutorial-highlight").length,
+    // 소개 덮개와 (비어 있는) 사용법 안내 덮개 말고는 모두 잠겨 있어야 합니다.
+    liveLayerCount: [...document.querySelectorAll(".app-container > :not([inert])")].length,
+  };
+};
+const readFeatureIntroEvents = () => (window.dataLayer ?? [])
+  .filter((item) => item[0] === "event" && String(item[1]).startsWith("feature_intro_"))
+  .map((item) => [item[1], item[2].feature_id, item[2].intro_version ?? item[2].close_method]);
+
+test("새 기능 소개: 매장 PC에서는 사용법 안내보다 먼저 뜨고, Esc로 닫으면 안내가 이어 뜨며 초점을 받는다", { skip }, async () => {
+  const { port } = server.httpServer.address();
+  const page = await browser.openPage({ url: `http://127.0.0.1:${port}/?ga_debug=1`, width: 1280, height: 720, isTouch: false, keepFeatureIntro: true });
+  assert.deepEqual(await page.waitFor("새 기능 소개", readFeatureIntro), {
+    title: "AI 얼굴 보정", buttons: ["닫기", "시작하기"], fits: true, hasGuide: false, highlightCount: 0, liveLayerCount: 2,
+  });
+  // Tab을 돌려도 초점이 창 안의 두 버튼을 오갑니다.
+  const focused = [];
+  for (let count = 0; count < 3; count += 1) {
+    await page.key("Tab");
+    focused.push(await page.evaluate(() => document.activeElement.getAttribute("aria-label") ?? document.activeElement.textContent.trim()));
+  }
+  assert.deepEqual(focused, ["닫기", "시작하기", "닫기"]);
+
+  await page.key("Escape");
+  const afterClose = await page.waitFor("사용법 안내", () => {
+    const guide = document.querySelector('[aria-labelledby="tutorial-title"]');
+    if (!guide || document.querySelector('[aria-labelledby="feature-intro-title"]')) return null;
+    return { title: document.getElementById("tutorial-title").textContent, focused: guide.contains(document.activeElement) ? document.activeElement.textContent.trim() : null };
+  });
+  assert.deepEqual(afterClose, { title: "① 틀·사진 넣기", focused: "다음 →" });
+  assert.deepEqual(await page.evaluate(readFeatureIntroEvents), [
+    ["feature_intro_show", FEATURE_INTRO_ID, FEATURE_INTRO_VERSION], ["feature_intro_close", FEATURE_INTRO_ID, "escape"],
+  ]);
+
+  // 매장 PC는 손님이 바뀌므로 브라우저 저장소에 아무것도 남기지 않고, 다시 들어오면 또 뜹니다.
+  assert.equal(await page.evaluate(() => window.localStorage.length + window.sessionStorage.length), 0);
+  await page.evaluate(() => window.location.reload());
+  assert.equal((await page.waitFor("다시 들어온 뒤 소개", readFeatureIntro)).hasGuide, false);
+});
+
+test("새 기능 소개: 휴대폰에서는 바깥을 눌러 닫으면 첫 화면이 그대로 나오고, 다시 들어오면 뜨지 않는다", { skip }, async () => {
+  const { port } = server.httpServer.address();
+  for (const { name, width, height } of [{ name: "휴대폰 세로", width: 390, height: 844 }, { name: "작은 휴대폰", width: 360, height: 640 }]) {
+    const page = await browser.openPage({ url: `http://127.0.0.1:${port}/`, width, height, isTouch: true, keepFeatureIntro: true });
+    assert.deepEqual(await page.waitFor(`${name} 새 기능 소개`, readFeatureIntro), {
+      title: "AI 얼굴 보정", buttons: ["닫기", "시작하기"], fits: true, hasGuide: false, highlightCount: 0, liveLayerCount: 2,
+    }, name);
+    // 누르는 자리가 손가락에 충분히 큽니다.
+    const buttonSizes = await page.evaluate(() => [...document.querySelectorAll('[aria-labelledby="feature-intro-title"] button')]
+      .map((button) => Math.round(Math.min(button.getBoundingClientRect().width, button.getBoundingClientRect().height))));
+    assert.ok(buttonSizes.every((size) => size >= 44), `${name} 버튼 크기 ${buttonSizes}`);
+
+    await page.press(6, 6);
+    await page.waitFor(`${name} 소개 닫힘`, () => !document.querySelector('[aria-labelledby="feature-intro-title"]'));
+    // 남는 것은 본 판 하나뿐입니다.
+    assert.deepEqual(await page.evaluate(() => ({
+      hasGuide: Boolean(document.querySelector("#tutorial-title")),
+      inertCount: document.querySelectorAll(".app-container > [inert]").length,
+      saved: Object.entries(window.localStorage),
+      sessionCount: window.sessionStorage.length,
+    })), { hasGuide: false, inertCount: 0, saved: [[FEATURE_INTRO_STORAGE_KEY, FEATURE_INTRO_SEEN_VALUE]], sessionCount: 0 }, name);
+
+    await page.evaluate(() => { window.isBeforeReload = true; window.location.reload(); });
+    await page.waitFor(`${name} 다시 들어온 첫 화면`, () => !window.isBeforeReload && Boolean(document.querySelector(".app-container button")));
+    assert.equal(await page.evaluate(() => Boolean(document.querySelector('[aria-labelledby="feature-intro-title"]'))), false, name);
+  }
 });

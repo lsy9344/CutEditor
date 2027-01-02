@@ -134,8 +134,9 @@ test("스티커는 파일 이름과 묶음만 보내고 사진에서 만든 것�
   assert.deepEqual(getStickerAnalyticsId("data:image/png;base64,AAAA"), { sticker_id: "custom", sticker_group: "custom" });
 });
 
-test("화면 이름은 사용법 > 저장 화면 > 열린 패널 > 틀 고르기·편집 순이다", () => {
-  const base = { isTutorialOpen: false, isExportOverlayOpen: false, openPanel: null, canvasMode: "editor" } as const;
+test("화면 이름은 새 기능 소개 > 사용법 > 저장 화면 > 열린 패널 > 틀 고르기·편집 순이다", () => {
+  const base = { isFeatureIntroOpen: false, isTutorialOpen: false, isExportOverlayOpen: false, openPanel: null, canvasMode: "editor" } as const;
+  assert.deepEqual(getAnalyticsScreen({ ...base, isFeatureIntroOpen: true, isTutorialOpen: true, canvasMode: "gallery" }), { id: "feature-intro", title: "새 기능 소개" });
   assert.equal(getAnalyticsScreen({ ...base, isTutorialOpen: true, openPanel: "text" }).id, "tutorial");
   assert.equal(getAnalyticsScreen({ ...base, isExportOverlayOpen: true, openPanel: "text" }).id, "save-sheet");
   assert.deepEqual(getAnalyticsScreen({ ...base, openPanel: "cutout" }), { id: "panel/cutout", title: "내 사진 스티커 패널" });

@@ -86,6 +86,8 @@ export const USAGE_EVENT_NAMES = [
   "tutorial_complete", // step, tutorial_mode(quick·full)
   "tutorial_skip", // step, tutorial_mode(quick·full)
   "tutorial_open", // tutorial_mode(full)
+  "feature_intro_show", // feature_id, intro_version. 앱에 들어와 새 기능 소개 팝업이 보였다
+  "feature_intro_close", // feature_id, close_method(start·close-button·escape·backdrop), duration_ms
   "editor_leave", // 화면을 떠날 때(앱 전환 hidden·닫기 pagehide)의 상태
 ] as const;
 
@@ -219,13 +221,15 @@ const MENU_SCREEN_TITLES: Record<EditorMenu, string> = {
   cutout: "내 사진 스티커 패널",
 };
 
-// GA 화면(가상 페이지) 이름. 사용법 > 저장 화면 > 열린 패널 > 틀 고르기·편집 순으로 앞의 것을 고른다.
-export const getAnalyticsScreen = ({ isTutorialOpen, isExportOverlayOpen, openPanel, canvasMode }: {
+// GA 화면(가상 페이지) 이름. 새 기능 소개 > 사용법 > 저장 화면 > 열린 패널 > 틀 고르기·편집 순으로 앞의 것을 고른다.
+export const getAnalyticsScreen = ({ isFeatureIntroOpen, isTutorialOpen, isExportOverlayOpen, openPanel, canvasMode }: {
+  isFeatureIntroOpen: boolean;
   isTutorialOpen: boolean;
   isExportOverlayOpen: boolean;
   openPanel: EditorMenu | null;
   canvasMode: "gallery" | "editor";
 }): { id: string; title: string } => {
+  if (isFeatureIntroOpen) return { id: "feature-intro", title: "새 기능 소개" };
   if (isTutorialOpen) return { id: "tutorial", title: "사용법" };
   if (isExportOverlayOpen) return { id: "save-sheet", title: "휴대폰 저장 화면" };
   if (openPanel) return { id: `panel/${openPanel}`, title: MENU_SCREEN_TITLES[openPanel] };

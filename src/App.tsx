@@ -5,6 +5,7 @@ import { CanvasStage } from './canvas/CanvasStage'
 import { EditorPanel } from './ui/EditorPanel'
 import { DesktopNavigationRail } from './ui/DesktopNavigationRail'
 import { TutorialOverlay } from './ui/TutorialOverlay'
+import { FeatureIntroPopup } from './ui/FeatureIntroPopup'
 import { FrameGallery } from './canvas/FrameGallery'
 import type { PhotoSlotChange } from './canvas/photoSwap'
 import { createInitialState } from './state/store'
@@ -107,6 +108,8 @@ import { getAnalyticsScreen, getSafeImageFileType, getStickerAnalyticsId, trackU
 import { getCurrentScreenId, setAnalyticsUserProperties, trackScreen, type AnalyticsParams } from './utils/googleAnalytics'
 import type { TutorialCardTarget, TutorialMenuTarget, TutorialMode, TutorialScreen, TutorialTarget } from './ui/tutorialSteps'
 import { FACE_TUTORIAL_STEPS, getNextTutorialStep, getQuickTutorialSteps, getTutorialHighlightTargets, getTutorialSteps, isTutorialCardTarget, shouldOpenTutorialOnLoad } from './ui/tutorialSteps'
+import type { FeatureIntroCloseMethod } from './ui/featureIntro'
+import { FEATURE_INTRO_ID, FEATURE_INTRO_VERSION, getFeatureIntroStorage, readFeatureIntroSeen, rememberFeatureIntroSeen, shouldShowFeatureIntro } from './ui/featureIntro'
 import { getInlineStatusView, getNoticeView, isUnsupportedRawImageFile, splitPhotosByLayout, STORE_SAVE_MISSED_LINES } from './state/appNotice'
 import type { AppNotice, ImportRequestSource, InlineStatus, NoticeActionId, NoticeTone } from './state/appNotice'
 import type { FocusReturnOrigin, PickFocusTarget } from './state/modalFocus'
@@ -1033,6 +1036,14 @@ function App() {
       isCancelled = true;
     };
   }, [isCalendarMenuOpen, calendarPicker, isCalendarCatalogFailed]);
+  // 새 기능 소개를 띄울지는 앱에 들어올 때 한 번만 정합니다(누구에게 얼마나 자주인지는 featureIntro.ts).
+  const [isFeatureIntroOpen, setIsFeatureIntroOpen] = useState<boolean>(() => shouldShowFeatureIntro({
+    isMobileLayout: isResponsiveMobile,
+    isBoothLaunch: parseLaunchContextFromLocation() !== null,
+    seenValue: readFeatureIntroSeen(getFeatureIntroStorage()),
+  }));
+  const featureIntroLayerRef = useRef<HTMLDivElement>(null); // 새 기능 소개 덮개(app-container의 직계 자식)
+  const featureIntroOpenedAtRef = useRef<number | null>(null); // 소개가 보인 때(보인 것을 한 번만 셉니다)
   // 열자마자 안내를 띄울지는 처음 한 번만 정합니다(휴대폰은 띄우지 않고 첫 화면의 [사용법 보기]로 엽니다).
   // 처음 자동 노출은 3단계 핵심 안내로 피로를 줄이고, [사용법]을 직접 누르면 전체 안내를 엽니다.
   const [tutorialStep, setTutorialStep] = useState<number | null>(() => (
@@ -1070,7 +1081,8 @@ function App() {
   const tutorialOpenerRef = useRef<HTMLElement | null>(null); // '사용법'을 누른 버튼
   const wasTutorialOpenRef = useRef(false); // 초기 자동 튜토리얼이 방금 닫혔는지 추적해 스킵 링크 앞 포커스를 복구합니다
   const saveShortcutRef = useRef<(() => void) | null>(null); // 편집 중 Ctrl/Cmd+S 저장 단축키 처리기
-  const isTutorialOpen = tutorialStep !== null;
+  // 새 기능 소개가 떠 있는 동안 사용법 안내는 그 뒤에서 기다립니다. 소개를 닫으면 이어서 뜹니다.
+  const isTutorialOpen = tutorialStep !== null && !isFeatureIntroOpen;
 
   // 되돌리기·다시 하기 단축키. 내보내는 중과 튜토리얼이 열린 동안은 포커스가 어디 있든 뒤 문서를 바꾸지 않습니다(UX3-4).
   useEffect(() => {
@@ -1098,6 +1110,27 @@ function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [exportMode, isTutorialOpen, handleUndo, handleRedo]);
+
+  // 새 기능 소개가 떠 있는 동안 나머지 화면에 inert를 겁니다. 닫히면 자기가 건 것만 풉니다.
+  // 비어 있는 튜토리얼 덮개는 그대로 둡니다. 소개를 닫자마자 뜨는 사용법 안내가 [다음] 버튼에 초점을 줄 수 있어야 합니다.
+  useEffect(() => {
+    const container = appContainerRef.current;
+    const featureIntroLayer = featureIntroLayerRef.current;
+    if (!isFeatureIntroOpen || !container || !featureIntroLayer) return;
+    return setInertOutside({ container, keep: [featureIntroLayer, tutorialLayerRef.current, cutoutLockRef.current] });
+  }, [isFeatureIntroOpen]);
+
+  // 소개가 보이면 한 번 세고, 한 번만 보이는 화면(개인 휴대폰)이면 이 브라우저에 본 판을 남깁니다.
+  useEffect(() => {
+    if (!isFeatureIntroOpen || featureIntroOpenedAtRef.current !== null) return;
+    featureIntroOpenedAtRef.current = Date.now();
+    rememberFeatureIntroSeen({
+      isMobileLayout: isResponsiveMobile,
+      isBoothLaunch: parseLaunchContextFromLocation() !== null,
+      storage: getFeatureIntroStorage(),
+    });
+    trackUsage('feature_intro_show', { feature_id: FEATURE_INTRO_ID, intro_version: FEATURE_INTRO_VERSION });
+  }, [isFeatureIntroOpen, isResponsiveMobile]);
 
   // 튜토리얼이 떠 있는 동안 나머지 화면에 inert를 겁니다. 닫히면 자기가 건 것만 풉니다(설계 6.5).
   useEffect(() => {
@@ -3402,7 +3435,8 @@ function App() {
 
   // GA 화면(가상 페이지). 화면마다 머문 시간이 잡힙니다.
   const analyticsScreen = getAnalyticsScreen({
-    isTutorialOpen: tutorialStep !== null,
+    isFeatureIntroOpen,
+    isTutorialOpen,
     isExportOverlayOpen: exportOverlayOpen,
     openPanel: isMobileEditor ? mobilePanel : desktopPanel,
     canvasMode,
@@ -3505,7 +3539,7 @@ function App() {
 
   const handleFacePhotoLoad = useCallback((imageId: string, loaded: boolean) => {
     if (pendingFaceGuideRef.current[0] !== imageId) return;
-    if (isTutorialOpen || isNoticeOpen || isExportInFlight || exportOverlayOpen || cutoutBusyId
+    if (isFeatureIntroOpen || isTutorialOpen || isNoticeOpen || isExportInFlight || exportOverlayOpen || cutoutBusyId
       || mobilePanel || desktopPanel === 'cutout' || photoToolMode !== 'none' || faceDialogLayout !== null) return;
     if (!loaded) {
       // 일괄 추가에서 손상된 파일은 다시 고르기 안내를 남기고 다음 사진을 확인합니다.
@@ -3524,7 +3558,19 @@ function App() {
     trackUsage('tutorial_open', { tutorial_mode: 'face' });
     setTutorialMode('face');
     setTutorialStep(0);
-  }, [isTutorialOpen, isNoticeOpen, isExportInFlight, exportOverlayOpen, cutoutBusyId, mobilePanel, desktopPanel, photoToolMode, faceDialogLayout]);
+  }, [isFeatureIntroOpen, isTutorialOpen, isNoticeOpen, isExportInFlight, exportOverlayOpen, cutoutBusyId, mobilePanel, desktopPanel, photoToolMode, faceDialogLayout]);
+
+  // 새 기능 소개 닫기([시작하기], ×, Esc, 바깥 누르기). 사용법 안내가 기다리고 있으면 이어서 뜨며 초점을 가져가고,
+  // 아니면 앱 루트로 초점을 돌려 첫 Tab이 [본문으로 건너뛰기] 스킵 링크에 닿게 합니다.
+  const handleFeatureIntroClose = (closeMethod: FeatureIntroCloseMethod) => {
+    trackUsage('feature_intro_close', {
+      feature_id: FEATURE_INTRO_ID,
+      close_method: closeMethod,
+      duration_ms: Date.now() - (featureIntroOpenedAtRef.current ?? Date.now()),
+    });
+    setIsFeatureIntroOpen(false);
+    appContainerRef.current?.focus({ preventScroll: true });
+  };
 
   const handleTutorialNext = () => {
     if (tutorialStep === null) return;
@@ -3744,7 +3790,7 @@ function App() {
     : { padding: '0 4px' };
 
   // 튜토리얼 강조는 단계 숫자가 아니라 대상으로 정합니다(설계 8장). 배치에 따라 레일 또는 툴바 버튼을 가리킵니다.
-  const tutorialTargets: readonly TutorialTarget[] = tutorialStep === null ? [] : getTutorialHighlightTargets(activeTutorialSteps[tutorialStep])
+  const tutorialTargets: readonly TutorialTarget[] = !isTutorialOpen || tutorialStep === null ? [] : getTutorialHighlightTargets(activeTutorialSteps[tutorialStep])
   const railTutorialRefs: Record<TutorialMenuTarget, React.RefObject<HTMLButtonElement>> = {
     frames: railFrameButtonRef, calendar: railCalendarButtonRef, text: railTextButtonRef, sticker: railStickerButtonRef, cutout: railCutoutButtonRef, save: railSaveButtonRef,
   }
@@ -4106,7 +4152,7 @@ function App() {
 
       {/* 튜토리얼 오버레이 — main 뒤에 배치해 초기 튜토리얼 종료 후 Tab 1회차에 스킵 링크에 도달하도록 유지합니다 */}
       <div ref={tutorialLayerRef}>
-        {tutorialStep !== null && (
+        {isTutorialOpen && tutorialStep !== null && (
           <TutorialOverlay
             step={tutorialStep}
             steps={activeTutorialSteps}
@@ -4117,6 +4163,11 @@ function App() {
             screen={tutorialScreen}
           />
         )}
+      </div>
+
+      {/* 새 기능 소개 — 앱에 들어오면 사용법 안내보다 먼저 한 장으로 보입니다 */}
+      <div ref={featureIntroLayerRef}>
+        {isFeatureIntroOpen && <FeatureIntroPopup onClose={handleFeatureIntroClose} />}
       </div>
 
       {isMobileEditor && mobilePanel && (
