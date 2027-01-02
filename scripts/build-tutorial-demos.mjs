@@ -34,7 +34,7 @@
 // 그림 속 글자: ③의 DEMO_TEXT와, ② 왼쪽 판의 앱 메뉴·버튼 이름(프레임, 달력, 3개월, 6개월, 12개월, 크레용, 숲속 수채화),
 // ⑤ 사진 카드의 '오리기'와 앱의 작업 중 안내 '만드는 중…', ⑥~⑧ 왼쪽 판의 앱 버튼 이름(얼룩/지우기, 따뜻하게, 자세히, 밝기, 선명하게, 색감, 따뜻함, 숫자 0·5·10·15·30, 프레임 색/바꾸기)입니다.
 // ②의 달력 장·디자인 썸네일은 앱의 달력 그림(public/templates/calendar) 그대로입니다.
-// 글꼴은 public/font/NotoSansKR-Light.ttf입니다. 파일의 이름 표(name ID 13)에 'SIL Open Font License, Version 1.1'이 적혀 있어 상업 이용과 그림으로 넣기가 됩니다. ♥(U+2665)도 이 글꼴에 있습니다.
+// 글꼴은 scripts/tutorial-assets/NotoSansKR-Light.ttf입니다. 파일의 이름 표(name ID 13)에 'SIL Open Font License, Version 1.1'이 적혀 있어 상업 이용과 그림으로 넣기가 됩니다. ♥(U+2665)도 이 글꼴에 있습니다.
 //
 // 만드는 방법: 장면 합성은 이 스크립트가 RGBA 화소로 직접 합니다(마우스 화살표의 이동·누름 물결·끌기·'톡'을 장마다 계산해야
 // 해서 FFmpeg 필터 식으로는 지나치게 복잡해짐). FFmpeg는 사진·스티커 읽기와 크기 조정, 글자 그리기, 인코딩을 맡습니다.
@@ -50,7 +50,7 @@ import { applyPhotoAdjust } from '../src/photo/photoAdjust.ts';
 import { PHOTO_ADJUST_FIELDS, PHOTO_PRESETS } from '../src/photo/photoEdits.ts';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
-const FONT_PATH = join(REPO, 'public', 'font', 'NotoSansKR-Light.ttf');
+const FONT_PATH = join(REPO, 'scripts', 'tutorial-assets', 'NotoSansKR-Light.ttf');
 const STICKER_DIR = join(REPO, 'public', 'stickers');
 const DEMO_TEXT = '하은이 다섯 살 ♥';
 
@@ -804,7 +804,7 @@ const createPlacedSticker = ({ sprite, appear, pressPoint, startHeight, endHeigh
 // ---- ④ 스티커 ----
 
 // 목록에 보일 스티커(public/stickers). 첫째(주황 별)를 눌러 붙입니다. 하늘색 바탕에서 잘 보이는 색입니다.
-const STICKER_FILES = ['1s_11ss', '1s_1ss', '1s_18ss', '1s_22ss', '1s_7ss', '1s_41ss', '1s', '1s_5ss'];
+const STICKER_FILES = ['1s_11ss', '1s_1ss', '1s_18ss', '1s_22ss', '1s_7ss', '1s_41ss', '1s_14ss', '1s_5ss'];
 const STICKER_CELL = 44;
 const STICKER_ICON = 44;
 const STICKER_START = 50; // 나타날 때 별 크기

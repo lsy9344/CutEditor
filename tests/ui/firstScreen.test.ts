@@ -43,7 +43,7 @@ test("src 아래 코드는 새 기능 소개가 본 판을 남기는 한 곳 말
   const storageNames = ["localStorage", "sessionStorage", "indexedDB", "document.cookie"];
   const sourcePaths = (readdirSync("src", { recursive: true }) as string[])
     .filter((relativePath) => /\.tsx?$/.test(relativePath))
-    .map((relativePath) => `src/${relativePath}`);
+    .map((relativePath) => `src/${relativePath.replaceAll("\\", "/")}`);
 
   assert.ok(sourcePaths.length > 0, "src 아래 .ts/.tsx 파일을 찾지 못했습니다");
   for (const sourcePath of sourcePaths) {

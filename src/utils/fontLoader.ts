@@ -15,7 +15,7 @@ export type FontSource = {
 // 등록해 두지 않으면 저장 대기가 이 글꼴을 준비된 것으로 보고 대체 글꼴로 저장한다.
 export const DEFAULT_FONT: FontSource = {
   name: "Aritaburi",
-  path: "/font/Aritaburi.ttf",
+  path: "/font/Aritaburi.woff2",
 };
 
 // 손님이 가장 많이 고른 글씨체 TOP 5(2026-12-24~30 text_edit 사용 기록). 목록 맨 앞에 이 순서로 보여 줍니다.

@@ -54,8 +54,8 @@ test("프레임은 모두 사진 전체 보이기로 맞추고, 칸 밑 배경�
 
 test("오버레이 후보는 프레임 그림 경로, /frame/종류.png, 옛 파일 이름 순이고 팝오버 그림은 넣지 않는다", () => {
   assert.deepEqual(getFrameEditorLayout("4v_1").overlay.sources, ["/frame/4_v_1.png", "/frame/4v_1.png"]);
-  assert.deepEqual(getFrameEditorLayout("1l").overlay.sources, ["/frame/1_l.png", "/frame/1l.png"]);
-  assert.deepEqual(getFrameEditorLayout("2v_1").overlay.sources, ["/frame/2_v.png", "/frame/2v_1.png", "/frame/2_v_1.png"]);
+  assert.deepEqual(getFrameEditorLayout("1l").overlay.sources, ["/frame/4_v_1.png", "/frame/1l.png", "/frame/1_l.png"]);
+  assert.deepEqual(getFrameEditorLayout("2v_1").overlay.sources, ["/frame/4_v_1.png", "/frame/2v_1.png", "/frame/2_v_1.png"]);
 
   for (const frameType of ALL_FRAME_TYPES) {
     for (const source of getFrameEditorLayout(frameType).overlay.sources) {

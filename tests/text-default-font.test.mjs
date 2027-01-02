@@ -15,9 +15,9 @@ test("글씨 패널의 폰트 초깃값은 폰트 목록(fonts.json)에 있는 �
 
   const { DEFAULT_FONT } = await loadTsModule("src/utils/fontLoader.ts");
 
-  // useFonts는 fonts.json의 파일 이름에서 .ttf를 뺀 것을 폰트 이름으로, /font/<파일 이름>을 경로로 쓴다.
+  // useFonts는 fonts.json의 파일 이름에서 .woff2를 뺀 것을 폰트 이름으로, /font/<파일 이름>을 경로로 쓴다.
   const fontFiles = JSON.parse(readFileSync("public/font/fonts.json", "utf8"));
-  const defaultFontFile = `${DEFAULT_FONT.name}.ttf`;
+  const defaultFontFile = `${DEFAULT_FONT.name}.woff2`;
   assert.ok(fontFiles.includes(defaultFontFile), `기본 글꼴 ${DEFAULT_FONT.name}이 fonts.json 목록에 없습니다`);
   assert.equal(DEFAULT_FONT.path, `/font/${defaultFontFile}`);
   // 이 파일이 없으면 기본 글꼴 글씨는 저장할 수 없다(실패 안내).

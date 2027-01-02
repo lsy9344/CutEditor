@@ -22,8 +22,8 @@ test("모바일 편집 캔버스는 기본적으로 스크롤을 허용한다", 
 test("CanvasStage는 모바일 드래그를 위해 Konva 포인터 캡처를 켠다", () => {
   const source = readFileSync("src/canvas/CanvasStage.tsx", "utf8");
 
-  assert.match(source, /Konva\.hitOnDragEnabled = true;/);
-  assert.match(source, /Konva\.capturePointerEventsEnabled = true;/);
+  assert.match(source, /KonvaCore\.hitOnDragEnabled = true;/);
+  assert.match(source, /KonvaCore\.capturePointerEventsEnabled = true;/);
 });
 
 test("App은 캔버스 selection에 editorState 선택값을 그대로 전달한다", () => {
