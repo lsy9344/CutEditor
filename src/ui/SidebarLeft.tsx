@@ -24,6 +24,8 @@ export type SidebarLeftProps = {
   onCalendarCatalogRetry?: () => void;
   selectedCalendarPage?: CalendarPage | null;
   onCalendarPageSelect?: (page: CalendarPage, isKeyboardFocused: boolean) => void;
+  onCalendarMonthsPick?: (monthsPerPage: number, place: 'panel' | 'lightbox') => void;
+  onCalendarPreviewOpen?: (designId: string, monthsPerPage: number) => void;
   isCalendarShowcase?: boolean; // 데스크톱 첫 화면에서 달력 전체 크게 보기 모드
   isMobileSheet?: boolean; // 휴대폰 모달 시트 안에서는 이중 테두리를 벗고 대형 1열 미리보기를 기본으로 씁니다
   backButtonLabel?: string; // 쇼케이스 모드 좌측 상단 되돌아가기 버튼 라벨
@@ -102,6 +104,8 @@ export const SidebarLeft: React.FC<SidebarLeftProps> = ({
   onCalendarCatalogRetry,
   selectedCalendarPage = null,
   onCalendarPageSelect,
+  onCalendarMonthsPick,
+  onCalendarPreviewOpen,
   isCalendarShowcase = false,
   isMobileSheet = false,
   backButtonLabel = '← 처음 화면',
@@ -224,6 +228,7 @@ export const SidebarLeft: React.FC<SidebarLeftProps> = ({
       const initialPage = selectedCalendarPage?.monthsPerPage === activeMonthsOption?.monthsPerPage && selectedCalendarPage?.designId === design.id
         ? selectedCalendarPage
         : getDefaultCalendarPage(design);
+      onCalendarPreviewOpen?.(design.id, initialPage.monthsPerPage);
       setPreviewedDesignId(design.id);
       setPreviewedPageId(initialPage.id);
     };
@@ -241,6 +246,7 @@ export const SidebarLeft: React.FC<SidebarLeftProps> = ({
     };
 
     const switchLightboxMonths = (monthsPerPage: number) => {
+      if (monthsPerPage !== activeMonthsOption?.monthsPerPage) onCalendarMonthsPick?.(monthsPerPage, 'lightbox');
       setChosenMonthsPerPage(monthsPerPage);
       const nextOption = calendarPicker?.find((option) => option.monthsPerPage === monthsPerPage);
       if (!nextOption) return;
@@ -314,6 +320,7 @@ export const SidebarLeft: React.FC<SidebarLeftProps> = ({
               type="button"
               className={getChoiceButtonClassName({ isActive: isActiveMonths })}
               onClick={() => {
+                if (!isActiveMonths) onCalendarMonthsPick?.(option.monthsPerPage, 'panel');
                 setChosenMonthsPerPage(option.monthsPerPage);
                 setPreviewedDesignId(null);
                 setPreviewedPageId(null);

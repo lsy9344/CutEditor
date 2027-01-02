@@ -1,4 +1,6 @@
 import { pageview } from "@vercel/analytics";
+import type { FaceEdit, FaceSettings } from "../photo/photoEdits.ts";
+import { hasFaceEffect } from "../photo/photoEdits.ts";
 import type { EditorMenu } from "../ui/editorMenu";
 import { sendAnalyticsEvent, type AnalyticsParams } from "./googleAnalytics.ts";
 
@@ -12,6 +14,7 @@ export const USAGE_PATHS = [
   "/open/text",
   "/open/sticker",
   "/open/cutout",
+  "/open/face", // AI 얼굴 보정 창을 열었다
   "/f/frames", // 프레임 틀을 골랐다
   "/f/calendar", // 달력 장을 골랐다
   "/f/text", // 글씨를 넣었다
@@ -19,6 +22,7 @@ export const USAGE_PATHS = [
   "/f/cutout", // 내 사진 스티커 만들기를 눌렀다
   "/done/cutout", // 내 사진 스티커가 붙었다
   "/f/adjust", // 사진 보정(분위기·밝기 등)을 바꿨다
+  "/f/face", // AI 얼굴 보정을 사진에 적용했다
   "/f/erase", // 얼룩 지우기 획을 그었다
   "/photo/add", // 사진을 넣었다(틀을 고른 사람 중 편집을 시작한 사람)
   "/save/start", // 저장을 시작했다
@@ -41,6 +45,8 @@ export const USAGE_EVENT_NAMES = [
   "menu_open", // menu, menu_place(rail·toolbar·gallery: 처음 화면의 [달력 만들기])
   "home_quick_pick_click", // slot_role(hero·quick_1..3·calendar), layout_id
   "category_pick", // category
+  "calendar_months_pick", // months_per_page, place(panel·lightbox)
+  "calendar_preview_open", // design_id, months_per_page
   "layout_select", // layout_kind, layout_id, design_id, months_per_page
   "photo_add", // file_type, file_size_mb
   "boothy_import_request", // 매장 기계에 오늘 찍은 사진을 달라고 했다
@@ -51,6 +57,11 @@ export const USAGE_EVENT_NAMES = [
   "photo_swap", // is_empty_target(빈 칸으로 옮김). 두 칸의 자리를 바꿨다
   "photo_adjust", // preset_id
   "adjust_apply_all",
+  "face_retouch_open", // has_existing_retouch
+  "face_retouch_ready", // face_count, duration_ms, from_cache
+  "face_retouch_apply", // face_count, retouched_face_count, face_preset(off·natural·bright·custom), edited_individual, used_compare
+  "face_retouch_cancel", // stage(detecting·ready·error), face_count
+  "face_retouch_failed", // fail_reason(no-webgl·no-face·load-error·preview-error)
   "photo_tool_mode", // mode
   "photo_erase", // 얼룩 지우기 획
   "frame_color_change", // color
@@ -112,6 +123,10 @@ export const getVercelUsagePath = (eventName: UsageEventName, params: AnalyticsP
       return "/done/cutout";
     case "photo_adjust":
       return "/f/adjust";
+    case "face_retouch_open":
+      return "/open/face";
+    case "face_retouch_apply":
+      return params.face_preset === "off" ? null : "/f/face";
     case "photo_erase":
       return "/f/erase";
     case "photo_add":
@@ -221,17 +236,38 @@ const MENU_SCREEN_TITLES: Record<EditorMenu, string> = {
   cutout: "내 사진 스티커 패널",
 };
 
-// GA 화면(가상 페이지) 이름. 새 기능 소개 > 사용법 > 저장 화면 > 열린 패널 > 틀 고르기·편집 순으로 앞의 것을 고른다.
-export const getAnalyticsScreen = ({ isFeatureIntroOpen, isTutorialOpen, isExportOverlayOpen, openPanel, canvasMode }: {
+export type FacePresetId = "off" | "natural" | "bright" | "custom";
+
+const FACE_PRESET_TARGETS: ReadonlyArray<readonly [Exclude<FacePresetId, "custom">, FaceSettings]> = [
+  ["off", { eyes: 0, contour: 0, skin: 0 }],
+  ["natural", { eyes: 32, contour: 28, skin: 48 }],
+  ["bright", { eyes: 46, contour: 40, skin: 68 }],
+];
+
+// AI 얼굴 보정 적용 시 모든 얼굴이 같은 프리셋 값이면 프리셋 ID를, 하나라도 다르면 'custom'을 반환한다.
+export const getFaceRetouchPresetId = (faces: readonly FaceEdit[]): FacePresetId => {
+  if (faces.length === 0 || !faces.some(hasFaceEffect)) return "off";
+  for (const [presetId, target] of FACE_PRESET_TARGETS) {
+    if (faces.every(({ settings }) => settings.skin === target.skin && settings.eyes === target.eyes && settings.contour === target.contour)) {
+      return presetId;
+    }
+  }
+  return "custom";
+};
+
+// GA 화면(가상 페이지) 이름. 새 기능 소개 > 사용법 > 저장 화면 > AI 얼굴 보정 > 열린 패널 > 틀 고르기·편집 순으로 앞의 것을 고른다.
+export const getAnalyticsScreen = ({ isFeatureIntroOpen, isTutorialOpen, isExportOverlayOpen, isFaceRetouchOpen = false, openPanel, canvasMode }: {
   isFeatureIntroOpen: boolean;
   isTutorialOpen: boolean;
   isExportOverlayOpen: boolean;
+  isFaceRetouchOpen?: boolean;
   openPanel: EditorMenu | null;
   canvasMode: "gallery" | "editor";
 }): { id: string; title: string } => {
   if (isFeatureIntroOpen) return { id: "feature-intro", title: "새 기능 소개" };
   if (isTutorialOpen) return { id: "tutorial", title: "사용법" };
   if (isExportOverlayOpen) return { id: "save-sheet", title: "휴대폰 저장 화면" };
+  if (isFaceRetouchOpen) return { id: "face-retouch", title: "AI 얼굴 보정" };
   if (openPanel) return { id: `panel/${openPanel}`, title: MENU_SCREEN_TITLES[openPanel] };
   if (canvasMode === "gallery") return { id: "gallery", title: "틀 고르기" };
   return { id: "editor", title: "편집 화면" };

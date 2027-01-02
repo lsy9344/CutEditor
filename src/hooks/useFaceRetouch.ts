@@ -7,7 +7,26 @@ import {
 } from "../photo/photoEdits.ts";
 import { getWorkingSize, renderPhotoBase } from "../photo/photoRender.ts";
 import { applyFaceRetouch, getFaceBox } from "../photo/faceRetouch.ts";
+import { getFaceRetouchPresetId, type FacePresetId } from "../utils/usageTracking.ts";
 import type { UserImage } from "../types/frame.ts";
+
+export type FaceRetouchFailReason = "no-webgl" | "no-face" | "load-error" | "preview-error";
+export type FaceRetouchCancelStage = "detecting" | "ready" | "error";
+
+export type FaceRetouchApplySummary = {
+  faceCount: number;
+  retouchedFaceCount: number;
+  presetId: FacePresetId;
+  editedIndividual: boolean;
+  usedCompare: boolean;
+};
+
+export type FaceRetouchAnalytics = {
+  onOpen?: (params: { hasExistingRetouch: boolean }) => void;
+  onReady?: (params: { faceCount: number; durationMs: number; fromCache: boolean }) => void;
+  onCancel?: (params: { stage: FaceRetouchCancelStage; faceCount?: number }) => void;
+  onFailed?: (params: { failReason: FaceRetouchFailReason }) => void;
+};
 
 export const FACE_PRESETS = [
   { label: "보정 끄기", settings: { eyes: 0, contour: 0, skin: 0 } },
@@ -67,7 +86,8 @@ export function useFaceRetouch(
   image: UserImage | null,
   source: HTMLImageElement | null,
   maxSide: number,
-  onApply: (id: string, edits: PhotoEdits) => void,
+  onApply: (id: string, edits: PhotoEdits, summary: FaceRetouchApplySummary) => void,
+  analytics?: FaceRetouchAnalytics,
 ) {
   const dialog = useRef<HTMLDialogElement>(null);
   const before = useRef<HTMLCanvasElement>(null);
@@ -75,14 +95,35 @@ export function useFaceRetouch(
   const [owner, setOwner] = useState<UserImage | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [selected, select] = useState<number | null>(null);
-  const [split, setSplit] = useState<number | null>(null);
+  const [split, setSplitState] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const analyticsRef = useRef(analytics);
+  analyticsRef.current = analytics;
+  const editedIndividualRef = useRef(false);
+  const usedCompareRef = useRef(false);
+  const failedReportedRef = useRef(false);
   const active = !!owner && owner.id === image?.id && owner.url === image.url && !!source;
 
-  const close = () => {
+  const closeDialog = () => {
     dialog.current?.close();
     setOwner(null);
     setDraft(null);
+  };
+
+  const close = () => {
+    if (active) {
+      const stage: FaceRetouchCancelStage = error ? "error" : draft ? "ready" : "detecting";
+      analyticsRef.current?.onCancel?.({ stage, faceCount: draft?.faces.length });
+    }
+    closeDialog();
+  };
+
+  const reportFailure = (failReason: FaceRetouchFailReason, message: string) => {
+    if (!failedReportedRef.current) {
+      failedReportedRef.current = true;
+      analyticsRef.current?.onFailed?.({ failReason });
+    }
+    setError(message);
   };
 
   useLayoutEffect(() => {
@@ -97,13 +138,15 @@ export function useFaceRetouch(
   useEffect(() => {
     if (!active || !owner || !source) return;
     const abort = new AbortController();
+    const startedAt = performance.now();
     const prepare = async () => {
       let faces = owner.edits.faces;
+      const fromCache = Boolean(faces?.length);
       if (!faces?.length) {
         // CPU 추론도 MediaPipe에 사진을 넘길 때 WebGL을 씁니다.
         const gl = document.createElement("canvas").getContext("webgl2");
         if (!gl) {
-          setError("이 브라우저에서 얼굴을 분석할 수 없어요. 그래픽 가속을 켜거나 다른 브라우저로 시도해 주세요.");
+          reportFailure("no-webgl", "이 브라우저에서 얼굴을 분석할 수 없어요. 그래픽 가속을 켜거나 다른 브라우저로 시도해 주세요.");
           return;
         }
         gl.getExtension("WEBGL_lose_context")?.loseContext();
@@ -114,14 +157,15 @@ export function useFaceRetouch(
       }
       if (abort.signal.aborted) return;
       if (!faces.length) {
-        setError("얼굴을 찾지 못했어요. 얼굴이 더 잘 보이는 사진을 골라 주세요.");
+        reportFailure("no-face", "얼굴을 찾지 못했어요. 얼굴이 더 잘 보이는 사진을 골라 주세요.");
         return;
       }
       const base = owner.edits.erase.length ? renderPhotoBase(source, owner.edits.erase, maxSide) : source;
       setDraft({ base, faces, thumbnails: faces.map((face) => thumbnail(base, face)) });
+      analyticsRef.current?.onReady?.({ faceCount: faces.length, durationMs: performance.now() - startedAt, fromCache });
     };
     prepare().catch(() => {
-      if (!abort.signal.aborted) setError("얼굴 보정을 준비하지 못했어요. 연결 상태를 확인한 뒤 다시 시도해 주세요.");
+      if (!abort.signal.aborted) reportFailure("load-error", "얼굴 보정을 준비하지 못했어요. 연결 상태를 확인한 뒤 다시 시도해 주세요.");
     });
     return () => abort.abort();
   }, [active, owner, source, maxSide]);
@@ -133,7 +177,7 @@ export function useFaceRetouch(
     try {
       drawPreview(before.current, base, cropArea(base, focus), owner.edits);
     } catch {
-      setError("사진 미리보기를 만들지 못했어요. 다른 사진으로 시도해 주세요.");
+      reportFailure("preview-error", "사진 미리보기를 만들지 못했어요. 다른 사진으로 시도해 주세요.");
     }
   }, [base, focus, owner]);
 
@@ -144,28 +188,44 @@ export function useFaceRetouch(
       try {
         drawPreview(after.current, draft.base, cropArea(draft.base, focus), owner.edits, draft.faces);
       } catch {
-        setError("얼굴 보정 미리보기를 만들지 못했어요. 다른 사진으로 시도해 주세요.");
+        reportFailure("preview-error", "얼굴 보정 미리보기를 만들지 못했어요. 다른 사진으로 시도해 주세요.");
       }
     });
     return () => cancelAnimationFrame(frame);
   }, [draft, focus, owner]);
 
   return {
-    dialog, before, after, active, selected, select, split, setSplit, error, draft, close,
+    dialog, before, after, active, selected, select, split, error, draft, close,
+    setSplit: (nextSplit: number | null) => {
+      if (nextSplit !== null) usedCompareRef.current = true;
+      setSplitState(nextSplit);
+    },
     open: () => {
+      editedIndividualRef.current = false;
+      usedCompareRef.current = false;
+      failedReportedRef.current = false;
       setError("");
-      setSplit(null);
+      setSplitState(null);
       select(null);
       setOwner(image);
+      if (image && source) analyticsRef.current?.onOpen?.({ hasExistingRetouch: Boolean(image.edits.faces?.some(hasFaceEffect)) });
     },
     change: (value: Partial<FaceSettings>) => {
+      if (selected !== null) editedIndividualRef.current = true;
       setDraft((current) => current && { ...current, faces: changeFaceSettings(current.faces, selected, value) });
     },
     apply: () => {
       if (!active || !image || !draft || error) return;
-      const faces = draft.faces.some(hasFaceEffect) ? draft.faces : undefined;
-      onApply(image.id, { ...image.edits, faces });
-      close();
+      const retouchedFaceCount = draft.faces.filter(hasFaceEffect).length;
+      const faces = retouchedFaceCount > 0 ? draft.faces : undefined;
+      onApply(image.id, { ...image.edits, faces }, {
+        faceCount: draft.faces.length,
+        retouchedFaceCount,
+        presetId: getFaceRetouchPresetId(draft.faces),
+        editedIndividual: editedIndividualRef.current,
+        usedCompare: usedCompareRef.current,
+      });
+      closeDialog();
     },
   };
 }
